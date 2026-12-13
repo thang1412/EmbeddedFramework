@@ -1,0 +1,218 @@
+# 02 — Layer Dependencies
+
+- **Status:** Accepted baseline
+- **Scope:** Every source and header in the repository
+- **Normative rules:** [../rules/architecture-rules.md](../rules/architecture-rules.md)
+- **Related:** [01-architecture.md](01-architecture.md), [03-hal-design.md](03-hal-design.md)
+
+## 1. Dependency matrix
+
+Rows may include headers from columns marked **Allowed**. Columns marked
+**Forbidden** are architecture violations even if the compiler accepts them.
+
+| Layer                  | Allowed includes                                  | Forbidden includes                                  |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------- |
+| Application            | Manager API, Device API, Common                   | HAL backends, MCU drivers, CMSIS, BSP internals     |
+| Manager                | Device API, Common                                | HAL backends, MCU drivers, Application, BSP         |
+| Device                 | HAL Interface, Common                             | Manager, Application, BSP, Platform, MCU drivers    |
+| HAL Interface          | Common                                            | Everything else                                     |
+| HAL implementation     | HAL Interface, MCU Driver, Common, its own private headers | Device, Manager, Application, BSP, Project  |
+| MCU Driver             | CMSIS, MCU registers, its own headers             | Framework layers, Device, Manager, Application      |
+| BSP                    | HAL Interface, MCU HAL implementation, board configuration | Device, Manager, Application               |
+| Project / main         | Any layer (composition root)                      | — (but keep it thin)                                |
+| Tests                  | Code under test, fakes, test framework            | Production `main.c`; test hooks in production code  |
+
+## 2. What each boundary means
+
+### 2.1 HAL Interface boundary
+
+`Framework/Inc/hal/` defines contracts. It may include `Framework/Inc/common/`
+only. It must not include:
+
+- `stm32f446xx.h`, `stm32f4xx_hal.h`, any CMSIS header.
+- Any header from `Platform/`.
+- Any board header from `BSP/`.
+
+It must not mention:
+
+- GPIO port names (`GPIOA`, `GPIOB`), STM32 pin enums, NVIC IRQ numbers,
+  register names, DMA stream numbers, ESP32 GPIO matrix concepts.
+- Vendor status types or vendor handle types.
+
+If an interface needs a board-specific value, it receives it through a
+platform-neutral parameter or an opaque pin/resource identity.
+
+### 2.2 Device boundary
+
+A device may include:
+
+```c
+#include "hal_gpio.h"
+#include "common_status.h"
+```
+
+A device must not include:
+
+```c
+#include "stm32f446xx_gpio_driver.h"   /* MCU leak */
+#include "bsp_nucleo_f446re.h"         /* board leak */
+#include "app.h"                       /* upward dependency */
+```
+
+The board pin is passed to `Dev_<X>_Init` by the composition root. The device
+stores it and passes it back to the HAL. It never interprets it.
+
+### 2.3 Manager boundary
+
+A manager coordinates device and common APIs. It must not include HAL backends,
+platform drivers, or BSP headers. If a manager needs a hardware capability, the
+capability must be exposed through a device API or a Common contract.
+
+### 2.4 Platform boundary
+
+Platform code implements the HAL contracts. A backend may include its own MCU
+driver headers, CMSIS, and the HAL interface. It must not include Device,
+Manager, Application, or BSP headers. The dependency is inverted: the platform
+depends on the interface, not the other way around.
+
+```text
+   Device  --->  HAL Interface  <---  Platform backend  --->  MCU Driver
+```
+
+### 2.5 BSP boundary
+
+The BSP is allowed to know the board and the MCU family. It may include the HAL
+interface and the platform backend because it maps board pins to backend
+resources. It must not include Device, Manager, or Application headers, and it
+must not contain product behavior.
+
+BSP headers expose board constants and board initialization helpers, not
+reusable logic. A board constant is prefixed `BSP_`.
+
+### 2.6 Project boundary
+
+`Projects/<PRODUCT>/main.c` is the composition root. It is allowed to include
+everything it wires: platform backend, BSP, devices, managers, application.
+That does not make it a good place for logic. Keep it to:
+
+- Initialization order.
+- Handle/backend binding.
+- Dependency injection into devices, managers, and application.
+- The superloop or RTOS entry.
+
+If `main.c` grows business logic, that logic belongs in a manager or the
+application.
+
+## 3. Type ownership
+
+Each type has exactly one owner. Do not redefine another layer's types.
+
+| Type / prefix        | Owner                    | Examples                                                        |
+| -------------------- | ------------------------ | --------------------------------------------------------------- |
+| `FW_*`               | Common                   | `FW_Status_t`, portable scalar helpers                          |
+| `HAL_*`              | HAL Interface            | `HAL_GPIO_Handle_t`, `HAL_GPIO_Ops_t`, `HAL_GPIO_Pin_t`         |
+| `Dev_*`              | Device                   | `Dev_LED_t`, `Dev_Button_t`                                     |
+| `Mng_*`              | Manager                  | `Mng_System_t`, `Mng_Comm_t`                                    |
+| `App_*`              | Application              | `App_Context_t`, `App_State_t`                                  |
+| `BSP_*`              | BSP                      | `BSP_LED_STATUS_PIN`, `BSP_Button_Init`                         |
+| `STM32F4_*`          | STM32F4 platform         | `STM32F4_GPIO_Ops`, backend-private types                       |
+| Driver-specific      | MCU Driver               | Existing register-level driver API, refactored per module       |
+
+Rules:
+
+- A public HAL header may use only `FW_*` and `HAL_*` types in its signatures.
+- A Device public header may use only `FW_*`, `HAL_*`, and `Dev_*` types.
+- A public API never exposes a typedef whose definition requires a platform
+  header.
+- Status enums are not redefined per module. There is one framework status type.
+
+## 4. Header organization
+
+| Kind                       | Location                                      | Visibility                                    |
+| -------------------------- | --------------------------------------------- | --------------------------------------------- |
+| Framework public headers   | `Framework/Inc/<layer>/`                      | Included by upper layers and platform code     |
+| Framework private headers   | `Framework/Src/<layer>/` beside the `.c` file | Module-private; never included outside the module |
+| HAL interface headers      | `Framework/Inc/hal/`                          | Public contract                               |
+| Platform driver headers    | `Platform/**/Driver/Inc/`                     | Platform-private; never included by Framework  |
+| Platform HAL headers       | `Platform/**/HAL/`                            | BSP, composition root, platform; never Framework upper layers |
+| BSP headers                | `BSP/<BOARD>/`                                | Composition root and BSP only                 |
+
+Every public header is self-contained: it compiles on its own, includes what it
+uses, and has a header guard. Do not rely on include order.
+
+## 5. Enforcement
+
+Dependencies are enforced in three layers of defense:
+
+### 5.1 Build graph
+
+As CMake targets are introduced (host targets in M4, STM32 targets later),
+include directories will be scoped:
+
+```text
+framework_headers     INTERFACE Framework/Inc (public headers only)
+framework_core        PUBLIC   framework_headers (implementation)
+platform_stm32f4      PUBLIC   framework_headers
+                      PRIVATE  Platform/STM32/STM32F4/Driver/Inc
+                      PRIVATE  Platform/STM32/STM32F4/HAL
+bsp_nucleo_f446re     PRIVATE  platform + BSP
+app_nucleo_f446re     PRIVATE  framework_core + project + BSP + platform
+                               (composition root only)
+```
+
+Platform links `framework_headers`, not the `framework_core` implementation.
+Because framework targets never receive platform include directories, a framework
+include of a platform header fails to compile. This is the primary mechanical
+enforcement.
+
+### 5.2 CI checks (planned)
+
+- Forbidden-include scan over `Framework/`: `stm32`, `cmsis`, `esp_`, `driver/`.
+- Include-graph extraction and layer-cycle detection.
+- Build matrix: host tests (GCC), cross build (GCC Arm), optional ARMClang.
+- Public header self-containment check: compile each public header alone.
+
+The checker will live under `Tools/` and run in CI. It complements the build
+graph; it does not replace code review.
+
+### 5.3 Review checklist
+
+Every pull request touching more than one layer answers:
+
+- [ ] Does any new include cross a forbidden boundary?
+- [ ] Did a platform type, constant, or header leak into `Framework/`?
+- [ ] Is the new dependency necessary, or can it be passed as a parameter?
+- [ ] Is the dependency direction consistent with the matrix?
+- [ ] If a boundary changed, is the change recorded in the decision log?
+
+## 6. Exceptions
+
+There are no standing exceptions. A temporary exception requires:
+
+1. A documented reason and an end date/milestone.
+2. An entry in [07-decision-log.md](07-decision-log.md).
+3. A rule-compliant alternative if one exists.
+
+Legacy driver code imported during M1 is exempt from **style** standards until
+its module is refactored, but it is never exempt from the architecture boundary:
+
+> Legacy code may be ugly; it may not leak MCU headers into `Framework/`.
+
+## 7. Common violations and fixes
+
+| Violation                                                        | Fix                                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| Device includes BSP header for a pin                             | Pass `HAL_GPIO_Pin_t` through `Dev_*_Init`                    |
+| HAL header includes `stm32f446xx.h`                              | Move the type/definition behind `void *context` or an opaque handle |
+| Application calls `STM32F4_GPIO_Write`                           | Call the HAL/Device API; bind the backend only in `main.c`    |
+| Manager includes a driver header                                 | Add the capability to a Device API or Common contract        |
+| Device reads a global handle                                     | Receive the handle as an init parameter                       |
+| BSP contains a product state machine                             | Move behavior to Application; keep BSP to wiring              |
+| Two modules define `Status_t`                                    | Use the single Common status type                             |
+| Header requires another header to be included first              | Make the header self-contained                                 |
+
+## 8. Relationship to the layer table
+
+This document refines — and does not silently replace — the dependency table in
+[01-architecture.md](01-architecture.md). If the two documents disagree, the
+stricter rule wins until the conflict is resolved and both are updated.

@@ -1,0 +1,206 @@
+# Git Workflow
+
+- **Applies to:** Every change in the repository
+- **Related:** [../Documents/06-development-workflow.md](../Documents/06-development-workflow.md),
+  [../rules/team-loop.md](../rules/team-loop.md),
+  [../rules/build-rules.md](../rules/build-rules.md)
+
+## 1. Branch model
+
+- **Trunk:** `master` is the stable branch and must always build.
+  - The repository is currently on the bootstrap branch `Initial`; it is merged
+    into `master`, which remains the trunk (D-014).
+- **Work branches** are short-lived and branch from the trunk:
+  - `feature/<topic>` — new capability.
+  - `fix/<topic>` — defect fix.
+  - `refactor/<topic>` — behavior-preserving restructuring.
+  - `docs/<topic>` — documentation only.
+  - `test/<topic>` — test-only change.
+- At task start, create the task branch (or record a documented no-branch
+  exception) and a detailed task plan under `plans/`. Record the branch name in
+  the plan. The plan is scoped to that task; do not edit or delete another
+  task's plan.
+- Commit the plan first. Implementation commits follow it. A flat checklist or
+  roadmap is not a valid task plan; use the plan template under `plans/`.
+- Use lowercase, hyphenated topics: `feature/gpio-hal`, `fix/uart-timeout`.
+- After the task's work is merged or formally closed, delete only that task's
+  plan. Branch deletion is the user's decision; automation must not delete
+  branches.
+- Long-running divergence from the trunk is a defect; rebase or merge the trunk
+  regularly.
+
+## 2. Commit messages
+
+Use Conventional Commits:
+
+```text
+<type>(<scope>): <summary>
+
+<body>
+
+<footer>
+```
+
+### 2.1 Types
+
+| Type       | Use for                                                        |
+| ---------- | -------------------------------------------------------------- |
+| `feat`     | New capability visible to another layer or product             |
+| `fix`      | Bug fix                                                        |
+| `refactor` | Behavior-preserving restructuring                              |
+| `docs`     | Documentation only                                             |
+| `test`     | Tests or test infrastructure                                   |
+| `build`    | Build system, toolchain, CMake, IDE project files              |
+| `ci`       | CI/CD configuration                                            |
+| `perf`     | Performance improvement with no behavior change                |
+| `chore`    | Repository maintenance (imports, moves, ignores)               |
+| `revert`   | Revert of a previous commit                                    |
+
+### 2.2 Scopes
+
+Use the layer or area touched:
+
+`common`, `hal`, `dev`, `mng`, `app`, `platform-stm32f4`, `platform-stm32g4`,
+`platform-esp32s3`, `bsp-nucleo-f446re`, `project-nucleo-f446re`, `tests`,
+`tools`, `docs`, `build`, `ci`, `repo`.
+
+One scope per commit when possible. If a commit genuinely spans scopes, split
+it.
+
+### 2.3 Summary
+
+- Imperative mood: "add", not "added" or "adds".
+- Lowercase after the colon.
+- No trailing period.
+- Maximum 72 characters.
+- Describe the result, not the struggle: `feat(hal): add GPIO interface`, not
+  `feat(hal): spent hours fighting headers`.
+
+### 2.4 Body and footer
+
+Use a body when the reason is not obvious:
+
+- What changed and why.
+- Behavior that must be preserved.
+- Hardware tested and how.
+- Known limitations or follow-up work.
+
+Wrap the body at 72 columns. Reference issues in the footer
+(`Refs: #12`, `Closes: #12`). A breaking change uses `!` in the type/scope and a
+`BREAKING CHANGE:` footer:
+
+```text
+refactor(hal)!: change GPIO pin identity type
+
+BREAKING CHANGE: HAL_GPIO_Pin_t now contains port/pin fields and all
+backends and fakes must be updated in the same change.
+```
+
+## 3. Atomic commits
+
+A commit contains one logical change. Keep these separate:
+
+1. Mechanical moves/renames (no behavior change).
+2. Behavior-preserving refactor.
+3. Functional change.
+4. Tests for the functional change.
+5. Documentation updates that are not required to compile.
+6. Build-file updates.
+
+For a module, the expected sequence is:
+
+```text
+chore(platform-stm32f4): import GPIO driver baseline
+refactor(platform-stm32f4): normalize GPIO driver API
+feat(hal): add GPIO interface
+feat(platform-stm32f4): implement GPIO HAL backend
+feat(bsp-nucleo-f446re): add LED and button pin map
+feat(dev): add LED and button devices
+test(dev-led): cover init and write behavior with fake GPIO
+docs(hal): record GPIO configuration decision
+```
+
+Rules:
+
+- Do not mix a move with a behavior change; `git log --follow` and review
+  become unreliable.
+- Do not commit generated build output, binaries, logs, or IDE-local files.
+- Do not commit secrets, credentials, or machine-specific paths.
+- Every commit should build on its own when feasible. At minimum, every merge
+  to the trunk must build and pass tests.
+
+## 4. Tags
+
+| Tag                | Meaning                                                     |
+| ------------------ | ----------------------------------------------------------- |
+| `driver-baseline`  | Last behavior-preserving STM32F446RE driver import          |
+| `v0.x.y`           | Framework milestone/release tag after M4 and later          |
+| `hw/<board>-<date>`| Optional hardware verification snapshot (avoid if possible) |
+
+Tags are annotated (`git tag -a`) and include a one-line reason. Do not move or
+reuse a published tag.
+
+## 5. Merge and review
+
+- Preserve atomic commits: use a merge commit or rebase-merge for multi-commit
+  branches.
+- Squash only when the branch is one logical change and the individual commits
+  add no review value.
+- Do not force-push a shared branch. Rebase your own unpushed work freely.
+- Do not rewrite history on the trunk.
+- A review approves the change, not the author. Reviewers check the checklist
+  in [../Documents/06-development-workflow.md](../Documents/06-development-workflow.md#7-review-checklist).
+- CI must be green before merge. If CI does not exist yet, the local build and
+  hardware verification replace it and are noted in the PR.
+
+### Post-merge / formal close cleanup
+
+After the merge is confirmed or maintainer-approved formal close is recorded:
+
+1. Promote durable decisions and requirements to official docs or the decision
+   log.
+2. Delete only the plan directory created for this task. Commit the cleanup
+   separately when commits are authorized; otherwise record the pending
+   cleanup.
+3. Do not delete another task's plan.
+4. Do not delete the branch. The user decides whether and when to remove it.
+
+A task is not fully closed until its plan is cleaned up, unless the user
+explicitly says to keep it. See [../rules/plan-rules.md](../rules/plan-rules.md)
+and [../rules/team-loop.md](../rules/team-loop.md).
+
+### Pull request checklist
+
+- [ ] Summary states what changed and why.
+- [ ] Layer boundaries respected; no forbidden include or type leak.
+- [ ] Builds in every maintained environment.
+- [ ] Host tests pass; target behavior verified on hardware when relevant.
+- [ ] Tests added or updated.
+- [ ] Rules and standards followed; no unexplained exception.
+- [ ] Task branch and task plan exist and are scoped to this task.
+- [ ] Team-loop research, planning, review, and audit evidence recorded.
+- [ ] Docs and decision log updated.
+- [ ] Checksum/manifest evidence recorded when firmware artifacts change.
+- [ ] Post-merge/formal-close plan deletion is recorded or explicitly deferred
+      by the user.
+- [ ] No secrets, binaries, or local paths.
+- [ ] Commit messages accurate and atomic.
+
+## 6. Working with imported code
+
+- Import in a `chore` commit with file moves and minimal include-path edits.
+- Tag the baseline before refactoring.
+- Refactor in separate commits, module by module.
+- Use `git log --follow` when reviewing moved files.
+- Do not reformat an entire legacy file in the same commit as a behavior change.
+  Reformat as its own mechanical commit if needed.
+
+## 7. Repository hygiene
+
+- `.gitignore`, `.gitattributes`, and `.editorconfig` are shared project files;
+  changes to them affect everyone and require review.
+- Do not change global Git configuration as part of a project change.
+- Keep line endings as defined in `.gitattributes`.
+- Do not commit `.vscode/`, `.idea/`, `.claude/settings.local.json`, or other
+  local environment files.
+- Large binaries belong in a release/artifact store, not in Git history.

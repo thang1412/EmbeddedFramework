@@ -1,0 +1,154 @@
+# STM32F446RE Driver Inventory (M1)
+
+Completed during [phase P1](PLAN.md#phase-p1--driver-inventory) from the
+delivered CubeIDE project.
+
+## Baseline record
+
+| Field                    | Value |
+| ------------------------ | ----- |
+| Delivered path           | `D:\UserData\Project\STM32\CubeIDE\target\13_Drivers` |
+| Delivered Git commit     | `3fa6d30997b5af8761fbf05e01e4297b03c07200` |
+| Delivered branch         | `master` |
+| Delivered tree status    | clean |
+| Delivery date            | 2026-12-13 |
+| CubeIDE platform         | Eclipse 4.33.0; STM32CubeIDE 2.2.0 (buildId), installed under `STM32CubeIDE_2.1.1` |
+| CubeIDE compiler         | GNU Tools for STM32 14.3.rel1 (arm-none-eabi-gcc 14.3.1) |
+| Keil environment         | Keil MDK Plus 5.31; ARM Compiler 6.14; STM32F4xx DFP 2.14.0 |
+| STM32 firmware package   | none; custom driver set, no `.ioc` |
+| Driver version           | Upstream 3.0.0; EmbeddedFramework baseline 1.0.0 |
+| Board                    | NUCLEO-F446RE (revision TBD) |
+| Source checksum          | `b0c45dc472d6ded3c34b313d0f6ad153f2c66459d1544b203c9bc157ea14b244` over `Driver/Inc`, `Driver/Src`, `Startup`, `Src` |
+| Normalized import checksum | `e3529ffde620e5605ee42d9b966bef30941fee5a2f90859c16ca43bdf3577675` over 37 imported files, LF-normalized |
+| Baseline commit in repo  | `6dacab6` (platform baseline); `3868700` (examples); `9dec4e2` (CubeIDE wrapper); `e236c07` (Keil wrapper) |
+| Tag                      | `driver-baseline` (planned) |
+
+The delivered project has no `.ioc` and no CubeMX-generated `Core/` tree. The
+custom SDK-style project owns its device header, startup, linker scripts, and
+all drivers.
+
+## Module inventory
+
+All modules are custom driver code, not stock STM32Cube HAL. They share
+`stm32f446xx.h`, `Status_t`, and `stm32f446xx_common_driver`.
+
+| Module | Files (H/C lines) | Key public API | Depends on | Mode | Examples | Destination |
+| ------ | ----------------- | -------------- | ---------- | ---- | -------- | ----------- |
+| Common | `stm32f446xx_common_driver.h/.c` (658/433) | `Driver_GetVersion`, NVIC config, SysTick delay, bit-field helpers, peripheral clock/reset helpers | `stm32f446xx.h` | N/A | SysTick used by examples | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| RCC | `stm32f446xx_rcc_driver.h/.c` (309/330) | HSE/LSE/LSI, CSS, PLL, SYSCLK, MCO1/MCO2, clock read-back | device header | configuration | clock setup in examples | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| GPIO | `stm32f446xx_gpio_driver.h/.c` (660/831) | init/de-init, pin config, port/pin read/write, lock, EXTI/IRQ | device header, common NVIC | polling + EXTI | `01_LedToggle`, `02_PinRead`, `03_ISR` | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| USART | `stm32f446xx_usart_driver.h/.c` (684/925) | init, baud, control, blocking/IT transfer, DMA, advanced modes, IRQ | GPIO, RCC, NVIC, DMA | blocking + IT + DMA | `08_USART`, `09_USART-IRQ` | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| SPI | `stm32f446xx_spi_driver.h/.c` (596/690) | init, control, blocking/IT transfer, full-duplex, DMA, CRC, IRQ | GPIO, RCC, NVIC, DMA | blocking + IT + DMA | `04_SPI` | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| I2C | `stm32f446xx_i2c_driver.h/.c` (722/1051) | master/slave init, control, blocking/IT transfer, memory read/write, DMA, IRQ | GPIO, RCC, NVIC, DMA | blocking + IT + slave | `05_I2C`, `06_I2C-IRQ`, `07_I2C-Slave` | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| TIM | `stm32f446xx_tim_driver.h/.c` (513/574) | time base, prescaler, ARR, output compare/PWM, input capture, break/dead-time, IRQ | RCC, NVIC | polling + IRQ + PWM/IC | none | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| DMA | `stm32f446xx_dma_driver.h/.c` (442/396) | stream init/de-init/config, start/stop, peripheral transfer, IRQ/callbacks, flags | RCC, NVIC | IRQ/callback | used by SPI/USART/I2C paths (no dedicated example) | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| ADC | `stm32f446xx_adc_driver.h/.c` (630/547) | init, clock prescaler, multi-mode, sequence/scan, regular/injected conversion, watchdog, DMA, IRQ | RCC, NVIC, DMA | polling + IT + DMA | none | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| CRC | `stm32f446xx_crc_driver.h/.c` (144/111) | reset, polynomial config, word/buffer calculate, ID read | RCC | polling | none | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| PWR | `stm32f446xx_pwr_driver.h/.c` (228/206) | regulator, PVD, wake-up pin, BOR, flags, sleep/stop/standby | device header | mode entry | none | `Platform/STM32/STM32F4/STM32F446RE/Driver/` |
+| Device header | `stm32f446xx.h` (1515) | register maps, base addresses, IRQ numbers, `Status_t`, `__vo`/`__weak`, includes driver headers at end | standard C headers | N/A | all examples | `Platform/STM32/STM32F4/STM32F446RE/Driver/Inc/` |
+
+## Other delivered files
+
+| Item | Count / files | Import decision |
+| ---- | ------------- | --------------- |
+| Startup | `Startup/startup_stm32f446retx.s` | `Platform/STM32/STM32F4/STM32F446RE/Startup/GCC/` |
+| Linker scripts | `STM32F446RETX_FLASH.ld`, `STM32F446RETX_RAM.ld` | `Platform/STM32/STM32F4/STM32F446RE/Linker/GCC/` |
+| Newlib runtime | `Src/syscalls.c`, `Src/sysmem.c` | `Platform/Common/Runtime/GCC/Newlib/` (per-MCU override if needed) |
+| CMSIS Core | none delivered | Reserved under `Platform/CMSIS/Core/Include/`; not imported in M1 |
+| CMSIS Device (ST) | none delivered; custom `stm32f446xx.h` stamped in `Driver/Inc/` | `Platform/CMSIS/Device/ST/STM32F4xx/` reserved; delivered header stays in `Driver/Inc/` |
+| Examples | 9 `Src/0x_*.c` files | `Projects/NUCLEO_F446RE/Examples/` |
+| CubeIDE project | `.project`, `.cproject` | `Projects/NUCLEO_F446RE/CubeIDE/` |
+| Baseline test | new test source | `Tests/Integration/NUCLEO_F446RE/` |
+| Keil startup/scatter/runtime | new toolchain files | `STM32F446RE/{Startup,Linker}/ARMClang/`, plus `Platform/Common/Runtime/ARMClang/Retarget/` if portable |
+| Keil project | new `.uvprojx` | `Projects/NUCLEO_F446RE/Keil/` |
+| IDE-local metadata | `.metadata/`, `.settings/`, `*.launch` | do not import; ignored |
+| Build output | `Debug/` | do not import; ignored |
+| Driver-project standards | `standards/`, `AGENTS.md`, `standards/tools/` | not imported; external reference only |
+| Empty include dir | `Inc/` | not imported |
+| Host test binary | `Debug/spi_host_test.exe` | build artifact; not imported |
+
+## Build configuration observations
+
+- CubeIDE has `Debug` and `Release` configurations.
+- `Debug` excludes all examples except `08_USART.c`; it builds the driver set,
+  `08_USART`, `syscalls`, and `sysmem`.
+- `Release` includes all `Src` examples; multiple `main` functions may collide.
+  Baseline verification uses `Debug` or one example at a time.
+- The delivered project compiles with CubeIDE-managed GNU Arm Embedded.
+- No `.ioc` exists; clock/pin setup is written in examples.
+
+## Classification checklist
+
+- [x] Device header identified: `stm32f446xx.h`.
+- [x] Startup assembly and vector table identified.
+- [x] Linker scripts identified (FLASH and RAM).
+- [x] CubeMX-generated files: none.
+- [x] IRQ handlers and callbacks identified in examples and driver headers.
+- [x] Board-specific pin/clock assumptions identified in examples.
+- [x] Files requiring a layout exception: none.
+- [x] External project standards/tools classified as external, not imported.
+- [x] IDE-local files and build output excluded.
+- [x] Per-MCU platform layout and GCC/Keil split recorded.
+- [x] Dual-IDE and baseline-test plan recorded in `research.md`.
+
+## Known issues / notes
+
+- No `System/` clock source file is delivered; `System/` remains a placeholder.
+- Imported C sources used CRLF; repository policy normalizes them to LF. No
+  source content changed.
+- Exact CubeIDE product and compiler versions are TBD; record them during
+  baseline verification.
+- Board revision is TBD; record it during hardware verification.
+- No dedicated examples for TIM, DMA, ADC, CRC, PWR, and RCC.
+- The driver set uses its own `Status_t` and `GPIO_Handle_t`-style API; M1 does
+  not refactor it.
+- `stm32f446xx.h` includes peripheral driver headers at the end; the include
+  guards make this work. Preserve this behavior during the move.
+- `03_ISR.c` and interrupt examples contain application-level IRQ handlers;
+  they are examples, not framework code.
+- Keil normalizes `ListingPath` to `.\Listings\`; this folder is generated and
+  ignored. Objects remain in `.\Debug\`, and staged deliverables go to
+  `.\Output\`.
+
+## Baseline verification
+
+| Check | Result | Evidence |
+| ----- | ------ | -------- |
+| Inventory reviewed against CubeIDE source list | Pending | This table |
+| Imported files match source byte-for-byte | PASS — 37/37 files | SHA-256 comparison before import |
+| Imported Git blobs match LF-normalized source | PASS — `e3529ffd...` | SHA-256 over `git show` content |
+| Drivers, startup, linker, runtime imported | PASS | `6dacab6` |
+| Examples imported | PASS | `3868700` |
+| Include paths changed during import | None required | No source edits; includes resolve from planned include paths |
+| CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless Debug build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
+| Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |
+| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean Debug build; 15 objects; ELF/HEX; text 6832, data 0, bss 1568 |
+| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build; 15 objects; AXF/HEX; Code 14468, RO-data 1224, RW-data 0, ZI-data 1096 |
+| CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; canonical HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
+| Keil post-build artifact staging | PASS | After Build hook; canonical HEX/AXF in `Keil/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
+| CubeIDE two-clean-build checksums | PASS — content match | HEX `4504`, ELF `2389`; comparison ignores filenames |
+| Keil two-clean-build checksums | PASS — content match | HEX `7007`, AXF `C655`; comparison ignores filenames |
+| Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
+| Maintainer real-board T1-T6 run | Pending | Completed report from test README |
+| `08_USART` flashes and runs | Pending | Hardware note |
+| Additional examples build/run one at a time | Pending | Hardware note |
+| No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |
+| Baseline tagged `driver-baseline` | Pending | Tag record |
+
+### Keil warning baseline
+
+The first Keil build reported 21 AC6 warnings from imported code: padding in
+configuration/handle structs, implicit integer/sign conversions, and one
+const-qualifier cast. The base CubeIDE build and the migrated CubeIDE build
+both reported 0 warnings; the difference was the AC6 warning profile, not a
+source migration drift.
+
+The warnings were fixed with explicit `Reserved` padding fields (same size and
+offset), validated `(uint8_t)` DMA stream casts, masked `(uint32_t)` I2C
+shift operands, and a non-const clock-table instance pointer for de-init
+lookup. The resulting Keil and CubeIDE clean builds both report 0 errors and
+0 warnings.
+
+The source diff against the delivered base project is limited to these warning
+fixes; the earlier 37-file import was byte-identical. A new warning in either
+toolchain must still be reviewed and fixed, not silently suppressed.

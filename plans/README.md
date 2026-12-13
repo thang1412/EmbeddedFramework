@@ -77,8 +77,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-No active task plan. M0 is formally closed; `master` is the stable trunk.
-The M1 task plan is created when M1 starts.
+| Plan                                         | Status                    | Scope                              |
+| -------------------------------------------- | ------------------------- | ---------------------------------- |
+| [261213_driver-intake](261213_driver-intake/PLAN.md) | Active — P5 build gates pass; hardware verification pending | M1 STM32F446RE driver intake |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

@@ -1,0 +1,32 @@
+# Normalize text files in the repository; keep firmware artifacts binary.
+* text=auto eol=lf
+
+*.c             text eol=lf
+*.h             text eol=lf
+*.s             text eol=lf
+*.md            text eol=lf
+*.txt           text eol=lf
+*.diff          text eol=lf
+*.cmake         text eol=lf
+CMakeLists.txt  text eol=lf
+*.ld            text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.json          text eol=lf
+
+# Keil project files are edited by a Windows-only IDE.
+*.uvprojx       text eol=crlf
+*.uvoptx        text eol=crlf
+
+# Binary artifacts must never be normalized.
+*.bin           binary
+*.hex           binary
+*.elf           binary
+*.axf           binary
+*.o             binary
+*.a             binary
+*.lib           binary
+*.png           binary
+*.jpg           binary
+*.pdf           binary
+*.zip           binary

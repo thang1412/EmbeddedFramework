@@ -43,7 +43,8 @@ with its own directory and provenance entry; it does not replace `Driver/`.
 
 The exact imported files and their provenance are recorded in
 [../Platform/THIRD_PARTY.md](../Platform/THIRD_PARTY.md); this document explains
-how to use them.
+how to use them. Vendor/toolchain-owned paths are marked `linguist-vendored`
+in `.gitattributes`, and upstream whitespace is preserved.
 
 ## 3. CMSIS and device support
 

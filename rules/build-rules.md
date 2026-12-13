@@ -1,0 +1,156 @@
+# Build Rules
+
+Mandatory. See [../Documents/04-build-system.md](../Documents/04-build-system.md)
+and [../standards/cmake-conventions.md](../standards/cmake-conventions.md).
+
+**Maintained build environment:** an environment explicitly listed as supported
+in the project configuration and verified by the maintained build/CI procedure.
+Rules that mention a "maintained build" apply only to that defined set. An IDE
+that is merely planned or used informally is not a parity requirement.
+
+## BR-01 — Source is independent of the build environment
+
+Firmware sources MUST build from a clean checkout without IDE-specific
+metadata, workspace files, or generated project settings. STM32CubeIDE, Keil,
+CMake, and ESP-IDF are environments, not source dependencies.
+
+## BR-02 — C11 in every build
+
+Every maintained build MUST compile the framework as C11 with no implicit
+language downgrade. Compiler-specific modes (GNU extensions, AC6 extensions)
+must be explicit and reviewed.
+
+## BR-03 — No absolute paths in build files
+
+Build files, toolchain files, linker scripts, and IDE project files MUST use
+paths relative to the repository root, the project directory, or a documented
+external SDK location. Machine-specific absolute paths MUST NOT be committed.
+
+## BR-04 — Sources are explicit per maintained target
+
+Every source file applicable to a maintained target MUST be explicitly listed
+in that target's source list. A target MUST NOT rely on a stale file list, and
+a required source file MUST NOT be silently omitted.
+
+Targets may legitimately have different source sets: host tests are not
+firmware sources, and STM32 register-level drivers do not belong in the host
+build unless an abstraction makes them applicable. The rule requires explicit,
+correct source lists per target, not identical lists across targets.
+
+## BR-05 — Framework code does not depend on build-system macros
+
+Framework behavior MUST NOT be selected by incidental macros such as `DEBUG`,
+`USE_HAL_DRIVER`, or IDE-defined symbols. Configuration is explicit in a named
+configuration header or a documented target option that reaches the code
+through a controlled interface.
+
+## BR-06 — Platform settings belong to platform/project targets
+
+CPU flags, FPU selection, startup code, linker scripts, memory layout, clock
+initialization, and optimization level MUST be defined by the platform or
+project target, not by the top-level build or a toolchain file.
+
+## BR-07 — Warnings are visible and enforced
+
+The project warning profile MUST be applied to all framework code. CI treats
+warnings in framework code as errors after M4. A build that hides warnings is
+not acceptable, even if it produces an image.
+
+## BR-08 — Build artifacts are not committed
+
+`.elf`, `.hex`, `.bin`, `.o`, `.a`, `.map`, listings, coverage files, and IDE
+output directories MUST be ignored. Release binaries belong in a release or
+artifact store, not in the source tree.
+
+## BR-09 — Generated code is reproducible and documented
+
+Generated sources MUST have a documented generation command and tool version.
+Generated files may be committed only when the generator is unavailable in CI
+or the generated output is vendor-provided and vetted. Hand-editing generated
+files REQUIRES documenting why.
+
+## BR-10 — Divergence between maintained environments is a defect
+
+If two maintained build environments produce different defined behavior for the
+same commit, the difference MUST be recorded and resolved. A known divergence
+may exist temporarily with an owner and an end milestone.
+
+An environment is not maintained merely because it can open the project. The
+maintained set is explicit. M4 requires the CMake host-test path and the
+CubeIDE STM32 build; it does not require Keil parity or a three-way firmware
+parity check.
+
+## BR-11 — ESP-IDF is not replaced
+
+ESP32-S3 firmware MUST be built with ESP-IDF. The top-level CMake project MUST
+NOT attempt to replace or wrap ESP-IDF's build. Framework sources compile as an
+ESP-IDF component without source changes.
+
+## BR-12 — CMake targets mirror the architecture
+
+CMake MUST use target-based dependencies. Global `include_directories`,
+`link_directories`, and global `CMAKE_C_FLAGS` changes are forbidden. Target
+include visibility MUST reflect the layer boundaries; framework targets MUST
+NOT receive platform include directories.
+
+## BR-13 — CI runs the same commands as local builds
+
+CI MUST NOT introduce source changes, test-only flags that alter production
+behavior, or a different code path. If a CI-only step is required, it is
+documented and reviewed.
+
+## BR-14 — Toolchain parity is verified, not assumed
+
+GCC Arm and ARMClang are separate toolchains. A successful build in one does
+not prove the other. Each maintained toolchain has its own build verification;
+known differences in warnings, code size, and linking are recorded.
+
+## BR-15 — Firmware checksums and reproducible rebuilds
+
+The fixed principle is: two independent clean debug builds MUST produce the same
+canonical artifact checksum. The checksum algorithm, canonical HEX
+representation, and any normalization rules are fixed by OD-11; SHA-256 is the
+working candidate.
+
+Activation is staged:
+
+- From M4, CI MUST build and run the host test path; firmware artifact archiving
+  begins when a maintained firmware CI build exists (M4-C or later).
+- From M10, CI MUST record a checksum manifest and perform the independent clean
+  rebuild comparison once a maintained firmware build exists. A mismatch MUST
+  fail the pipeline.
+- A documented normalization is allowed only for a proven toolchain limitation
+  and must never hide a difference silently.
+
+## BR-16 — Bootloader images are built and verified in stages
+
+When a bootloader is used, the bootloader image, the application image **before**
+merge, and the merged image **after** merge MUST each be built, checksummed, and
+archived. The merge MUST verify flash offsets, overlap, vector-table placement,
+and size limits; the merged image MUST be boot-verified. Publishing only the
+merged image is forbidden.
+
+## BR-17 — IDE, build system, and toolchain are separate concepts
+
+Do not conflate:
+
+| Concept                  | Examples                                             |
+| ------------------------ | ---------------------------------------------------- |
+| IDE / project frontend   | STM32CubeIDE, Keil µVision                           |
+| Build system             | CMake (+ Ninja/CTest)                                |
+| MCU SDK / toolchain      | CMSIS, STM32 device headers, ARM Compiler 6, GCC Arm |
+
+- Keil does not replace CMake. CMake may generate/integrate an IDE project, or
+  Keil project files may remain a frontend where needed.
+- The target STM32 development environment is Keil; CubeIDE is transitional;
+  CMake remains the long-term IDE-independent build system (D-013).
+- M4 builds the host test path with CMake while STM32 continues with CubeIDE.
+  It does not require CubeIDE/Keil/CMake parity.
+- The CMake STM32 target is completed later (M4-C), when the build-flow
+  transition starts.
+
+## Enforcement
+
+Review plus the M4 build pipeline and the M10 artifact/checksum pipeline. The
+build must fail visibly when a rule is violated; a warning in a log that nobody
+reads is not enforcement.

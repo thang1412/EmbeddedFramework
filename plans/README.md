@@ -79,7 +79,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                       | Status                    | Scope                                      |
 | ------------------------------------------ | ------------------------- | ------------------------------------------ |
-| [261213_bootstrap](261213_bootstrap/PLAN.md) | Active — in progress      | M0 repository bootstrap and audit          |
+| [261213_bootstrap](261213_bootstrap/PLAN.md) | Active — audit PASS; formal close pending | M0 repository bootstrap and audit |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

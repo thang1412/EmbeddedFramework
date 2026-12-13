@@ -175,7 +175,7 @@ Prerequisites:
 - **Evidence:** 37/37 imported files byte-identical to the source; Git blobs
   match LF-normalized SHA-256
   `e3529ffde620e5605ee42d9b966bef30941fee5a2f90859c16ca43bdf3577675`;
-  platform commit `6dacab6`; examples commit `3868700`.
+  consolidated baseline commit `b76e10b`.
 - **Exit criteria:** all delivered files are placed; no framework file includes
   a platform or vendor header.
 - **Review:** solo self-review of the imported file set and checksums complete.

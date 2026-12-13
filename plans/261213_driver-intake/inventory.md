@@ -20,7 +20,7 @@ delivered CubeIDE project.
 | Board                    | NUCLEO-F446RE (revision TBD) |
 | Source checksum          | `b0c45dc472d6ded3c34b313d0f6ad153f2c66459d1544b203c9bc157ea14b244` over `Driver/Inc`, `Driver/Src`, `Startup`, `Src` |
 | Normalized import checksum | `e3529ffde620e5605ee42d9b966bef30941fee5a2f90859c16ca43bdf3577675` over 37 imported files, LF-normalized |
-| Baseline commit in repo  | `6dacab6` (platform baseline); `3868700` (examples); `9dec4e2` (CubeIDE wrapper); `e236c07` (Keil wrapper) |
+| Baseline commit in repo  | `b76e10b` (consolidated platform/project/test baseline) |
 | Tag                      | `driver-baseline` (planned) |
 
 The delivered project has no `.ioc` and no CubeMX-generated `Core/` tree. The
@@ -117,8 +117,8 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | Inventory reviewed against CubeIDE source list | Pending | This table |
 | Imported files match source byte-for-byte | PASS — 37/37 files | SHA-256 comparison before import |
 | Imported Git blobs match LF-normalized source | PASS — `e3529ffd...` | SHA-256 over `git show` content |
-| Drivers, startup, linker, runtime imported | PASS | `6dacab6` |
-| Examples imported | PASS | `3868700` |
+| Drivers, startup, linker, runtime imported | PASS | `b76e10b` |
+| Examples imported | PASS | `b76e10b` |
 | Include paths changed during import | None required | No source edits; includes resolve from planned include paths |
 | CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless Debug build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
 | Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |

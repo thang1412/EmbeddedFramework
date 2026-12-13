@@ -1,0 +1,248 @@
+# CMake Conventions
+
+- **Minimum version:** 3.22
+- **Language:** C11, extensions off
+- **Mandatory rules:** [../rules/build-rules.md](../rules/build-rules.md)
+- **Strategy:** [../Documents/04-build-system.md](../Documents/04-build-system.md)
+
+## 1. Target model
+
+CMake targets mirror the architecture. One target per layer boundary:
+
+| Target                | Type       | Depends on                                      |
+| --------------------- | ---------- | ----------------------------------------------- |
+| `framework_headers`   | INTERFACE  | — (exposes `Framework/Inc` public headers)       |
+| `framework_core`      | STATIC     | `framework_headers`                             |
+| `platform_stm32f4`    | STATIC     | `framework_headers`                             |
+| `bsp_nucleo_f446re`   | STATIC     | `platform_stm32f4`, `framework_headers`         |
+| `app_nucleo_f446re`   | EXECUTABLE | `framework_core`, `platform_stm32f4`, `bsp_nucleo_f446re` |
+| `test_fakes`          | STATIC     | `framework_headers` (host only)                 |
+| `test_<unit>`         | EXECUTABLE | `framework_core`, `framework_headers`, `test_fakes` (host only) |
+
+Rules:
+
+- Framework public headers live in `framework_headers`; framework
+  implementations live in `framework_core`.
+- Platform targets link `framework_headers`, not the `framework_core`
+  implementation. They never link a BSP or a project.
+- BSP targets link the platform and headers; they never link a device or
+  application.
+- Only the project executable links the framework implementation, platform, and
+  BSP together as the composition root.
+- Tests link `framework_core`, headers, and fakes; they do not link platform
+  targets.
+
+Implementation is staged:
+
+- **M4:** `framework_headers`, host `framework_core`, `test_fakes`, and test
+  executables.
+- **M4-C (later):** `platform_stm32f4`, `bsp_nucleo_f446re`, and
+  `app_nucleo_f446re` for the STM32 CMake build.
+- M4 does not require CubeIDE/Keil/CMake parity. CMake remains the build-system
+  model; IDE projects may be frontends or transitional environments.
+
+## 2. File layout
+
+```text
+CMakeLists.txt                          # top level: project, options, subdirectories
+Framework/CMakeLists.txt                # framework_headers + framework_core
+Platform/STM32/STM32F4/CMakeLists.txt   # platform_stm32f4 (M4-C)
+BSP/NUCLEO_F446RE/CMakeLists.txt        # bsp_nucleo_f446re (M4-C)
+Projects/NUCLEO_F446RE/CMake/CMakeLists.txt  # app_nucleo_f446re (M4-C)
+Tests/Unit/CMakeLists.txt               # host tests
+cmake/toolchains/*.cmake                # toolchain definitions only
+CMakePresets.json                       # host presets in M4; cross presets later
+```
+
+Targets are added to the top-level build only when their source exists. The
+current top-level file is scaffolding and contains commented
+`add_subdirectory` calls.
+
+## 3. Project definition
+
+Top level:
+
+```cmake
+cmake_minimum_required(VERSION 3.22)
+
+project(EmbeddedFramework
+        VERSION 0.1.0
+        DESCRIPTION "Portable embedded firmware framework"
+        LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+option(EF_BUILD_TESTS "Build host unit tests" OFF)
+```
+
+Rules:
+
+- `LANGUAGES C` only. Assembly, when needed, is added by the platform target
+  with `enable_language(ASM)`.
+- C++ is not part of the framework.
+- Do not put CPU flags or linker scripts at top level.
+
+## 4. Sources and includes
+
+```cmake
+add_library(framework_headers INTERFACE)
+target_include_directories(framework_headers
+    INTERFACE
+        ${PROJECT_SOURCE_DIR}/Framework/Inc)
+
+add_library(framework_core STATIC
+    Src/common/common_status.c
+    Src/dev/dev_led.c
+    # Explicit list; no globbing.
+)
+target_link_libraries(framework_core PUBLIC framework_headers)
+```
+
+Rules:
+
+- **No `file(GLOB ...)`** for production sources. A new file must be added
+  explicitly, so the build cannot silently miss it.
+- `framework_headers` owns the public include path; `framework_core` links it
+  publicly.
+- Platform driver headers are PRIVATE to the platform target.
+- Platform HAL public headers (ops table declarations) may be PUBLIC so BSP and
+  the composition root can bind them.
+- Platform targets link `framework_headers`, never `framework_core`.
+- BSP include directory is PUBLIC to the BSP target.
+- Never expose `Platform/` include directories to framework targets.
+- No relative include paths with `../` in source; the target contract provides
+  include directories.
+
+## 5. Compile options and warnings
+
+Use target-scoped options:
+
+```cmake
+function(ef_enable_warnings target)
+    target_compile_options(${target} PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall>
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wextra>
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wpedantic>
+        $<$<C_COMPILER_ID:GNU,Clang>:-Werror>)
+    target_compile_options(${target} PRIVATE
+        $<$<C_COMPILER_ID:ARMClang>:-Wall>
+        $<$<C_COMPILER_ID:ARMClang>:-Wextra>)
+endfunction()
+```
+
+Rules:
+
+- Apply `ef_enable_warnings()` to framework, platform, BSP, and project
+  targets. Legacy imported drivers may start without `-Werror`; that exception
+  is recorded per module and removed when the module is refactored.
+- Do not globally set `CMAKE_C_FLAGS`, `CMAKE_C_FLAGS_DEBUG`, or similar.
+- Target-specific CPU, FPU, and ABI flags belong to the platform target:
+
+```cmake
+target_compile_options(platform_stm32f4 PUBLIC
+    -mcpu=cortex-m4
+    -mthumb
+    -mfpu=fpv4-sp-d16
+    -mfloat-abi=hard)
+```
+
+- `PUBLIC` is used when the executable must compile with the same CPU/ABI flags;
+  `PRIVATE` when the flag only affects the library's own sources.
+
+## 6. Link options and linker scripts
+
+- Linker scripts, startup files, and `-T` options belong to the project
+  executable or the platform target, never to the toolchain file.
+- Use `target_link_options()` and `target_link_libraries()`, not global linker
+  flags.
+- The map file is a build artifact and is not committed.
+- The executable target declares its memory layout and startup code explicitly.
+
+## 7. Toolchains
+
+- M4 host tests use the host compiler. Cross toolchains apply from M4-C, when
+  the STM32 CMake target is implemented.
+- Toolchain files live in `cmake/toolchains/`.
+- Select one at configure time with `CMAKE_TOOLCHAIN_FILE`; never set the
+  toolchain inside `CMakeLists.txt`.
+- The toolchain file selects compilers and system name. It does not know the
+  board, CPU, linker script, or project.
+- `arm-none-eabi-gcc.cmake` is the required CMake toolchain.
+- `armclang.cmake` is experimental until the CMake STM32 transition (M4-C)
+  proves parity.
+- `CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY` is required for bare-metal
+  compiler checks because there is no default linker script.
+
+## 8. Presets and build directories
+
+`CMakePresets.json` will define at least:
+
+| Preset          | Purpose                                   | Stage       |
+| --------------- | ----------------------------------------- | ----------- |
+| `host-debug`    | Host tests, debug, `EF_BUILD_TESTS=ON`     | M4          |
+| `host-release`  | Host tests, optimized                      | M4          |
+| `f446-debug`    | NUCLEO-F446RE cross build, debug            | M4-C later  |
+| `f446-release`  | NUCLEO-F446RE cross build, release          | M4-C later  |
+
+M4 requires only the host presets. Cross presets are added when the CMake STM32
+target is completed; CubeIDE remains the STM32 build environment until then.
+
+- Build directories follow `build/<preset>/` and are ignored by Git.
+- Presets do not contain absolute machine paths.
+- CI uses the same presets as local development (BR-13).
+
+## 9. Tests
+
+```cmake
+if(EF_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    enable_testing()
+    add_subdirectory(Tests/Unit)
+endif()
+```
+
+Rules:
+
+- Unit tests are host-only. A cross build never compiles them.
+- One executable per test unit (`test_dev_led`, `test_common_status`, ...).
+- Register each with `add_test(NAME <name> COMMAND <target>)`.
+- Tests link `framework_core`, `framework_headers`, and `test_fakes`; no
+  platform target.
+- Test executables use the host compiler, not the cross compiler.
+- No test source is added to production targets.
+
+## 10. ESP-IDF exception
+
+ESP32-S3 is not built by this CMake project. The framework sources are consumed
+by an ESP-IDF component under
+`Projects/ESP32S3_BOARD/ESP-IDF/`. The top-level CMake file must not attempt to
+configure or wrap ESP-IDF.
+
+## 11. Anti-patterns
+
+| Anti-pattern                                     | Why                                                         |
+| ------------------------------------------------ | ----------------------------------------------------------- |
+| `file(GLOB ...)` for sources                     | New files silently missed; build not reproducible            |
+| `include_directories()` / `link_directories()`   | Global scope leaks across layer boundaries                  |
+| `set(CMAKE_C_FLAGS "...")`                       | Applies to every target and both toolchains unexpectedly    |
+| Hardcoded absolute drive paths                   | Breaks other machines and CI                                |
+| Platform include dirs on `framework_core`        | Defeats architecture enforcement                            |
+| Adding platform sources directly to the app      | Bypasses the platform target and its dependency contract    |
+| Linking `platform_stm32f4` to `framework_core`   | Inverts the boundary; platform needs headers, not implementations |
+| Putting linker scripts in the toolchain file     | Toolchain is reusable; board layout is project-specific     |
+| Building tests in a cross build                  | Cannot execute; wrong compiler and runtime                  |
+| Duplicating source lists in IDE and CMake        | Drift; one copy is always stale                             |
+
+## 12. Review checklist
+
+- [ ] New files are in the correct layer target.
+- [ ] Target include visibility matches the dependency matrix.
+- [ ] No global include/link/flag settings.
+- [ ] No globbed sources.
+- [ ] C11 with extensions off.
+- [ ] Warnings applied; legacy exceptions documented.
+- [ ] Platform settings are target-scoped.
+- [ ] Tests are host-only and registered with CTest.
+- [ ] Build works from a clean directory with a preset.
+- [ ] IDE projects list the same shared source files.

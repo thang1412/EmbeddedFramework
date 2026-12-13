@@ -1,0 +1,247 @@
+# AGENTS.md
+
+Operational instructions for AI coding agents and automation working in
+EmbeddedFramework. This file does not replace the project rules; if it
+conflicts with [rules/](rules/README.md), the rules win.
+
+## 1. Start here
+
+Before changing files:
+
+1. Read [rules/README.md](rules/README.md) and
+   [rules/team-loop.md](rules/team-loop.md).
+2. Read [Documents/01-architecture.md](Documents/01-architecture.md) and
+   [Documents/02-layer-dependencies.md](Documents/02-layer-dependencies.md).
+3. Open the active plan under [plans/](plans/); read its overview and its phase
+   documents.
+4. Check `git status` before editing. Do not overwrite or discard uncommitted
+   user work.
+5. If the request conflicts with a rule, an accepted decision, or an open
+   decision, stop and ask instead of inventing a new architecture.
+
+Repository documentation, identifiers, comments, and commit messages are
+English. Conversation may be Vietnamese; durable repo content is English
+(decision D-011).
+
+## 2. Project snapshot
+
+- Portable embedded firmware framework in C11 for STM32F4, STM32G4, and
+  ESP32-S3.
+- HAL contracts use function-pointer ops tables and `{ ops, context }` handles.
+- First target: NUCLEO-F446RE (STM32F446RE).
+- Current task, gate status, active branch, trunk state, and next milestone are
+  recorded in the active task plan under `plans/`. Do not infer current status
+  from this file; official docs define stable rules, not live execution status.
+- The stable roadmap defines milestone dependencies (for example, M1 depends on
+  the M0 audit). Confirm the current gate in the active task plan before starting
+  work.
+- An audit may pass without an unauthorized commit: record the clean diff and
+  pending state. Do not create a commit or tag just to satisfy a checklist.
+- Build targets are added by roadmap milestones. Do not assume a target exists;
+  never claim a build or test passed without running it and capturing output.
+- STM32CubeIDE is the transitional STM32 IDE; Keil µVision is the target IDE
+  (D-013). CMake becomes authoritative for the host build in M4 and for the
+  STM32 target at M4-C. ESP-IDF remains the ESP32 build environment.
+
+## 3. Non-negotiable architecture
+
+- Dependencies flow one way: Application → Manager → Device → HAL Interface →
+  Common. Platform HAL depends on the HAL Interface and MCU Driver. BSP depends
+  on the MCU HAL and board configuration. Projects compose.
+- No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
+  vendor headers.
+- No MCU-specific type, register, pin enum, IRQ number, or vendor status may
+  appear in a framework public header.
+- Only the composition root (`Projects/<PRODUCT>/main.c`) binds a concrete
+  backend to a HAL handle. Devices receive handles and resources as parameters.
+- BSP contains board wiring/configuration only. Projects contain composition and
+  build files only.
+- Register access is confined to `Platform/**/Driver/` and `Platform/**/HAL/`.
+- Do not finalize the open HAL decisions (pin type, status name, GPIO
+  configuration shape) without the maintainer's approval. See OD-01/02/03 in
+  the stable roadmap.
+
+## 4. Coding constraints
+
+- C11; no unguarded compiler extensions.
+- No dynamic allocation by default.
+- No mutable global state unless explicitly justified and documented.
+- Private functions/data are `static`.
+- Fallible public APIs return the framework status; callers handle it.
+- Validate parameters at the public boundary.
+- Document task/ISR context and blocking behavior.
+- No direct `printf`/stdio in framework code.
+- Use `.clang-format`; do not hand-format a file differently.
+- Follow [standards/c-coding-standard.md](standards/c-coding-standard.md) and
+  [standards/error-handling.md](standards/error-handling.md).
+
+## 5. Repository map
+
+| Path                  | Purpose                                                        |
+| --------------------- | -------------------------------------------------------------- |
+| `Framework/`          | Portable Application, Manager, Device, HAL interface, Common    |
+| `Platform/`           | MCU-specific drivers and HAL backends                          |
+| `BSP/`                | Board pin maps and board initialization                         |
+| `Projects/`           | Product entry point and build configuration                     |
+| `Tests/Unit/`         | Host tests with fake HAL ops                                    |
+| `Tests/Integration/`  | Target/hardware tests                                           |
+| `Tools/`              | Host-side scripts and CI helpers                                |
+| `Documents/`          | Architecture and rationale                                      |
+| `rules/`              | Mandatory constraints                                           |
+| `standards/`          | Detailed coding and process conventions                         |
+| `plans/`              | Living plans, one dated directory per plan                      |
+
+Placement details: [Documents/05-repository-layout.md](Documents/05-repository-layout.md).
+
+## 6. Workflow: team loop
+
+Every non-trivial task follows:
+
+```text
+Task start -> Research -> Planning -> Implement -> Review -> Audit
+                                                         -> Merge or formal close
+                                                            -> Plan cleanup
+```
+
+- **Task start:** create or confirm the task branch (or document a no-branch
+  exception) and create a detailed task plan under `plans/` using the plan
+  template in that directory. It must contain phases with
+  entry/exit criteria, work breakdown, deliverables, evidence, risks, and stage
+  gates. Commit the plan first; implementation commits follow it. The plan
+  belongs to this task; do not edit another task's plan. If a task has no
+  branch, record a documented exception in its plan.
+- Research before editing; cite sources for hardware behavior.
+- Update phase status in the active plan only at phase boundaries. Keep scope,
+  tests, risks, and acceptance criteria explicit.
+- Implement in small logical changes. Keep moves, refactors, behavior changes,
+  tests, and docs separate.
+- Review against the layer rules, status handling, ISR/task context, ownership,
+  and tests. Prefer an independent reviewer. If none is available, perform a
+  separate solo self-review pass with the checklist and record it as "solo
+  self-review", never as "independent review".
+- Audit acceptance criteria with evidence. Do not mark a task or phase `Done`
+  without the audit record.
+- **Post-merge / formal close:** for a normal task, wait for user confirmation
+  that it is merged. For a task with a documented no-branch exception, wait
+  until the audit has PASSED and the maintainer approves formal close. Then
+  delete only the plan directory created for this task, in a separate cleanup
+  commit when commits are authorized. Never delete another task's plan.
+- **Branches:** never delete a branch. Branch deletion is the user's decision.
+- Fast path is allowed only for trivial docs/formatting changes; never for
+  architecture, HAL, bootloader, or CI changes. Task start and plan cleanup
+  still apply.
+
+Do not create commits, tags, pushes, or history rewrites unless the user
+explicitly asks. When asked, follow
+[standards/git-workflow.md](standards/git-workflow.md). If commits are not
+authorized, record the planned commit grouping and pending state; delete the
+task plan in the working tree only after merge confirmation or formal close
+approval, and report the pending cleanup commit. The M1 `driver-baseline` tag
+requires explicit authorization and a passed audit.
+
+## 7. Build and test expectations
+
+Build capabilities are introduced by roadmap milestones. Do not assume a target,
+toolchain, or test runner exists; inspect the repository and the active task
+plan before claiming a build capability.
+
+- CubeIDE is the transitional STM32 environment; the driver baseline arrives in
+  M1.
+- M4 adds the CMake host build and CTest path while STM32 development stays in
+  CubeIDE.
+- The Keil transition and the CMake STM32 target come later (M4-B/M4-C); do not
+  claim parity between environments that are not maintained.
+- Use the repository presets and commands in
+  [standards/cmake-conventions.md](standards/cmake-conventions.md) once they
+  exist. CI must run the same commands as local development.
+
+Never fabricate a tool result. If a toolchain is missing, report that and
+either install it with permission or leave the phase blocked.
+
+## 8. CI/CD and bootloader expectations (future M10)
+
+Activation is staged:
+
+- **M4:** CMake host build and unit tests; CubeIDE remains the STM32 build
+  environment. No CubeIDE/Keil/CMake parity is required.
+- **M4-C later:** maintain a CMake STM32 build and archive firmware artifacts.
+- **M10:** checksum and reproducibility gates activate once a maintained
+  firmware CI build exists.
+
+When the checksum pipeline is active:
+
+- The fixed principle is: two independent clean debug builds must produce the
+  same canonical artifact checksum. The algorithm, canonical HEX form, and
+  normalization are decided by OD-11; SHA-256 is the working candidate.
+- Build the debug configuration in a clean directory, record the checksum,
+  clean, rebuild independently, and compare checksums.
+- Fail on mismatch; do not treat the check as informational.
+- When a bootloader is used, build and checksum the bootloader and the
+  application **before** merge, then build, checksum, and verify the **merged**
+  image after the merge.
+- Retain both pre-merge and merged images and their manifests.
+- Verify flash offsets, overlap, vector-table placement, and boot behavior.
+- A checksum is integrity/reproducibility evidence, not a signature.
+
+The stable roadmap and the active task plan cover implementation timing and
+evidence.
+
+## 9. Documentation and decisions
+
+- Update the affected document in the same change as the code.
+- Architecture-level changes require an entry in
+  [Documents/07-decision-log.md](Documents/07-decision-log.md).
+- Open questions go in the active plan, not silently into code.
+- Plans live under `plans/<YYMMDD>_<short-name>/`. The plan area owns its own
+  index. Do not recreate a root plan file.
+- Each task creates its own plan. After merge or formal close, delete only that
+  task's plan; never another task's plan. Promote durable decisions first.
+- Official files must not link to specific plan files; see
+  [rules/plan-rules.md](rules/plan-rules.md).
+- Use relative Markdown links and keep them valid.
+- Run `python Tools/check_docs.py` after documentation changes. It checks link
+  validity and blocks official-to-plan links; use `uv run python
+  Tools/check_docs.py` when working in the tooling environment.
+
+## 10. Safety and repository hygiene
+
+- Never commit secrets, credentials, `.env` files, build output, firmware
+  binaries, or IDE-local files.
+- Respect `.gitignore`, `.gitattributes`, and `.editorconfig`.
+- Do not edit `.git/` or rewrite shared history.
+- Do not delete branches. Only the user decides branch cleanup.
+- Delete a task plan only after its merge is confirmed or its formal close is
+  approved, and only the plan created for that task.
+- Do not delete or overwrite user changes to resolve a conflict; ask first.
+- Do not run destructive commands against the repository or connected hardware
+  without explicit authorization.
+- Stop and ask before changing architecture rules, security behavior, bootloader
+  layout, or CI trust boundaries.
+
+## 11. Reporting changes
+
+After every change, report concisely:
+
+1. **Changed paths/sections:** which files and sections changed.
+2. **Review focus:** what the user/reviewer should inspect or decide.
+3. **Evidence:** commands run and their results; explicitly state what was not
+   verified.
+4. **Open items:** pending sign-off, authorization, or follow-up.
+
+Do not dump an entire diff. Link the files and suggest focused diff commands.
+This applies to documentation-only changes as well.
+
+## 12. Definition of done for an agent task
+
+- [ ] Task branch (or a documented exception) and task plan created and scoped
+      to this task.
+- [ ] Research and plan recorded in the active phase file.
+- [ ] Code and tests complete; build/test output captured.
+- [ ] Layer and coding rules respected.
+- [ ] Docs and decision log updated.
+- [ ] Hardware evidence recorded when the change affects target behavior.
+- [ ] Phase checkboxes/status updated; audit record completed when closing.
+- [ ] After merge or formal close: only this task's plan deleted; branch
+      untouched.
+- [ ] No commit/push/tag unless requested.
+- [ ] Final report states what was verified and what was not.

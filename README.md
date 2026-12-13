@@ -1,1 +1,174 @@
-This is initialize for developement new project.
+# EmbeddedFramework
+
+A portable embedded firmware framework written in C11. The same application,
+manager, and device code runs on multiple MCUs without knowing which vendor
+silicon, IDE, or build system is underneath.
+
+**Status:** early development. Current phase, gate status, active branch, and
+next task are tracked in the active task plan under [plans/](plans/). This
+README describes the stable structure, goals, and roadmap. The first reference
+board is **NUCLEO-F446RE**.
+
+## Goals
+
+- **Portable by contract.** Framework layers depend on MCU-agnostic HAL
+  interfaces, never on STM32/ESP32 headers.
+- **Explicit composition.** Project entry points bind a platform backend to a
+  HAL handle. Devices receive handles and stay backend-agnostic.
+- **Build-system independent.** Source code does not know whether it is built by
+  STM32CubeIDE, Keil µVision, CMake/Ninja, or ESP-IDF.
+- **Testable.** Function-pointer HAL contracts allow host unit tests with fake
+  backends, without `#ifdef TEST` in production sources.
+- **Predictable runtime.** C11, static allocation by default, explicit
+  initialization, no hidden global state.
+
+## Architecture
+
+```text
++------------------------------------------------------------+
+| Application      App_*      product logic, state machines   |
++------------------------------------------------------------+
+| Manager          Mng_*      system / communication / device |
++------------------------------------------------------------+
+| Device           Dev_*      LED, button, sensor, display    |
++------------------------------------------------------------+
+| HAL Interface    HAL_*      MCU-agnostic contracts          |
++----------------+----------------+--------------------------+
+| STM32F4        | STM32G4        | ESP32-S3                 |
+| HAL backend    | HAL backend    | HAL backend              |
+| + MCU driver   | + MCU driver   | + ESP-IDF glue           |
++----------------+----------------+--------------------------+
+        ^ board wiring and configuration: BSP/
+        ^ entry point and build configuration: Projects/
+```
+
+Dependency direction is strictly one-way:
+
+| Layer                   | May depend on                     |
+| ----------------------- | --------------------------------- |
+| Application             | Manager, Device API               |
+| Manager                 | Device API, Common                |
+| Device                  | HAL Interface, Common             |
+| HAL Interface           | Common                            |
+| MCU HAL implementation  | HAL Interface, MCU Driver         |
+| MCU Driver              | CMSIS, MCU registers              |
+| BSP                     | MCU HAL, board configuration      |
+
+The reverse direction is forbidden. `app.c` must never include
+`stm32f446xx_gpio_driver.h`, and framework headers must never expose STM32
+types or register addresses.
+
+## Repository layout
+
+```text
+EmbeddedFramework/
+├── README.md
+├── AGENTS.md               # Instructions for AI coding agents
+├── Framework/              # Portable code: no MCU or platform headers
+│   ├── Inc/{app,dev,mng,hal,common}/
+│   └── Src/{app,dev,mng,common}/
+├── Platform/               # MCU-specific implementation
+│   ├── STM32/STM32F4/{CMSIS,Driver,HAL,Startup,System}/
+│   ├── STM32/STM32G4/{CMSIS,Driver,HAL,Startup,System}/
+│   └── ESP32/ESP32S3/{HAL,System}/
+├── BSP/                    # Board pin maps and board initialization
+├── Projects/               # Entry point + build configuration per product
+├── Tests/{Unit,Integration}/
+├── Tools/                  # Host-side scripts and utilities
+├── Documents/              # Architecture, dependencies, build, decisions
+├── rules/                  # Mandatory project rules
+├── standards/              # Coding, HAL, error, CMake, Git standards
+├── cmake/toolchains/       # CMake toolchain files
+├── CMakeLists.txt          # Unified build entry point (scaffolding)
+├── pyproject.toml          # Python tooling project metadata
+├── uv.lock                 # Python tooling lockfile
+└── plans/                  # Living plans, one dated folder per plan
+```
+
+`Framework/Inc/hal/` is the MCU-agnostic interface. `Platform/**/HAL/` is the
+implementation. `Projects/` contains only the entry point and build
+configuration of a product; no framework logic.
+
+## Build environments
+
+| Environment        | Role                                                        |
+| ------------------ | ----------------------------------------------------------- |
+| STM32CubeIDE       | Transitional STM32 development, flash, debug                 |
+| Keil µVision       | Target STM32 IDE, build, flash, debug                        |
+| CMake + Ninja      | Long-term IDE-independent build system                       |
+| GCC Arm / ARMClang | Toolchains; GCC first, ARMClang parity later                 |
+| CTest              | Host unit test execution                                     |
+| ESP-IDF            | ESP32-S3 SDK and build environment                           |
+| GitHub Actions     | CI/CD orchestration                                          |
+
+CubeIDE is the bridge, Keil is the target STM32 environment, and CMake is the
+long-term build system. They consume the same source tree and are not
+architectural dependencies. M4 adds the CMake host-test path while STM32 stays
+on CubeIDE; it does not require CubeIDE/Keil/CMake parity. See
+[Documents/04-build-system.md](Documents/04-build-system.md).
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md) — operational instructions for coding agents.
+- [plans/](plans/) — transient task plans; the active task plan owns execution
+  status and evidence.
+- [Documents/08-roadmap.md](Documents/08-roadmap.md) — stable M0–M10 roadmap.
+- [Documents/README.md](Documents/README.md) — architecture and design docs.
+- [rules/README.md](rules/README.md) — mandatory project rules, including the
+  team loop.
+- [standards/README.md](standards/README.md) — coding and process standards.
+
+Suggested reading order for a new contributor:
+
+1. [Documents/01-architecture.md](Documents/01-architecture.md)
+2. [Documents/02-layer-dependencies.md](Documents/02-layer-dependencies.md)
+3. [Documents/03-hal-design.md](Documents/03-hal-design.md)
+4. [Documents/08-roadmap.md](Documents/08-roadmap.md)
+5. [rules/README.md](rules/README.md)
+6. [standards/README.md](standards/README.md)
+7. [Documents/06-development-workflow.md](Documents/06-development-workflow.md)
+
+## Roadmap snapshot
+
+| Phase | Outcome                                              |
+| ----- | ---------------------------------------------------- |
+| M0    | Repository bootstrap, docs, rules, build scaffolding |
+| M1    | Import and baseline STM32F446RE drivers              |
+| M2    | Common foundation + RCC clock baseline               |
+| M3    | GPIO vertical slice: HAL + backend + BSP + devices   |
+| M4    | Host test harness + build-transition preparation     |
+| M5    | USART, SPI, I2C                                      |
+| M6    | TIM, DMA, ADC, CRC/PWR                               |
+| M7    | Manager layer                                        |
+| M8    | Application layer and integration tests              |
+| M9    | Second MCU port (ESP32-S3 or STM32G4)                |
+| M10   | CI/CD checksums, bootloader pipeline, docs hardening |
+
+Milestone definitions and exit criteria live in
+[Documents/08-roadmap.md](Documents/08-roadmap.md). Current execution status
+lives in the active task plan under [plans/](plans/).
+
+## Getting started
+
+There is no application firmware to build yet. Expected prerequisites when the
+first build targets land:
+
+- Git.
+- One of: STM32CubeIDE, Keil MDK with Arm Compiler 6, or CMake 3.22+ with
+  Ninja and GNU Arm Embedded (`arm-none-eabi-gcc`).
+- A NUCLEO-F446RE board and a debug probe (the on-board ST-LINK is sufficient).
+
+## Contributing
+
+1. Read [rules/](rules/README.md) and [standards/](standards/README.md).
+2. Work on a short-lived `feature/`, `fix/`, `refactor/`, `docs/`, or `test/`
+   branch. Keep the trunk buildable.
+3. Commits follow Conventional Commits; see
+   [standards/git-workflow.md](standards/git-workflow.md).
+4. Every module change must keep the target build and relevant host tests
+   green, and update the affected docs.
+
+## License
+
+Not decided yet. Tracked as an open decision in the active plan under
+[plans/](plans/) before the repository is published or shared externally.

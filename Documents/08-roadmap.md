@@ -80,31 +80,38 @@ before refactoring.
 
 **Scope:**
 
-- Receive the CubeIDE project, `.ioc`, startup file, linker script, and
-  examples.
+- Receive the driver source set, startup, linker scripts, runtime, and examples.
 - Inventory every module: files, public API, dependencies, polling/IRQ/DMA
   mode, custom changes, known issues, and exercising example.
-- Move drivers, CMSIS, startup, and system files into `Platform/STM32/STM32F4/`
-  with behavior unchanged.
+- Move drivers, device header, startup, linker, and system files into
+  `Platform/STM32/STM32F4/STM32F446RE/`, with GCC startup/linker under their
+  compiler subdirectories; move GCC/Newlib runtime to
+  `Platform/Common/Runtime/GCC/Newlib/`. Keep behavior unchanged.
 - Make the CubeIDE project reference the shared source tree, not a copy.
-- Build, flash, and exercise the delivered examples.
-- Tag `driver-baseline`.
+- Add the Keil project and toolchain-specific startup/scatter/retarget.
+- Add a dedicated baseline integration test under
+  `Tests/Integration/NUCLEO_F446RE/`.
+- Build, flash, and exercise the test and examples in both IDEs.
+- Tag `driver-baseline` on the merge commit with checksum evidence after
+  maintainer authorization.
 
 **Task branch:** `refactor/driver-intake`.
 
 **Exit criteria:**
 
-1. Inventory and baseline record are complete.
+1. Inventory, migration research, and baseline record are complete.
 2. Moves are behavior-preserving and reviewable with file diffs, content
-   comparison, and `git log --follow`.
+   comparison, and build evidence.
 3. CubeIDE builds the shared tree; no duplicate source.
-4. The examples flash and behave as before.
-5. Commit changes are grouped logically. Commits and tags are created only when
+4. Keil builds the shared C sources; no duplicate source.
+5. The baseline test and examples flash and behave as before in both IDEs.
+6. Commit changes are grouped logically. Commits and tags are created only when
    the maintainer authorizes them; otherwise the commit plan and pending state
    are recorded.
-6. `driver-baseline` is tagged only after authorization and a passed audit.
-7. No framework file includes a platform or vendor header.
-8. Audit passes.
+7. `driver-baseline` is an annotated tag on the merge commit, with checksum
+   evidence, created only after authorization and a passed audit.
+8. No framework file includes a platform or vendor header.
+9. Audit passes.
 
 ## 5. M2 — Common foundation and RCC baseline
 
@@ -200,10 +207,12 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 - Prepare the `Projects/NUCLEO_F446RE/Keil/` structure and document the
   transition; a complete Keil project is not required.
 
-**M4-B — Keil transition (later):**
+**M4-B — Keil environment (later):**
 
-- Add the Keil project as the target STM32 development environment.
+- M1 adds a Keil verification project for the imported baseline.
+- M4-B turns Keil into the maintained STM32 development environment.
 - Verify build, flash, and debug behavior on NUCLEO-F446RE.
+- Add Keil build verification to CI or the documented release procedure.
 - Keil becomes a maintained environment only after this verification.
 
 **M4-C — CMake STM32 target (later):**

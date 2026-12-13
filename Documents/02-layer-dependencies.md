@@ -153,8 +153,8 @@ include directories will be scoped:
 framework_headers     INTERFACE Framework/Inc (public headers only)
 framework_core        PUBLIC   framework_headers (implementation)
 platform_stm32f4      PUBLIC   framework_headers
-                      PRIVATE  Platform/STM32/STM32F4/Driver/Inc
-                      PRIVATE  Platform/STM32/STM32F4/HAL
+                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/Driver/Inc
+                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/HAL
 bsp_nucleo_f446re     PRIVATE  platform + BSP
 app_nucleo_f446re     PRIVATE  framework_core + project + BSP + platform
                                (composition root only)

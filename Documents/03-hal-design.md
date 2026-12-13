@@ -16,7 +16,8 @@ The HAL is an **interface + backend + binding** model:
 
 - The **interface** is MCU-agnostic and lives in `Framework/Inc/hal/`.
 - The **backend** implements the interface for one MCU family and lives in
-  `Platform/**/HAL/`.
+  `Platform/**/HAL/`. It is framework-owned adaptation code, not the vendor ST
+  HAL; it translates HAL operations to the register-level MCU driver.
 - **Binding** assigns a backend ops table to a handle at the composition root,
   before the handle is initialized.
 
@@ -200,7 +201,7 @@ own status type.
 ### 4.2 Backend
 
 ```c
-/* Platform/STM32/STM32F4/HAL/stm32f4_hal_gpio.c — illustrative */
+/* Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_gpio.c — illustrative */
 #include "hal_gpio.h"
 #include "stm32f446xx_gpio_driver.h"
 

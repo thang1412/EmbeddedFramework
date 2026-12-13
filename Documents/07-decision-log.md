@@ -304,3 +304,34 @@ is not renamed to `main`. Future task branches start from `master`. The
 - Branch deletion remains the user's decision.
 - The bootstrap plan records `Initial` as temporary and `master` as the stable
   trunk.
+
+## D-015 — Code commits and merge tags record checksums
+
+**Context.** Firmware artifacts are not committed, but a code change must be
+traceable to a buildable artifact. The repository already has a local
+post-build pipeline that stages artifacts and computes content checksums. The
+maintainer requires the checksum to travel with the commit and with the merge
+tag, so a later checkout can be matched to its build output.
+
+**Decision.** A commit that changes code or maintained build configuration
+records one `Checksum:` trailer per maintained toolchain, using the artifact
+content checksum produced by the per-MCU `Build_<MCU>.bat`. Documentation-only
+and comment-only commits are exempt. Every merge into `master` creates an
+annotated tag on the merge commit after the merge; the tag message contains the
+same checksum evidence for the merged source. Tag creation still requires
+maintainer authorization.
+
+The local checksum is XOR-16 over raw file content and is part of the artifact
+filename. It is not the M10 reproducibility algorithm: SHA-256 remains the
+working candidate for OD-11, and the M10 gate still requires independent clean
+builds and recorded manifests.
+
+**Consequences.**
+
+- A code commit is not considered verified until its build checksums are
+  recorded; a missing build blocks the commit rather than being fabricated.
+- The commit message carries toolchain, configuration, artifact name,
+  algorithm, and checksum.
+- A merge into `master` is not complete until the annotated checksum tag is
+  created with authorization.
+- Checksums are integrity/reproducibility evidence, not signatures.

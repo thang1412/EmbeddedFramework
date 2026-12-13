@@ -46,7 +46,7 @@ Implementation is staged:
 ```text
 CMakeLists.txt                          # top level: project, options, subdirectories
 Framework/CMakeLists.txt                # framework_headers + framework_core
-Platform/STM32/STM32F4/CMakeLists.txt   # platform_stm32f4 (M4-C)
+Platform/STM32/STM32F4/STM32F446RE/CMakeLists.txt  # platform_stm32f4 (M4-C)
 BSP/NUCLEO_F446RE/CMakeLists.txt        # bsp_nucleo_f446re (M4-C)
 Projects/NUCLEO_F446RE/CMake/CMakeLists.txt  # app_nucleo_f446re (M4-C)
 Tests/Unit/CMakeLists.txt               # host tests

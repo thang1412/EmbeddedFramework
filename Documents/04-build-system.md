@@ -4,6 +4,7 @@
 - **Scope:** IDE projects, compilers, CMake, ESP-IDF, CI/CD
 - **Normative rules:** [../rules/build-rules.md](../rules/build-rules.md)
 - **Related:** [05-repository-layout.md](05-repository-layout.md),
+  [09-project-creation-guide.md](09-project-creation-guide.md),
   [../standards/cmake-conventions.md](../standards/cmake-conventions.md)
 
 ## 1. Core decision
@@ -122,8 +123,8 @@ Guidelines:
 - Prefer an Eclipse "linked folder" or source-entry strategy that points at
   `Framework/`, `Platform/`, and `BSP/` instead of copying files into the
   CubeIDE project.
-- Generated startup/system files live in `Platform/STM32/STM32F4/`, not inside
-  `Projects/`.
+- Generated startup/system files live under
+  `Platform/STM32/STM32F4/STM32F446RE/`, not inside `Projects/`.
 - CubeIDE-generated `Core/` code must not become a second framework. Product
   entry logic lives in `Projects/<PRODUCT>/main.c`; driver code lives under
   `Platform/`.
@@ -132,9 +133,10 @@ Guidelines:
 
 ## 5. Keil µVision
 
-Keil is the target STM32 IDE (D-013). It becomes a maintained environment only
-when its project files and build verification are added to the repository and
-CI; until then it is planned, not a parity requirement.
+Keil is the target STM32 IDE (D-013). M1 adds a Keil verification project for
+the imported baseline; M4-B turns it into the maintained environment and adds
+build verification to CI or the documented release procedure. Until then it is
+not a parity requirement.
 
 - `.uvprojx` is tracked; `.uvoptx`, `.uvguix.*`, `Objects/`, `Listings/`,
   J-Link logs, and generated output are ignored.
@@ -184,8 +186,9 @@ Scope matters:
 - `framework_core` links the headers publicly and must **not** receive platform
   include directories.
 - `platform_stm32f4` links the headers, not the `framework_core`
-  implementation. It gets `Platform/STM32/STM32F4/Driver/Inc` and its HAL
-  directory privately.
+  implementation. It gets the STM32F446RE
+  `Platform/STM32/STM32F4/STM32F446RE/Driver/Inc` and its HAL directory
+  privately.
 - BSP and the composition root link the components; the composition root is the
   only target that links the platform, BSP, and framework implementation
   together.
@@ -299,6 +302,21 @@ checks, and boot verification are mandatory under
 
 CI uses the same repository targets as local builds. No CI-only source
 switches, no CI-only `#ifdef`s.
+
+### 11.1 Local artifact staging (transition)
+
+While CubeIDE and Keil are the maintained STM32 builds, each IDE writes
+intermediates to its own `Debug/` directory. A per-MCU `Build_<MCU>.bat` runs
+after the build and stages canonical artifacts to the IDE's `Output/`
+directory, with an XOR-16 content checksum in the artifact filename, a
+`checksums.xor16` manifest, and machine-readable build metadata. SHA-256
+remains the M10 candidate and is not replaced by this local checksum. The
+main batch owns device-specific naming and bootloader policy; shared staging
+logic lives in `Tools/build/`.
+
+This staging is local evidence for the transition. It does not activate the M10
+reproducibility gate; M10 still requires two independent clean builds and a
+failing mismatch check in the maintained CI pipeline.
 
 ## 12. Local prerequisites
 

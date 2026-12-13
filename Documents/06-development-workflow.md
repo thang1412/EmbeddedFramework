@@ -65,12 +65,11 @@ The first workflow is special: importing the existing STM32F446RE code.
 
 ### 3.1 Collect
 
-1. Receive the CubeIDE project: `Core/Inc`, `Core/Src`, `Drivers/`, `.ioc`,
-   startup file, linker script, and examples.
-2. Copy it into a scratch location. Do not work directly in the delivered
-   folder.
+1. Receive the source project: driver and device-header sources, startup files,
+   linker scripts, runtime files, project files, and examples.
+2. Copy it into a scratch location. Do not work directly in the source folder.
 3. Record the compiler/IDE version, board revision, and exact commit/archive
-   name of the delivered code.
+   name of the input code.
 
 ### 3.2 Inventory
 
@@ -89,8 +88,11 @@ module is refactored. Do not start rewriting before the inventory is complete.
 ### 3.3 Import
 
 1. Move register-level drivers into
-   `Platform/STM32/STM32F4/Driver/{Inc,Src}`.
-2. Move CMSIS and startup/system files into their platform directories.
+   `Platform/STM32/STM32F4/STM32F446RE/Driver/{Inc,Src}`.
+2. Move startup/linker files into the compiler/toolchain subdirectories of the
+   MCU, and runtime into the matching runtime directory. Import CMSIS into
+   `Platform/CMSIS/` only when it is actually required and recorded in
+   `Platform/THIRD_PARTY.md`.
 3. Keep file contents and behavior unchanged in the move commit. Fix only
    include paths that are required because of the new location.
 4. Make the CubeIDE project reference the shared tree rather than a copy.

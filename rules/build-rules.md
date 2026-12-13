@@ -149,6 +149,38 @@ Do not conflate:
 - The CMake STM32 target is completed later (M4-C), when the build-flow
   transition starts.
 
+## BR-18 — Code commits and merge tags carry checksum evidence
+
+A commit that changes code or maintained build configuration MUST record the
+checksum of each maintained debug artifact built from that commit. A
+documentation-only or comment-only commit is exempt.
+
+- Build the maintained debug configuration(s) at the commit state.
+- Record one `Checksum:` trailer per maintained toolchain in the commit message.
+  Example:
+
+  ```text
+  Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
+  Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+  ```
+
+- Identify the toolchain, configuration, artifact, algorithm, and value. The
+  current local algorithm is XOR-16 over raw file content; M10 still decides the
+  canonical reproducibility checksum.
+- If a maintained build cannot be run, do not fabricate a checksum. Record the
+  blocker in the active plan and do not present the commit as a verified
+  baseline.
+- Every merge into `master` MUST create an annotated tag on the merge commit
+  after the merge. The tag message MUST contain the checksum evidence that was
+  built from the merged source. Tag creation still requires maintainer
+  authorization.
+- Do not commit firmware binaries to carry checksums. The evidence is text in
+  the commit or tag, backed by the generated `Output/` manifest and
+  `build-info.json`.
+
+**Check:** commit trailers, tag annotation, `Output/checksums.xor16`, and the
+maintainer's review.
+
 ## Enforcement
 
 Review plus the M4 build pipeline and the M10 artifact/checksum pipeline. The

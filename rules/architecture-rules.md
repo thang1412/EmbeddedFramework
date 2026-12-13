@@ -117,6 +117,34 @@ Integration tests may use platform code, but production sources MUST NOT be
 compiled differently for tests. Test-only build flags may not alter framework
 logic.
 
+## AR-15 — Share code only after compatibility is proven
+
+Code moves to `Platform/Common/` or a family `Common/` directory only when:
+
+1. The behavior is the same on at least two supported targets.
+2. The shared code has no per-MCU conditional compilation.
+3. Its memory layout, runtime, and error behavior are compatible.
+4. Tests or hardware evidence cover every target that uses it.
+5. Ownership and promotion are documented.
+
+Sharing only because two MCUs use the same CPU core, vendor, or product family
+is forbidden. The default location for new code is the exact MCU directory.
+Runtime sharing (`syscalls.c`, `sysmem.c`, retarget) additionally requires
+compatible heap and I/O behavior; GCC/Newlib runtime does not imply a Keil
+runtime.
+
+## AR-16 — Third-party platform files are provenance-tracked
+
+Every vendor, SDK, CMSIS, startup, linker, or runtime file added under
+`Platform/` MUST be recorded in `Platform/THIRD_PARTY.md` in the same change,
+with its source, version, modifications, and license status.
+
+Vendor code stays separate from framework-owned platform backends. It MUST NOT
+be edited without recording the modification and its reason, and it MUST NOT be
+mistaken for code owned by this project.
+
+**Check:** manifest diff review; file provenance review.
+
 ## Enforcement status
 
 Review-enforced now. Mechanical checks (include scan, dependency graph, target

@@ -82,6 +82,12 @@ Layer rules in one sentence:
 - **BSP** knows *which pins and resources the board uses*.
 - **Projects** know *which pieces this product combines*.
 
+`Platform/**/HAL/` is framework-owned adaptation code. It implements the
+contracts in `Framework/Inc/hal/` on top of the MCU driver; it is not the
+vendor ST HAL. Vendor SDK/HAL code, CMSIS, startup, linker, and runtime files
+are third-party material: they keep their own identity and are recorded in
+[../Platform/THIRD_PARTY.md](../Platform/THIRD_PARTY.md).
+
 ## 5. Dependency direction
 
 Allowed dependencies:
@@ -195,6 +201,10 @@ device.
 \* Device code is reusable only if the hardware behaves equivalently. A device
 that depends on exact timing, voltage, or bus quirks may need configuration or
 a platform-specific implementation.
+
+The same proof rule applies to platform code: same CPU core, vendor, or product
+family is not enough. Code moves to `Common/` only after it is tested and shown
+compatible across targets.
 
 Porting to a new MCU requires:
 

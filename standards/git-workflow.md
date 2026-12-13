@@ -105,6 +105,21 @@ BREAKING CHANGE: HAL_GPIO_Pin_t now contains port/pin fields and all
 backends and fakes must be updated in the same change.
 ```
 
+### 2.5 Checksum trailers
+
+A commit that changes code or maintained build configuration adds one checksum
+trailer per maintained toolchain:
+
+```text
+Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
+Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+```
+
+Generate the values from the `Output/checksums.xor16` and `build-info.json`
+produced by the per-MCU `Build_<MCU>.bat` after a clean build. Documentation-only
+and comment-only commits do not need a checksum trailer. Never copy a checksum
+from another build or invent one; if the build cannot run, record the blocker.
+
 ## 3. Atomic commits
 
 A commit contains one logical change. Keep these separate:
@@ -148,6 +163,19 @@ Rules:
 
 Tags are annotated (`git tag -a`) and include a one-line reason. Do not move or
 reuse a published tag.
+
+Every merge into `master` creates its tag on the merge commit after the merge
+completes. The tag message contains the same content-checksum evidence required
+for code commits, generated from the merged source:
+
+```text
+Baseline: <merge-commit-sha>
+Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
+Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+```
+
+Tag creation still requires maintainer authorization. A merge without a
+maintainer-approved tag is not a completed milestone.
 
 ## 5. Merge and review
 

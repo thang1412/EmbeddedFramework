@@ -32,7 +32,7 @@ int main(void)
     GpioLed.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
 
     (void)GPIO_Init(&GpioLed);
-    
+
     GpioBtn.pGPIOx = GPIOC;
     GpioBtn.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
     GpioBtn.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IT_FT;

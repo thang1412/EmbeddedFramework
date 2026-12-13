@@ -1,0 +1,228 @@
+/*
+ * stm32f446xx_pwr_driver.h
+ *
+ *  Created on: Nov 02, 2026
+ *      Author: cttat
+ */
+
+#ifndef INC_STM32F446XX_PWR_DRIVER_H_
+#define INC_STM32F446XX_PWR_DRIVER_H_
+
+#include "stm32f446xx.h"
+
+/*
+ * @PWR_REGULATOR_STATE
+ * Regulator states in Stop mode
+ */
+#define PWR_REGULATOR_ON			0
+#define PWR_REGULATOR_LOWPOWER		1
+
+/*
+ * @PWR_PVD_LEVEL
+ * PVD threshold level (PLS bits in PWR_CR)
+ */
+#define PWR_PVD_LEVEL_0		PWR_PLS_LEV0
+#define PWR_PVD_LEVEL_1		PWR_PLS_LEV1
+#define PWR_PVD_LEVEL_2		PWR_PLS_LEV2
+#define PWR_PVD_LEVEL_3		PWR_PLS_LEV3
+#define PWR_PVD_LEVEL_4		PWR_PLS_LEV4
+#define PWR_PVD_LEVEL_5		PWR_PLS_LEV5
+#define PWR_PVD_LEVEL_6		PWR_PLS_LEV6
+#define PWR_PVD_LEVEL_7		PWR_PLS_LEV7
+
+/*
+ * @PWR_SLEEP_MODE
+ * Low-power mode entry options
+ */
+#define PWR_SLEEP_MODE			0
+#define PWR_STOP_MODE			1
+#define PWR_STANDBY_MODE		2
+
+/*
+ * @PWR_FLAG
+ * PWR status flags from PWR_CSR
+ */
+#define PWR_FLAG_WUF		(1U << PWR_CSR_WUF)		// Wakeup flag
+#define PWR_FLAG_SBF		(1U << PWR_CSR_SBF)		// Standby flag
+#define PWR_FLAG_PVDO		(1U << PWR_CSR_PVDO)	// PVD output
+
+/******************************************************************************************
+ * APIs supported by this driver
+******************************************************************************************/
+
+/* Peripheral Clock setup */
+/*********************************************************************
+ * @fn                PWR_PeriClockControl
+ *
+ * @brief             Enables or disables the APB1 clock of the PWR unit. PWREN is
+ *                    RCC_APB1ENR bit 28. One register write, no polling. Every other PWR_*
+ *                    call needs the clock on, so this runs first. A thin wrapper
+ *                    over PeriClockControl through PERIPH_CLOCK_CONTROL, so the
+ *                    clock table stays private to this driver.
+ *
+ * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ */
+Status_t PWR_PeriClockControl(uint8_t EnorDi);
+
+/* Regulator control */
+/*********************************************************************
+ * @fn                PWR_RegulatorLowPowerConfig
+ *
+ * @brief             Sets or clears LPDS, which selects the low-power regulator in Stop mode
+ *                    instead of the main regulator. Any value other than
+ *                    PWR_REGULATOR_LOWPOWER clears the bit. One register write, no polling.
+ *
+ * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator, any other
+ *                    value for the main regulator
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ */
+Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator);
+
+/* PVD (Programmable Voltage Detector) */
+/*********************************************************************
+ * @fn                PWR_PVDConfig
+ *
+ * @brief             Programs the PVD threshold PLS[7:5] in CR and leaves PVDE untouched, so
+ *                    the detector keeps its current state. Rejects a level above
+ *                    PWR_PVD_LEVEL_7 before it touches the register.
+ *
+ * @param[in]         Level: PWR_PVD_LEVEL_0 up to PWR_PVD_LEVEL_7
+ *
+ * @return            STATUS_OK, or STATUS_ERROR when Level is out of range
+ */
+Status_t PWR_PVDConfig(uint8_t Level);
+
+/*********************************************************************
+ * @fn                PWR_PVDCmd
+ *
+ * @brief             Sets or clears PVDE, which turns the programmable voltage detector on or
+ *                    off. The threshold has to be programmed with PWR_PVDConfig first. One
+ *                    register write, no polling.
+ *
+ * @param[in]         EnorDi: ENABLE turns the detector on, DISABLE turns it off
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ */
+Status_t PWR_PVDCmd(uint8_t EnorDi);
+
+/*********************************************************************
+ * @fn                PWR_GetPVDOutputLevel
+ *
+ * @brief             Reads PVDO from CSR, which the hardware drives from the comparison of VDD
+ *                    against the programmed threshold. Read only, no polling.
+ *
+ * @return            1 when VDD is below the threshold, 0 when it is above it
+ */
+uint8_t PWR_GetPVDOutputLevel(void);
+
+/* Wakeup pin */
+/*********************************************************************
+ * @fn                PWR_WakeupPinCmd
+ *
+ * @brief             Sets or clears EWUP1, which enables the WKUP1 pin on PA0 as a wakeup
+ *                    source from Standby. One register write, no polling.
+ *
+ * @param[in]         EnorDi: ENABLE enables the wakeup pin, DISABLE disables it
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ *
+ * @Note              WKUP1 is EWUP1; the second wakeup pin of the F446 (WKUP2 on PC13) is
+ *                    PWR_CSR.EWUP2 and is not exposed by this driver.
+ */
+Status_t PWR_WakeupPinCmd(uint8_t EnorDi);
+
+/* Brown-out reset (BOR) */
+/*********************************************************************
+ * @fn                PWR_BORConfig
+ *
+ * @brief             Sets or clears BRE, which decides whether a brown-out event resets the MCU.
+ *                    The threshold itself comes from the option bytes and is not changed here.
+ *                    One register write, no polling.
+ *
+ * @param[in]         EnorDi: ENABLE turns BOR reset on, DISABLE turns it off
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ */
+Status_t PWR_BORConfig(uint8_t EnorDi);
+
+/* Flag helpers */
+/*********************************************************************
+ * @fn                PWR_GetFlagStatus
+ *
+ * @brief             Reads PWR_CSR and tests the given mask through the shared GetFlagStatus
+ *                    primitive. Read only, it does not clear the flag.
+ *
+ * @param[in]         Flag: PWR_FLAG_* mask to test, several flags may be ORed
+ *
+ * @return            FLAG_SET when every tested bit is up, FLAG_RESET otherwise
+ *
+ * @Note              PWR is a single fixed instance, so there is no port argument to validate.
+ */
+uint8_t PWR_GetFlagStatus(uint32_t Flag);
+
+/*********************************************************************
+ * @fn                PWR_ClearFlag
+ *
+ * @brief             Clears the requested PWR flags: WUF through CWUF and SBF through
+ *                    CSBF, both in CR. Both bits are rc_w1, so each requested flag
+ *                    clears on a write of 1 and a flag that is not named in the mask
+ *                    is left untouched. One register write per requested flag.
+ *
+ * @param[in]         Flag: PWR_FLAG_WUF, PWR_FLAG_SBF, or both ORed together
+ *
+ * @return            STATUS_OK once the requested writes are done, the status of the
+ *                    last InsertBits call
+ */
+Status_t PWR_ClearFlag(uint32_t Flag);
+
+/* Low-power mode entry */
+/*********************************************************************
+ * @fn                PWR_EnterSleepMode
+ *
+ * @brief             Clears PDDS, selects the main regulator with PWR_RegulatorLowPowerConfig,
+ *                    clears SLEEPDEEP through SCB_SCR and executes WFI, which puts the core in
+ *                    Sleep mode: clocks stay on and every interrupt wakes it. The Regulator
+ *                    argument is accepted for a symmetric API and ignored, Sleep keeps the
+ *                    regulator running. Does not return until the next interrupt arrives.
+ *
+ * @param[in]         Regulator: not used in Sleep mode
+ *
+ * @return            STATUS_OK once the core has woken up
+ */
+Status_t PWR_EnterSleepMode(uint8_t Regulator);
+
+/*********************************************************************
+ * @fn                PWR_EnterStopMode
+ *
+ * @brief             Selects the regulator with PWR_RegulatorLowPowerConfig, clears PDDS to pick
+ *                    Stop mode, clears a stale wakeup flag through CWUF, applies the SLEEPONEXIT
+ *                    choice and sets SLEEPDEEP, both through SCB_SCR, and executes WFI. All clocks
+ *                    except LSI and LSE stop, so the wakeup source has to be an EXTI line that
+ *                    keeps its clock in Stop mode. Returns after that interrupt.
+ *
+ * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator, any other
+ *                    value for the main regulator
+ * @param[in]         SLEEPONEXIT: 0 returns to the interrupted code, non-zero also sets
+ *                    SLEEPONEXIT so the core sleeps again as soon as the handler returns
+ *
+ * @return            STATUS_OK once the core has woken up
+ */
+Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT);
+
+/*********************************************************************
+ * @fn                PWR_EnterStandbyMode
+ *
+ * @brief             Sets PDDS for Standby, clears the wakeup flag with a write of 1 to CWUF and
+ *                    sets SLEEPDEEP through SCB_SCR before WFI. In Standby the regulator is off,
+ *                    SRAM and the registers lose their content and the wakeup behaves like a
+ *                    reset, so this function does not return to the caller.
+ *
+ * @return            STATUS_OK in principle, but waking from Standby restarts the MCU, so the
+ *                    caller never observes the return value
+ */
+Status_t PWR_EnterStandbyMode(void);
+
+#endif /* INC_STM32F446XX_PWR_DRIVER_H_ */

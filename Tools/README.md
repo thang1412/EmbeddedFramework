@@ -27,3 +27,10 @@ uv run python Tools/check_docs.py
 ```
 
 Exit code is non-zero when a broken link or plan-policy violation is found.
+
+## Build artifact and checksum tools
+
+See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`
+entry point, `Tools/build` child scripts, artifact naming, and the `Debug/` +
+`Output/` layout. These scripts are local build tooling; the formal
+reproducibility gate remains an M10 decision.

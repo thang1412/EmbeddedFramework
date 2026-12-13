@@ -1,0 +1,649 @@
+/*
+ * stm32f446xx_common_driver.h
+ *
+ *  Created on: Sep 20, 2026
+ *      Author: cttat
+ */
+
+#ifndef INC_STM32F446XX_COMMON_DRIVER_H_
+#define INC_STM32F446XX_COMMON_DRIVER_H_
+
+#include "stm32f446xx.h"
+
+/* Driver version: major.minor.patch, packed as major high, minor middle, patch low.
+ * 1.0.0: initial EmbeddedFramework driver baseline. */
+#define STM32F446XX_DRIVER_VERSION_MAJOR		1
+#define STM32F446XX_DRIVER_VERSION_MINOR		0
+#define STM32F446XX_DRIVER_VERSION_PATCH		0
+#define DRIVER_VERSION_MAJOR_SHIFT				16
+#define DRIVER_VERSION_MINOR_SHIFT				8
+#define STM32F446XX_DRIVER_VERSION				\
+												((STM32F446XX_DRIVER_VERSION_MAJOR << DRIVER_VERSION_MAJOR_SHIFT) | \
+												(STM32F446XX_DRIVER_VERSION_MINOR << DRIVER_VERSION_MINOR_SHIFT) | \
+												(STM32F446XX_DRIVER_VERSION_PATCH))
+
+/*********************************************************************
+ * @fn                Driver_GetVersion
+ *
+ * @brief             Returns the packed driver version: major << 16 | minor << 8 | patch.
+ *                    The macros STM32F446XX_DRIVER_VERSION_MAJOR/MINOR/PATCH above give
+ *                    the individual fields. Useful for runtime compatibility checks
+ *                    between application code and this driver set.
+ *
+ * @return            Packed version value.
+ */
+uint32_t Driver_GetVersion(void);
+
+/*
+ * Shared NVIC helper functions
+ */
+
+/*********************************************************************
+ * @fn                NVIC_IRQInterruptConfig
+ *
+ * @brief             Enables or disables one IRQ line in the NVIC through the ISER/ICER
+ *                    registers. IRQ 0-31 maps to ISER0/ICER0, 32-63 to ISER1/ICER1,
+ *                    64-95 to ISER2/ICER2 and 96-127 to ISER3/ICER3. Blocking, no
+ *                    interrupt involvement.
+ *
+ * @param[in]         IRQNumber: IRQ line to configure, 0 to 127; larger values are ignored
+ * @param[in]         EnorDi: ENABLE sets the ISER bit, any other value sets the ICER bit
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR on invalid IRQ number (> 127)
+ *
+ * @Note              Shared by every peripheral driver; lives in common so no driver
+ *                    owns NVIC logic that belongs to the Cortex-M4 core.
+ */
+Status_t NVIC_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi);
+
+/*********************************************************************
+ * @fn                NVIC_IRQPriorityConfig
+ *
+ * @brief             Programs the priority byte of one IRQ line in the NVIC IPR registers.
+ *                    Each IPR byte holds NO_PR_BITS_IMPLEMENTED priority bits, shifted to
+ *                    the upper bits of the byte; only the byte of IRQNumber is written, so
+ *                    the other three priorities of the same IPR byte are preserved. Blocking.
+ *
+ * @param[in]         IRQNumber: IRQ line to configure, 0 to 127; larger values are ignored
+ * @param[in]         IRQPriority: priority, lower value means higher urgency (0 to 15);
+ *                    larger values are ignored
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR on invalid IRQ number (> 127)
+ */
+Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority);
+
+/*
+ * SysTick timer and delay helpers
+ */
+
+/*********************************************************************
+ * @fn                SysTick_Init
+ *
+ * @brief             Configures the SysTick timer with the given reload value.
+ *                    The timer uses the core clock (HCLK) and does not enable
+ *                    the interrupt. Call SysTick_DelayMs / SysTick_DelayUs
+ *                    after this.
+ *
+ * @param[in]         reload: reload value for the SysTick counter, 1 to 0xFFFFFF
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR when reload is 0 or above the 24-bit
+ *                    LOAD field
+ *
+ * @Note              LOAD is a 24-bit field, so a larger reload value would be truncated by the
+ *                    hardware and the delay would be wrong; it is refused instead. The counter
+ *                    runs from the core clock with the interrupt off, which is what
+ *                    SysTick_DelayMs / _Us rely on.
+ */
+Status_t SysTick_Init(uint32_t reload);
+
+/*********************************************************************
+ * @fn                SysTick_DelayMs
+ *
+ * @brief             Blocking delay in milliseconds using SysTick.
+ *                    Requires SysTick_Init to be called first with the
+ *                    correct HCLK-based reload value.
+ *
+ * @param[in]         ms: delay in milliseconds
+ *
+ * @return            None
+ */
+void SysTick_DelayMs(uint32_t ms);
+
+/*********************************************************************
+ * @fn                SysTick_DelayUs
+ *
+ * @brief             Blocking delay in microseconds using SysTick.
+ *
+ * @param[in]         us: delay in microseconds
+ *
+ * @return            None
+ */
+void SysTick_DelayUs(uint32_t us);
+
+/*
+ * Common bitmask helpers
+ */
+
+/*********************************************************************
+ * @fn                InsertBits
+ *
+ * @brief             Sets the bits selected by Mask in *pReg through a
+ *                    read-modify-write OR. Blocking, no interrupt
+ *                    involvement. Intended as a shared primitive so that
+ *                    every driver can set register bits without inline
+ *                    |= sequences.
+ *
+ * @param[in]         pReg: pointer to the word-aligned register to modify
+ * @param[in]         Mask: bit mask of the bits to set (1 = set)
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ *
+ * @Note              No bounds check on Mask; callers must keep bits in
+ *                    range of the target register width.
+ */
+Status_t InsertBits(__vo uint32_t *pReg, uint32_t Mask);
+
+/*********************************************************************
+ * @fn                ClearBits
+ *
+ * @brief             Clears the bits selected by Mask in *pReg through a
+ *                    read-modify-write AND with the complement. Blocking,
+ *                    no interrupt involvement. Intended as a shared
+ *                    primitive so that every driver can clear register
+ *                    bits without inline &= ~ sequences.
+ *
+ * @param[in]         pReg: pointer to the word-aligned register to modify
+ * @param[in]         Mask: bit mask of the bits to clear (1 = clear)
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ *
+ * @Note              No bounds check on Mask; callers must keep bits in
+ *                    range of the target register width.
+ */
+Status_t ClearBits(__vo uint32_t *pReg, uint32_t Mask);
+
+/*
+ * RCC peripheral clock, reset and single-bit enable helpers
+ */
+
+/*
+ * One RCC clock and reset mapping of a single peripheral instance
+ */
+typedef struct
+{
+	void			*pPeriph;				// Base address of the instance, only compared, never written
+	__vo uint32_t	*pENR;					// RCC AHB1ENR, APB1ENR or APB2ENR holding the enable bit
+	__vo uint32_t	*pRSTR;					// RCC AHB1RSTR, APB1RSTR or APB2RSTR holding the reset bit
+	uint32_t		ENPos;					// Enable bit position, an RCC_AHB1ENR_BITS or APB sibling value
+	uint32_t		RSTPos;					// Reset bit position, an RCC_AHB1RSTR_BITS or APB sibling value
+}PeriClock_t;
+
+/*********************************************************************
+ * @fn                PeriClockControl
+ *
+ * @brief             Enables or disables the RCC clock of one peripheral instance through the
+ *                    table row that matches pPeriph. The row names the RCC enable register and
+ *                    the bit position, so every driver carries only its own table and the
+ *                    lookup lives here once. Blocking, no interrupt involvement.
+ *
+ * @param[in]         pTable: pointer to the driver table of PeriClock_t rows
+ * @param[in]         Count: number of rows in pTable, must not be 0
+ * @param[in]         pPeriph: base address of the peripheral instance to clock
+ * @param[in]         EnorDi: ENABLE sets the enable bit, any other value clears it
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTable or pPeriph, a Count
+ *                    of 0, or a pPeriph that has no row in pTable
+ *
+ * @Note              An instance missing from the table is left untouched and reported, so a
+ *                    peripheral that has no clock bit cannot silently run unclocked.
+ */
+Status_t PeriClockControl(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph, uint8_t EnorDi);
+
+/*********************************************************************
+ * @fn                PeriIsClockEnabled
+ *
+ * @brief             Reports whether the RCC clock of one peripheral instance is enabled. The
+ *                    row of pPeriph in pTable names the enable register and the bit position,
+ *                    exactly as PeriClockControl uses them, so the answer cannot drift from
+ *                    what the driver switches. Read only, blocking, no interrupt involvement.
+ *
+ * @param[in]         pTable: pointer to the driver table of PeriClock_t rows
+ * @param[in]         Count: number of rows in pTable, must not be 0
+ * @param[in]         pPeriph: base address of the peripheral instance to query
+ *
+ * @return            1 when the clock is enabled, 0 on a NULL pTable or pPeriph, a Count of 0,
+ *                    or a pPeriph that has no row in pTable
+ *
+ * @Note              An instance missing from the table is reported as not clocked, for the
+ *                    same reason PeriClockControl reports it instead of silently doing nothing.
+ */
+uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph);
+
+/*********************************************************************
+ * @fn                PeriReset
+ *
+ * @brief             Resets one peripheral instance by pulsing the RCC reset bit of its table
+ *                    row: the bit is set and cleared again in the same call, so the peripheral
+ *                    leaves the call holding its reset values instead of staying in reset.
+ *                    Blocking, no interrupt involvement.
+ *
+ * @param[in]         pTable: pointer to the driver table of PeriClock_t rows
+ * @param[in]         Count: number of rows in pTable, must not be 0
+ * @param[in]         pPeriph: base address of the peripheral instance to reset
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTable or pPeriph, a Count
+ *                    of 0, or a pPeriph that has no row in pTable
+ *
+ * @Note              The clock enable is not touched, the caller keeps what PeriClockControl
+ *                    set. The peripheral has to be configured again to run after the reset.
+ */
+Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph);
+
+/*********************************************************************
+ * @fn                PeriEnable
+ *
+ * @brief             Sets or clears one single bit of a register through a read-modify-write,
+ *                    so a driver turns its peripheral on or off without an inline if/else and
+ *                    without touching the other bits of that register. Blocking, no interrupt
+ *                    involvement.
+ *
+ * @param[in]         pReg: pointer to the word-aligned register to modify
+ * @param[in]         Pos: bit position inside *pReg, never the bit mask itself
+ * @param[in]         EnorDi: ENABLE sets the bit, any other value clears it
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ *
+ * @Note              No bounds check on Pos; callers must keep it inside the register width.
+ */
+Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi);
+
+/*********************************************************************
+ * @fn                PeriControlMask
+ *
+ * @brief             Sets or clears every bit selected by Mask in one register through a
+ *                    read-modify-write, so a driver arms or drops a group of enable bits (the
+ *                    three interrupt enables of I2C CR2, the five interrupt lines of TIM DIER)
+ *                    with one call. Blocking, no interrupt involvement.
+ *
+ * @param[in]         pReg: pointer to the word-aligned register to modify
+ * @param[in]         Mask: bit mask of the bits to set or clear, several may be ORed
+ * @param[in]         EnorDi: ENABLE sets the selected bits, any other value clears them
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ *
+ * @Note              PeriEnable takes a bit position and shifts it, so passing it a mask writes
+ *                    every bit except the ones asked for; a multi-bit group belongs here.
+ */
+Status_t PeriControlMask(__vo uint32_t *pReg, uint32_t Mask, uint8_t EnorDi);
+
+/*
+ * Single-field register write helper
+ */
+
+/*********************************************************************
+ * @fn                ModifyField
+ *
+ * @brief             Writes one bit field of a register in a single read-modify-write:
+ *                    the field is cleared and then the value is ORed into place. Pos is
+ *                    the bit position of the field (not a mask) and Width is the number
+ *                    of bits the field occupies; both are validated so the write cannot
+ *                    touch a bit outside the field. Blocking, no interrupt involvement.
+ *
+ * @param[in]         pReg: pointer to the word-aligned register to modify
+ * @param[in]         Pos: bit position of the field inside *pReg
+ * @param[in]         Width: number of bits of the field, 1 to 32
+ * @param[in]         Value: field value, must fit in Width bits
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR on a NULL pReg, a Width outside
+ *                    1 to 32, a field that does not fit inside the 32-bit register, or a
+ *                    Value that does not fit in Width bits
+ *
+ * @Note              This is the shared primitive every driver uses for a field write, so
+ *                    the REG &= ~(Mask << Pos); REG |= Value << Pos; pair exists only
+ *                    there (check 7.51). It costs one bus access instead of two.
+ */
+Status_t ModifyField(__vo uint32_t *pReg, uint32_t Pos, uint32_t Width, uint32_t Value);
+
+/*
+ * Common register flag helpers
+ */
+
+/*********************************************************************
+ * @fn                GetFlagStatus
+ *
+ * @brief             Reads one status register and reports whether the
+ *                    bits selected by FlagName are set. Blocking, no
+ *                    interrupt involvement. Intended as a shared
+ *                    primitive so that every driver can test status
+ *                    flags without inline & sequences.
+ *
+ * @param[in]         pSR: pointer to the status register to read
+ * @param[in]         FlagName: bit mask of the flag(s) to test
+ *
+ * @return            FLAG_SET if any selected bit is set, FLAG_RESET
+ *                    otherwise (also on NULL pSR).
+ *
+ * @Note              Works on any status register (SPI_SR, USART_SR,
+ *                    ADC_SR, TIM_SR, I2C_SR, …). FlagName is a bit
+ *                    mask, not a bit position.
+ */
+uint8_t GetFlagStatus(__vo uint32_t *pSR, uint32_t FlagName);
+
+/*********************************************************************
+ * @fn                ClearFlag
+ *
+ * @brief             Clears the bits selected by FlagName in one
+ *                    status register through a read-modify-write AND
+ *                    with the complement. Blocking, no interrupt
+ *                    involvement. Intended as a shared primitive so
+ *                    that every driver can clear status flags without
+ *                    inline &= ~ sequences.
+ *
+ * @param[in]         pSR: pointer to the status register to modify
+ * @param[in]         FlagName: bit mask of the flag(s) to clear
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if pSR is NULL
+ *
+ * @Note              Only correct on a register whose bits are cleared by writing 0 (rc_w0:
+ *                    USART SR, I2C SR1, TIM SR, ADC SR). A register cleared by writing 1
+ *                    (rc_w1: EXTI PR, I2C IC2) MUST be written with the mask directly, and a
+ *                    flag that needs a read sequence (USART ORE: read SR, then read DR) MUST
+ *                    go through the driver-specific path.
+ */
+Status_t ClearFlag(__vo uint32_t *pSR, uint32_t FlagName);
+
+/*********************************************************************
+ * @fn                WaitForFlagSet
+ *
+ * @brief             Polls one status register until the bits selected by FlagName are set
+ *                    or the poll budget is spent. Blocking, no interrupt involvement.
+ *
+ * @param[in]         pSR: pointer to the status register to poll
+ * @param[in]         FlagName: bit mask of the flag(s) to wait for
+ * @param[in]         Timeout: poll iterations to spend before giving up, 1 to UINT32_MAX
+ *
+ * @return            STATUS_OK when the flag is set, STATUS_ERROR on NULL pSR or Timeout 0,
+ *                    STATUS_TIMEOUT when the budget ran out before the flag appeared
+ *
+ * @Note              One iteration is a few cycles, not a millisecond, so a driver names its
+ *                    budget after that unit (SPI_BUSY_TIMEOUT_LOOPS). Without a budget a
+ *                    missing flag hangs the CPU with no way back (check 7.55).
+ */
+Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout);
+
+/*********************************************************************
+ * @fn                WaitForFlagReset
+ *
+ * @brief             Polls one status register until the bits selected by FlagName are all
+ *                    clear or the poll budget is spent. Blocking, no interrupt involvement.
+ *
+ * @param[in]         pSR: pointer to the status register to poll
+ * @param[in]         FlagName: bit mask of the flag(s) to wait to fall
+ * @param[in]         Timeout: poll iterations to spend before giving up, 1 to UINT32_MAX
+ *
+ * @return            STATUS_OK when the flag is clear, STATUS_ERROR on NULL pSR or Timeout 0,
+ *                    STATUS_TIMEOUT when the budget ran out while the flag was still set
+ *
+ * @Note              Use this for a flag that is cleared by hardware, such as SPI_SR BSY
+ *                    after SPE drops; waiting for it to be set instead would return at once.
+ */
+Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout);
+
+/*
+ * Cortex-M4 core barriers
+ */
+
+/*********************************************************************
+ * @fn                __ISB
+ *
+ * @brief             Instruction Synchronization Barrier: flushes the
+ *                    processor pipeline so that every instruction after
+ *                    the barrier is fetched from memory again. Use after
+ *                    writing to registers that change program flow or
+ *                    memory attributes.
+ *
+ * @return            None
+ */
+static inline void __ISB(void)
+{
+	__asm volatile ("isb 0xF" : : : "memory");
+}
+
+/*********************************************************************
+ * @fn                __DSB
+ *
+ * @brief             Data Synchronization Barrier: completes every
+ *                    explicit memory access before the barrier before
+ *                    any instruction after the barrier is executed.
+ *                    Use after register writes that must be visible to
+ *                    subsequent code (e.g. enabling a peripheral clock
+ *                    before touching its registers).
+ *
+ * @return            None
+ */
+static inline void __DSB(void)
+{
+	__asm volatile ("dsb 0xF" : : : "memory");
+}
+
+/*********************************************************************
+ * @fn                __DMB
+ *
+ * @brief             Data Memory Barrier: orders memory accesses so
+ *                    that no access after the barrier can be observed
+ *                    before an access before it. Use between a write
+ *                    and a subsequent read that depends on that write.
+ *
+ * @return            None
+ */
+static inline void __DMB(void)
+{
+	__asm volatile ("dmb 0xF" : : : "memory");
+}
+
+/*
+ * Bit-banding helpers (STM32F446: SRAM 0x20000000-0x200FFFFF and
+ * peripheral 0x40000000-0x4FFFFFFF are bit-banded regions)
+ */
+
+/*********************************************************************
+ * @fn                BitBand
+ *
+ * @brief             Returns the bit-banded alias address of one bit
+ *                    of one word. Bit-banding lets a single store to
+ *                    the alias address set or clear one bit atomically,
+ *                    with no read-modify-write and no interrupt hazard.
+ *
+ * @param[in]         addr: address of the word holding the bit
+ * @param[in]         bit: bit number inside the word, 0 to 31
+ *
+ * @return            bit-banded alias address for that bit
+ *
+ * @Note              Only valid for addresses inside the SRAM or
+ *                    peripheral bit-banding regions. No check is done;
+ *                    an out-of-region address yields a harmless but
+ *                    wrong alias address.
+ */
+static inline __vo uint32_t* BitBand(uint32_t addr, uint32_t bit)
+{
+	uint32_t base, offset;
+
+	if ((addr >= SRAM1_BASEADDR) && (addr < (SRAM1_BASEADDR + 0x100000)))
+	{
+		base = 0x22000000;
+		offset = ((addr - SRAM1_BASEADDR) * 32) + (bit * 4);
+	}
+	else
+	{
+		base = 0x42000000;
+		offset = ((addr - 0x40000000) * 32) + (bit * 4);
+	}
+
+	return (__vo uint32_t *)(base + offset);
+}
+
+/*********************************************************************
+ * @fn                BitBandSet
+ *
+ * @brief             Atomically sets one bit of one word through the
+ *                    bit-band alias. Equivalent to an atomic
+ *                    *pReg |= (1U << bit).
+ *
+ * @param[in]         addr: address of the word holding the bit
+ * @param[in]         bit: bit number inside the word, 0 to 31
+ *
+ * @return            None
+ */
+static inline void BitBandSet(uint32_t addr, uint32_t bit)
+{
+	*(BitBand(addr, bit)) = 1U;
+}
+
+/*********************************************************************
+ * @fn                BitBandClear
+ *
+ * @brief             Atomically clears one bit of one word through the
+ *                    bit-band alias. Equivalent to an atomic
+ *                    *pReg &= ~(1U << bit).
+ *
+ * @param[in]         addr: address of the word holding the bit
+ * @param[in]         bit: bit number inside the word, 0 to 31
+ *
+ * @return            None
+ */
+static inline void BitBandClear(uint32_t addr, uint32_t bit)
+{
+	*(BitBand(addr, bit)) = 0U;
+}
+
+/*********************************************************************
+ * @fn                BitBandGet
+ *
+ * @brief             Reads one bit of one word through the bit-band
+ *                    alias. Returns 1 if the bit is set, 0 otherwise.
+ *
+ * @param[in]         addr: address of the word holding the bit
+ * @param[in]         bit: bit number inside the word, 0 to 31
+ *
+ * @return            1 if the bit is set, 0 otherwise
+ */
+static inline uint32_t BitBandGet(uint32_t addr, uint32_t bit)
+{
+	return (*(BitBand(addr, bit)) != 0U) ? 1U : 0U;
+}
+
+/*********************************************************************
+ * @fn                EnterCriticalSection
+ *
+ * @brief             Disables interrupts by setting PRIMASK and returns
+ *                    the previous PRIMASK value so the caller can restore
+ *                    it with ExitCriticalSection. Nestable: every call
+ *                    increments a nesting counter, so an outer section
+ *                    stays masked until the matching number of exits.
+ *                    Use to protect shared driver state from ISR preemption.
+ *
+ * @return            Previous PRIMASK value (1 if interrupts were already
+ *                    disabled, 0 if they were enabled).
+ *
+ * @Note              Called with interrupts enabled or disabled. The
+ *                    returned value is opaque: pass it straight to
+ *                    ExitCriticalSection, never inspect it.
+ */
+uint32_t EnterCriticalSection(void);
+
+/*********************************************************************
+ * @fn                ExitCriticalSection
+ *
+ * @brief             Restores PRIMASK to the value returned by the
+ *                    matching EnterCriticalSection. Decrements the
+ *                    nesting counter; interrupts are re-enabled only
+ *                    when the counter reaches zero.
+ *
+ * @param[in]         Primask: value previously returned by
+ *                    EnterCriticalSection
+ *
+ * @return            None
+ *
+ * @Note              Must be called once for every successful
+ *                    EnterCriticalSection call, in LIFO order.
+ */
+void ExitCriticalSection(uint32_t Primask);
+
+/*********************************************************************
+ * @fn                PeriphDeInitAll
+ *
+ * @brief             De-initialises every peripheral clock and reset block:
+ *                    disables all peripheral clocks in RCC_AHB1ENR,
+ *                    RCC_APB1ENR and RCC_APB2ENR, then pulses every reset
+ *                    bit so all peripherals return to their reset state.
+ *                    Intended for system reset / bootloader entry.
+ *                    Blocking.
+ *
+ * @return            STATUS_OK.
+ */
+Status_t PeriphDeInitAll(void);
+
+/*
+ * Peripheral clock, reset and clock-state macros
+ *
+ * Every peripheral driver repeats the same wrapper around PeriClockControl,
+ * PeriIsClockEnabled and PeriReset: NULL-check the port, count the rows of its
+ * own clock table, call the common helper. The three macros fold the table
+ * lookup into one expansion. They are used inside each driver's own .c, where
+ * the table is in scope, and the public X_PeriClockControl function stays
+ * declared in the header so application code can still call it.
+ *
+ * Usage inside a driver:
+ *   static const PeriClock_t XXX_ClockTable[] = { ... };
+ *   return PERIPH_CLOCK_CONTROL(XXX_ClockTable, pX, EnorDi);
+ *   return PERIPH_IS_CLOCK_ENABLED(XXX_ClockTable, pX);
+ *   return PERIPH_RESET(XXX_ClockTable, pX);
+ */
+
+/*********************************************************************
+ * @fn                PERIPH_CLOCK_CONTROL
+ *
+ * @brief             Enables or disables the RCC clock of one peripheral
+ *                    instance through its driver-specific clock table.
+ *
+ * @param[in]         Table: name of the driver's PeriClock_t array
+ * @param[in]         pPeriph: base address of the peripheral instance
+ * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
+ *
+ * @return            STATUS_OK / STATUS_ERROR from PeriClockControl
+ */
+#define PERIPH_CLOCK_CONTROL(Table,		pPeriph, EnorDi) \
+										PeriClockControl(Table, sizeof(Table) / sizeof((Table)[0]), pPeriph, EnorDi)
+
+/*********************************************************************
+ * @fn                PERIPH_RESET
+ *
+ * @brief             Pulses the RCC reset of one peripheral instance
+ *                    through its driver-specific clock table, so every
+ *                    register of the instance returns to its reset
+ *                    value. Blocking, it waits for the reset to land.
+ *
+ * @param[in]         Table: name of the driver's PeriClock_t array
+ * @param[in]         pPeriph: base address of the peripheral instance
+ *
+ * @return            STATUS_OK / STATUS_ERROR from PeriReset
+ */
+#define PERIPH_RESET(Table,		pPeriph) \
+								PeriReset(Table, sizeof(Table) / sizeof((Table)[0]), (const void *)(pPeriph))
+
+/*********************************************************************
+ * @fn                PERIPH_IS_CLOCK_ENABLED
+ *
+ * @brief             Reports whether the RCC clock of one peripheral
+ *                    instance is enabled, through its driver-specific
+ *                    clock table. Read only.
+ *
+ * @param[in]         Table: name of the driver's PeriClock_t array
+ * @param[in]         pPeriph: base address of the peripheral instance
+ *
+ * @return            1 when the clock is enabled, 0 otherwise
+ */
+#define PERIPH_IS_CLOCK_ENABLED(Table,		pPeriph) \
+											PeriIsClockEnabled(Table, sizeof(Table) / sizeof((Table)[0]), pPeriph)
+
+#endif /* INC_STM32F446XX_COMMON_DRIVER_H_ */

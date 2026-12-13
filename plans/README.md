@@ -77,15 +77,13 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan                                       | Status                    | Scope                                      |
-| ------------------------------------------ | ------------------------- | ------------------------------------------ |
-| [261213_bootstrap](261213_bootstrap/PLAN.md) | Active — audit PASS; formal close pending | M0 repository bootstrap and audit |
+No active task plan. M0 is formally closed; `master` is the stable trunk.
+The M1 task plan is created when M1 starts.
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.
 
-Do not create placeholder plans for future tasks. The M1 task plan appears when
-M1 starts, after the M0 audit passes.
+Do not create placeholder plans for future tasks.
 
 ## How a plan is used
 

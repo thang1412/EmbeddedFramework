@@ -29,6 +29,15 @@
 - Long-running divergence from the trunk is a defect; rebase or merge the trunk
   regularly.
 
+### Merge commits
+
+- Integrate a task branch into `master` with `--no-ff`; do not fast-forward a
+  task branch into the trunk.
+- Merge subject: `chore(repo): merge <source> into <target>`.
+- Merge body states the task, audit/close status, and any conflict resolution.
+- The merge commit is the integration record; the task plan is closed before
+  the merge and removed in that close commit.
+
 ## 2. Commit messages
 
 Use Conventional Commits:

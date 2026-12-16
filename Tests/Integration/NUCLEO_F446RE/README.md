@@ -77,7 +77,7 @@ driver; framework code may not.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Build and flash the baseline test from the IDE used for the build gate.
-3. Reset the board and observe it for at least 10 seconds.
+3. Reset the board and observe it through the full prompt and result sequence.
 4. Confirm there is no hard fault, no repeated reset, and no hang in a bounded
    wait.
 
@@ -102,19 +102,20 @@ T3 expected values in the same change; do not change the nature of the test.
 
 | ID | Check | Method | Expected pass result | Evidence |
 | -- | ----- | ------ | -------------------- | -------- |
-| T1 | Driver version | Read `Driver_GetVersion()` | Returns the expected 1.0.0 encoding | USART line or debugger value |
-| T2 | SysTick | Initialize SysTick from `RCC_GetHCLKValue()`, then run `SysTick_DelayMs()` and `SysTick_DelayUs()` | Both calls return; no hang; delay duration is consistent with the clock | LED timing or scope capture |
-| T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | SYSCLK = 16 MHz, HCLK = 16 MHz, matching the table above | USART line or debugger values |
-| T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output and toggle it every 500 ms | LED completes one on/off cycle per second | Visual observation or scope |
-| T5 | GPIO input | Run the bounded press/release procedure in section 5.2 | Released reads 1; pressed reads 0; returns to 1 after release | USART line or debugger value |
-| T6 | USART (optional) | USART1, 115200 8N1, PA9/PA10; send the pass/fail summary | Text is readable with no framing errors | Serial capture |
+| T1 | Driver version | Read `Driver_GetVersion()` | Actual and expected `0x00010000` match | USART line or debugger value |
+| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 25% of `HCLK/10000`; if DWT is unavailable, report it and pass on return | USART line or scope |
+| T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | Printed SYSCLK = 16 MHz and HCLK = 16 MHz match the table above | USART line or debugger values |
+| T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
+| T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
+| T6 | USART (optional) | USART1, 115200 8N1, PA9/PA10; host receives the report | Text is readable with no framing errors | Serial capture |
 
 T6 is optional for the bench run. The test emits T6 INFO only when USART1
 initializes and accepts the output; this does not prove that an adapter is
-connected. USART1 on PA9/PA10 is **not** the ST-LINK Virtual COM Port; the VCP
-uses USART2 on PA2/PA3. Use a separate USB-to-TTL adapter for T6, or skip T6.
-Without the adapter, T1-T5 still decide the baseline result; note that T6 was
-not run.
+connected. T6 is informational and is not counted in the mandatory summary.
+USART1 on PA9/PA10 is **not** the ST-LINK Virtual COM Port; the VCP uses
+USART2 on PA2/PA3. Use a separate USB-to-TTL adapter for T6, or skip T6.
+Without the adapter, T1-T4 still decide the mandatory baseline result and T5 is
+optional; note that T6 was not run.
 
 ### 5.1 Button check procedure (T5)
 
@@ -123,14 +124,39 @@ button circuit; internal pull-up is optional. Do not configure pull-down.
 
 1. Initialize PC13 as an input, using floating or internal pull-up.
 2. Read the released state and confirm it is 1.
-3. Prompt for a button press and wait for a bounded window (10 s). During the
-   window PA5 blinks at 2 Hz (250 ms on, 250 ms off). A timeout is a FAIL,
-   never an infinite wait.
+3. Prompt for a button press and wait for an optional bounded window (10 s).
+   During the window PA5 blinks at 2 Hz (250 ms on, 250 ms off). No press in
+   the window is `SKIP`, never a failure and never an infinite wait.
 4. Debounce the signal and confirm a stable transition from 1 to 0.
-5. While the button is held, PA5 stays on. Prompt for release, wait for the
-   bounded window, and confirm a stable return to 1.
+5. If pressed, PA5 stays on while held. Wait for release, confirm a stable
+   return to 1; a release timeout is `FAIL` because the button check was
+   attempted.
 6. The LED turns off after release, then the final PASS/FAIL pattern starts.
 7. Record the observed levels and any timeout.
+
+### 5.2 UART report format
+
+When USART1 is connected, the test prints one line per check, then a summary:
+
+```text
+NUCLEO-F446RE baseline test
+T1 version: actual=0x00010000 expected=0x00010000 [PASS]
+T2 systick: reload=15999 delay10ms_cycles=160000 delay100us_cycles=1600 [PASS]
+T3 clock: sysclk=16000000 hclk=16000000 [PASS]
+T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=32000000 [PASS]
+T5 button: idle=1 expected=1 (optional)
+T5 button (optional): press B1 within 10 s; skip otherwise
+T5 button: LED blinks at 2 Hz while waiting
+T5 button: no press within 10 s [SKIP]
+T6 uart: info USART1 115200 8N1 (host log is the check)
+SUMMARY: 4/4 mandatory checks passed
+OPTIONAL: T5 button=SKIP
+RESULT: PASS
+```
+
+`RESULT: FAIL mask=0x...` identifies the failed mandatory T1–T4 bit or an
+attempted T5 failure (bit 4). T1–T4 are mandatory; T5 is optional when not
+pressed; T6 is observational.
 
 ## 6. Pass/fail indication
 
@@ -142,9 +168,10 @@ Frequencies below are complete on/off cycles, not edge rates:
 | PASS | 500 ms | 500 ms | 1 Hz |
 | FAIL | 100 ms | 100 ms | 5 Hz |
 
-The optional USART line reports the first failed check ID. The button check
-does not change the pass pattern; it verifies that the input path reads the
-released and pressed levels correctly.
+The USART summary reports failed checks as a bit mask (`mask=0x...`: T1 bit 0
+through T5 bit 4). T5 skipped because no button was pressed does not affect the
+PASS pattern; an attempted T5 that never releases sets bit 4 and selects the
+FAIL pattern.
 
 ## 7. Bench run and report
 

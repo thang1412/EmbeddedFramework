@@ -122,14 +122,14 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | Include paths changed during import | None required | No source edits; includes resolve from planned include paths |
 | CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless Debug build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
 | Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |
-| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean Debug build; 15 objects; ELF/HEX; text 6832, data 0, bss 1568 |
-| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build; 15 objects; AXF/HEX; Code 14468, RO-data 1224, RW-data 0, ZI-data 1096 |
+| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean Debug build; 15 objects; ELF/HEX; text 8900, data 0, bss 1568 |
+| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build from Windows shell; 15 objects; AXF/HEX; Code 16080, RO-data 1624, RW-data 0, ZI-data 1096 |
 | CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; canonical HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
 | Keil post-build artifact staging | PASS | After Build hook; canonical HEX/AXF in `Keil/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
-| CubeIDE two-clean-build checksums | PASS — content match | HEX `4504`, ELF `2389`; comparison ignores filenames |
-| Keil two-clean-build checksums | PASS — content match | HEX `7007`, AXF `C655`; comparison ignores filenames |
+| CubeIDE two-clean-build checksums | PASS — content match | HEX `324A`, ELF `15FC`; comparison ignores filenames |
+| Keil two-clean-build checksums | PASS — content match | HEX `3337`, AXF `D382`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
 | Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
-| Maintainer real-board T1-T6 run | Pending | Completed report from test README |
+| Maintainer real-board T1-T4 + optional T5/T6 run | Pending | Completed report from test README |
 | `08_USART` flashes and runs | Pending | Hardware note |
 | Additional examples build/run one at a time | Pending | Hardware note |
 | No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |

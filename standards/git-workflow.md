@@ -111,8 +111,8 @@ A commit that changes code or maintained build configuration adds one checksum
 trailer per maintained toolchain:
 
 ```text
-Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
-Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+Checksum: cubeide debug NUCLEO_F446RE_debug_324A.hex xor16=324A
+Checksum: keil debug NUCLEO_F446RE_debug_3337.hex xor16=3337
 ```
 
 Generate the values from the `Output/checksums.xor16` and `build-info.json`
@@ -170,8 +170,8 @@ for code commits, generated from the merged source:
 
 ```text
 Baseline: <merge-commit-sha>
-Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
-Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+Checksum: cubeide debug NUCLEO_F446RE_debug_324A.hex xor16=324A
+Checksum: keil debug NUCLEO_F446RE_debug_3337.hex xor16=3337
 ```
 
 Tag creation still requires maintainer authorization. A merge without a

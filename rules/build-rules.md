@@ -160,8 +160,8 @@ documentation-only or comment-only commit is exempt.
   Example:
 
   ```text
-  Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
-  Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
+  Checksum: cubeide debug NUCLEO_F446RE_debug_324A.hex xor16=324A
+  Checksum: keil debug NUCLEO_F446RE_debug_3337.hex xor16=3337
   ```
 
 - Identify the toolchain, configuration, artifact, algorithm, and value. The

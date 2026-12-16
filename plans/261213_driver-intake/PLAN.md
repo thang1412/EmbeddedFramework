@@ -253,8 +253,9 @@ Prerequisites:
 - **Entry criteria:** P3 and P4 exit; NUCLEO-F446RE available.
 - **Work breakdown:**
   - [x] Implement the baseline test under
-        `Tests/Integration/NUCLEO_F446RE/test_baseline.c` to cover checks T1-T6
-        and the pass/fail indication in its README.
+        `Tests/Integration/NUCLEO_F446RE/test_baseline.c` to cover mandatory
+        T1-T4 and optional T5 with measured values, DWT timing, a 10 s button
+        window, and the structured UART report in its README.
   - [x] Run build gate B1-B7 for CubeIDE and record the evidence.
   - [x] Run build gate B1-B7 for Keil and record the evidence.
   - [x] Build the USART example in both IDEs.
@@ -278,14 +279,19 @@ Prerequisites:
 - **Deliverables:** baseline test, dual-IDE build evidence, local artifact
   checksum output, and completed maintainer bench report.
 - **Evidence:** CubeIDE baseline-test clean build 0 errors/0 warnings, 15
-  objects, text 6832, data 0, bss 1568, ELF/HEX produced. Keil baseline-test
-  clean build 0 errors, 0 warnings, 15 objects, Code 14468, RO-data 1224,
+  objects, text 8900, data 0, bss 1568, ELF/HEX produced. Keil baseline-test
+  clean build 0 errors, 0 warnings, 15 objects, Code 16080, RO-data 1624,
   RW-data 0, ZI-data 1096, AXF/HEX produced. The AC6 warnings that existed in
   the first Keil build were fixed in P5. Two clean builds per toolchain produced
-  matching XOR-16 content checksums: CubeIDE HEX `4504`, ELF `2389`; Keil HEX
-  `7007`, AXF `C655`. The comparison uses file content, not names. Hardware flash/run evidence is still pending.
+  matching XOR-16 content checksums: CubeIDE HEX `324A`, ELF `15FC`; Keil HEX
+  `3337`, AXF `D382`. The comparison uses file content, not names. Keil clean
+  builds used a Windows shell with the canonical project path; `armasm` embeds
+  the working-directory drive-letter case in the startup debug path, so an
+  MSYS bash launch can change the AXF checksum while the HEX is unchanged.
+  Hardware flash/run evidence is still pending.
 - **Exit criteria:** build gate B1-B7 passes in both IDEs; the maintainer's
-  real-board run returns PASS for T1-T5 and, when available, T6; examples show
+  real-board run returns PASS for mandatory T1-T4, optional T5 when attempted,
+  and T6 when available; examples show
   no unresolved regression.
 - **Status:** In progress — build gates pass; real-board verification pending.
 
@@ -344,7 +350,8 @@ Acceptance criteria:
 3. CubeIDE builds the shared tree; no duplicate driver source.
 4. Keil builds the shared C sources; no duplicate driver source.
 5. Build gate B1-B7 passes for the baseline test in both CubeIDE and Keil, and
-   the maintainer's real-board checklist passes (T6 optional).
+   the maintainer's real-board checklist passes (T4 mandatory; T5 optional
+   when not pressed, T6 optional).
 6. Examples flash and behave as before.
 7. No framework file includes a platform or vendor header.
 8. No IDE-local or build-output file is committed.
@@ -372,6 +379,11 @@ Risks:
 - Keil startup/scatter/retarget mismatch with the GCC baseline.
 - AC6 warnings or unsupported attributes.
 - Test or example behavior differing between CubeIDE and Keil.
+- Imported SysTick behavior: `SysTick_Init()` leaves the timer running, so the
+  first `SysTick_DelayMs()`/`SysTick_DelayUs()` call can begin from an existing
+  counter phase and finish early. The baseline test performs one settling delay
+  before measuring; changing driver behavior is outside M1's behavior-preserving
+  scope.
 - Tagging before audit or authorization.
 
 Rollback:

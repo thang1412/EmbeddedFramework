@@ -125,10 +125,10 @@ Tools\build\checksum_trailer.bat Projects\NUCLEO_F446RE\CubeIDE\Output Projects\
 Example output:
 
 ```text
-Checksum: cubeide debug NUCLEO_F446RE_debug_4504.hex xor16=4504
-Checksum: cubeide debug NUCLEO_F446RE_debug_2389.elf xor16=2389
-Checksum: keil debug NUCLEO_F446RE_debug_7007.hex xor16=7007
-Checksum: keil debug NUCLEO_F446RE_debug_C655.axf xor16=C655
+Checksum: cubeide debug NUCLEO_F446RE_debug_324A.hex xor16=324A
+Checksum: cubeide debug NUCLEO_F446RE_debug_15FC.elf xor16=15FC
+Checksum: keil debug NUCLEO_F446RE_debug_3337.hex xor16=3337
+Checksum: keil debug NUCLEO_F446RE_debug_D382.axf xor16=D382
 ```
 
 Add these lines to the commit footer. The merge tag uses the same evidence for

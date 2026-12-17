@@ -123,13 +123,13 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless Debug build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
 | Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |
 | CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean Debug build; 15 objects; ELF/HEX; text 8900, data 0, bss 1568 |
-| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build from Windows shell; 15 objects; AXF/HEX; Code 16080, RO-data 1624, RW-data 0, ZI-data 1096 |
+| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build from Windows shell; 15 objects; AXF/HEX; Code 16136, RO-data 1612, RW-data 0, ZI-data 1096 |
 | CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; canonical HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
 | Keil post-build artifact staging | PASS | After Build hook; canonical HEX/AXF in `Keil/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
-| CubeIDE two-clean-build checksums | PASS — content match | HEX `324A`, ELF `15FC`; comparison ignores filenames |
-| Keil two-clean-build checksums | PASS — content match | HEX `3337`, AXF `D382`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
+| CubeIDE two-clean-build checksums | PASS — content match | HEX `3748`, ELF `344F`; comparison ignores filenames |
+| Keil two-clean-build checksums | PASS — content match | HEX `4D78`, AXF `8D97`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
 | Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
-| Maintainer real-board T1-T4 + optional T5/T6 run | Pending | Completed report from test README |
+| Maintainer real-board T1-T4 + optional T5/T6 run | Pending — first no-button capture at `36cbaf2`: T1/T3/T4 PASS, T5 SKIP, T2 FAIL (`delay100us_cycles=18160`); SysTick fix built, re-run pending | Completed report from test README |
 | `08_USART` flashes and runs | Pending | Hardware note |
 | Additional examples build/run one at a time | Pending | Hardware note |
 | No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |
@@ -149,6 +149,12 @@ shift operands, and a non-const clock-table instance pointer for de-init
 lookup. The resulting Keil and CubeIDE clean builds both report 0 errors and
 0 warnings.
 
-The source diff against the delivered base project is limited to these warning
-fixes; the earlier 37-file import was byte-identical. A new warning in either
-toolchain must still be reviewed and fixed, not silently suppressed.
+The 37-file import was initially byte-identical to the delivered base. Since
+then the source diff is limited to the warning fixes, the SysTick defect
+correction (`SYSTICK_VAL` added; `systick_start()` clears CTRL/CVR and
+COUNTFLAG before enabling; `SysTick_Init()` programs the documented reload
+directly), and the baseline test. The SysTick correction was required after
+the first hardware T2 run measured 18160 cycles for `SysTick_DelayUs(100)`
+(about 1.1 ms) instead of about 100 us; hardware re-verification is pending. A
+new warning in either toolchain must still be reviewed and fixed, not silently
+suppressed.

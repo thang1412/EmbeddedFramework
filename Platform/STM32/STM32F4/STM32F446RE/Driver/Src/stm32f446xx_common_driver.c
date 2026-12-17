@@ -54,12 +54,13 @@ Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority)
 	return STATUS_OK;
 }
 
-/* @brief Writes the reload value and starts SysTick with the core clock, interrupt off. */
+/* @brief Writes the reload value, clears the counter and COUNTFLAG, and starts SysTick. */
 static void systick_start(uint32_t Reload)
 {
+	*SYSTICK_CTRL = 0U;
 	*SYSTICK_LOAD = Reload;
+	*SYSTICK_VAL = 0U;
 	*SYSTICK_CTRL = (1U << SYSTICK_CTRL_CLKSOURCE) | (1U << SYSTICK_CTRL_ENABLE);
-	*SYSTICK_CTRL &= ~(1U << SYSTICK_CTRL_TICKINT);
 }
 
 Status_t SysTick_Init(uint32_t reload)
@@ -70,7 +71,7 @@ Status_t SysTick_Init(uint32_t reload)
 		return STATUS_ERROR;
 	}
 
-	systick_start(reload - 1);
+	systick_start(reload);
 	return STATUS_OK;
 }
 

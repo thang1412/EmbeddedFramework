@@ -313,13 +313,13 @@ manifests, and bootloader pre/post-merge verification. See
 
 ## 11. Verified baseline reference
 
-As of 2026-12-16, the NUCLEO-F446RE wrappers have the following build evidence
+As of 2026-12-17, the NUCLEO-F446RE wrappers have the following build evidence
 with the baseline test selected as the application source:
 
 | Environment | Compiler | Result | Size evidence |
 | ----------- | -------- | ------ | ------------- |
 | CubeIDE Debug | GNU Tools for STM32 14.3.rel1 (GCC 14.3.1) | 0 errors, 0 warnings; ELF + HEX | text 8900, data 0, bss 1568 |
-| Keil NUCLEO_F446RE | ARM Compiler 6.14, DFP 2.14.0, microlib | 0 errors, 0 warnings; AXF + HEX | Code 16080, RO-data 1624, RW-data 0, ZI-data 1096 |
+| Keil NUCLEO_F446RE | ARM Compiler 6.14, DFP 2.14.0, microlib | 0 errors, 0 warnings; AXF + HEX | Code 16136, RO-data 1612, RW-data 0, ZI-data 1096 |
 
 The `08_USART` example was also built in both wrappers after the warning
 cleanup: CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings. AC6 initially

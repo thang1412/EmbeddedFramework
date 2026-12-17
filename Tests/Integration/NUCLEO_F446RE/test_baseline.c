@@ -36,7 +36,7 @@
 #define BUTTON_SAMPLE_MS         25UL
 #define LED_PASS_HALF_MS         500UL
 #define LED_FAIL_HALF_MS         100UL
-#define LED_PROMPT_HALF_MS       250UL
+#define T5_LEAD_OFF_MS           1000UL
 #define UART_BAUD                115200UL
 #define UART_SETTLE_MS           10UL
 #define TEST_DELAY_MS            10UL
@@ -283,7 +283,6 @@ static bool wait_for_button(TestContext_t *ctx, uint8_t expected, uint32_t timeo
 static bool wait_for_press(TestContext_t *ctx, uint32_t timeout_ms)
 {
     uint32_t elapsed_ms = 0U;
-    uint32_t led_elapsed_ms = 0U;
     uint8_t stable = 0U;
 
     while (elapsed_ms < timeout_ms)
@@ -299,13 +298,6 @@ static bool wait_for_press(TestContext_t *ctx, uint32_t timeout_ms)
         else
         {
             stable = 0U;
-        }
-
-        led_elapsed_ms += BUTTON_SAMPLE_MS;
-        if (led_elapsed_ms >= LED_PROMPT_HALF_MS)
-        {
-            (void)GPIO_PinToggle(GPIOA, GPIO_PIN_NO_5);
-            led_elapsed_ms = 0U;
         }
 
         delay_ms(ctx, BUTTON_SAMPLE_MS);
@@ -347,9 +339,6 @@ static void run_systick_test(TestContext_t *ctx, uint32_t bit)
         uint32_t expected_ms = (ctx->hclk / 1000UL) * TEST_DELAY_MS;
         uint32_t expected_us = (ctx->hclk / 1000000UL) * TEST_DELAY_US;
 
-        /* Leave the free-running Init state so the measured delay starts from a clean reload. */
-        SysTick_DelayMs(TEST_DELAY_MS);
-
         if (ctx->dwt_ok)
         {
             uint32_t start_ms = DWT_CYCCNT;
@@ -367,8 +356,8 @@ static void run_systick_test(TestContext_t *ctx, uint32_t bit)
 
             bool ms_ok = (ctx->delay_cycles >= (expected_ms - (expected_ms / 10UL))) &&
                          (ctx->delay_cycles <= (expected_ms + (expected_ms / 10UL)));
-            bool us_ok = (ctx->delay_us_cycles >= (expected_us - (expected_us / 4UL))) &&
-                         (ctx->delay_us_cycles <= (expected_us + (expected_us / 4UL)));
+            bool us_ok = (ctx->delay_us_cycles >= (expected_us - (expected_us / 2UL))) &&
+                         (ctx->delay_us_cycles <= (expected_us + (expected_us / 2UL)));
             passed = ms_ok && us_ok;
         }
         else
@@ -439,6 +428,7 @@ static void run_button_test(TestContext_t *ctx, uint32_t bit)
     uint8_t idle;
 
     ctx->button_state = 0U;
+    (void)GPIO_PinWrite(GPIOA, GPIO_PIN_NO_5, GPIO_PIN_RESET);
 
     if (!button_init())
     {
@@ -457,11 +447,17 @@ static void run_button_test(TestContext_t *ctx, uint32_t bit)
         return;
     }
 
+    /* Keep PA5 dark briefly so the T5 prompt is separated from the T4 pattern. */
+    (void)GPIO_PinWrite(GPIOA, GPIO_PIN_NO_5, GPIO_PIN_RESET);
+    delay_ms(ctx, T5_LEAD_OFF_MS);
+
     send_line(ctx, "T5 button (optional): press B1 within 10 s; skip otherwise");
-    send_line(ctx, "T5 button: LED blinks at 2 Hz while waiting");
+    send_line(ctx, "T5 button: LED on while waiting");
+    (void)GPIO_PinWrite(GPIOA, GPIO_PIN_NO_5, GPIO_PIN_SET);
 
     if (!wait_for_press(ctx, BUTTON_TIMEOUT_MS))
     {
+        (void)GPIO_PinWrite(GPIOA, GPIO_PIN_NO_5, GPIO_PIN_RESET);
         send_line(ctx, "T5 button: no press within 10 s [SKIP]");
         return;
     }

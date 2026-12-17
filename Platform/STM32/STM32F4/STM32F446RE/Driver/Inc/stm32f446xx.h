@@ -72,6 +72,7 @@ typedef enum
 
 #define SYSTICK_CTRL		((__vo uint32_t*)0xE000E010U)
 #define SYSTICK_LOAD		((__vo uint32_t*)0xE000E014U)
+#define SYSTICK_VAL			((__vo uint32_t*)0xE000E018U)
 
 /*
  * @SYSTICK_CTRL_BITS

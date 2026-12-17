@@ -261,6 +261,9 @@ Prerequisites:
   - [x] Build the USART example in both IDEs.
   - [x] Fix the AC6 warnings in imported drivers: explicit padding fields,
         validated narrowing casts, and const-safe table lookup.
+  - [x] Fix the SysTick start sequence found by the first hardware T2 run:
+        clear CVR/COUNTFLAG before enabling, map `SysTick_Init()` reload to
+        LOAD as documented, and add the T5 LED prompt signalling.
   - [ ] Flash and run the USART example in both IDEs.
   - [ ] Run additional examples one at a time.
   - [ ] Hand the completed bench checklist to the maintainer; the maintainer
@@ -280,15 +283,18 @@ Prerequisites:
   checksum output, and completed maintainer bench report.
 - **Evidence:** CubeIDE baseline-test clean build 0 errors/0 warnings, 15
   objects, text 8900, data 0, bss 1568, ELF/HEX produced. Keil baseline-test
-  clean build 0 errors, 0 warnings, 15 objects, Code 16080, RO-data 1624,
+  clean build 0 errors, 0 warnings, 15 objects, Code 16136, RO-data 1612,
   RW-data 0, ZI-data 1096, AXF/HEX produced. The AC6 warnings that existed in
   the first Keil build were fixed in P5. Two clean builds per toolchain produced
-  matching XOR-16 content checksums: CubeIDE HEX `324A`, ELF `15FC`; Keil HEX
-  `3337`, AXF `D382`. The comparison uses file content, not names. Keil clean
+  matching XOR-16 content checksums: CubeIDE HEX `3748`, ELF `344F`; Keil HEX
+  `4D78`, AXF `8D97`. The comparison uses file content, not names. Keil clean
   builds used a Windows shell with the canonical project path; `armasm` embeds
   the working-directory drive-letter case in the startup debug path, so an
   MSYS bash launch can change the AXF checksum while the HEX is unchanged.
-  Hardware flash/run evidence is still pending.
+  The first real-board capture (no button, build `36cbaf2`) showed T1/T3/T4
+  PASS, T5 SKIP, and T2 FAIL with `delay100us_cycles=18160`; the stale-counter
+  cause was fixed in P5. Hardware flash/run evidence for the fixed firmware is
+  still pending.
 - **Exit criteria:** build gate B1-B7 passes in both IDEs; the maintainer's
   real-board run returns PASS for mandatory T1-T4, optional T5 when attempted,
   and T6 when available; examples show
@@ -379,17 +385,20 @@ Risks:
 - Keil startup/scatter/retarget mismatch with the GCC baseline.
 - AC6 warnings or unsupported attributes.
 - Test or example behavior differing between CubeIDE and Keil.
-- Imported SysTick behavior: `SysTick_Init()` leaves the timer running, so the
-  first `SysTick_DelayMs()`/`SysTick_DelayUs()` call can begin from an existing
-  counter phase and finish early. The baseline test performs one settling delay
-  before measuring; changing driver behavior is outside M1's behavior-preserving
-  scope.
+- SysTick driver start sequence: the base implementation changed LOAD/enabled
+  SysTick without clearing CVR/COUNTFLAG and subtracted one from the documented
+  `SysTick_Init()` reload. The first hardware T2 capture measured 18160 cycles
+  for `SysTick_DelayUs(100)` (about 1.1 ms). P5 clears the counter before
+  enabling and maps the documented reload to LOAD; the real-board re-run must
+  confirm T2 PASS. This is the one functional source change against the base
+  and is recorded in the inventory.
 - Tagging before audit or authorization.
 
 Rollback:
 
 - Move commits are isolated; revert the import commits to restore the delivered
-  state. No framework behavior is changed in M1.
+  state. No framework behavior is changed in M1; the platform SysTick fix is a
+  separate, documented defect correction.
 
 Dependencies:
 

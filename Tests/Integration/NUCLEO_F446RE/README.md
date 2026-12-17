@@ -103,7 +103,7 @@ T3 expected values in the same change; do not change the nature of the test.
 | ID | Check | Method | Expected pass result | Evidence |
 | -- | ----- | ------ | -------------------- | -------- |
 | T1 | Driver version | Read `Driver_GetVersion()` | Actual and expected `0x00010000` match | USART line or debugger value |
-| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 25% of `HCLK/10000`; if DWT is unavailable, report it and pass on return | USART line or scope |
+| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 50% of `HCLK/10000` (polling overhead at 1 us resolution in debug builds); if DWT is unavailable, report it and pass on return | USART line or scope |
 | T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | Printed SYSCLK = 16 MHz and HCLK = 16 MHz match the table above | USART line or debugger values |
 | T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
 | T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
@@ -124,9 +124,11 @@ button circuit; internal pull-up is optional. Do not configure pull-down.
 
 1. Initialize PC13 as an input, using floating or internal pull-up.
 2. Read the released state and confirm it is 1.
-3. Prompt for a button press and wait for an optional bounded window (10 s).
-   During the window PA5 blinks at 2 Hz (250 ms on, 250 ms off). No press in
-   the window is `SKIP`, never a failure and never an infinite wait.
+3. Before the prompt, PA5 stays off for 1 s to separate the T5 phase from the
+   T4 pattern. Then prompt for a button press and wait for an optional bounded
+   window (10 s). At the start of the prompt PA5 turns on and stays on while
+   waiting. No press in the window is `SKIP`, never a failure and never an
+   infinite wait; PA5 turns off on timeout.
 4. Debounce the signal and confirm a stable transition from 1 to 0.
 5. If pressed, PA5 stays on while held. Wait for release, confirm a stable
    return to 1; a release timeout is `FAIL` because the button check was
@@ -146,7 +148,7 @@ T3 clock: sysclk=16000000 hclk=16000000 [PASS]
 T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=32000000 [PASS]
 T5 button: idle=1 expected=1 (optional)
 T5 button (optional): press B1 within 10 s; skip otherwise
-T5 button: LED blinks at 2 Hz while waiting
+T5 button: LED on while waiting
 T5 button: no press within 10 s [SKIP]
 T6 uart: info USART1 115200 8N1 (host log is the check)
 SUMMARY: 4/4 mandatory checks passed

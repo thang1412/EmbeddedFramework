@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261213_driver-intake`
 - **Task:** M1 — import and baseline the STM32F446RE driver code
-- **Status:** Active — P1–P4 done; P5 baseline test and hardware verification in progress
+- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass and model-config improvement verified; example flash/run, bench report, and P6 pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/driver-intake`
 - **Stable trunk:** `master`
@@ -52,6 +52,9 @@ In scope:
 - CubeIDE project references to the shared tree.
 - Keil project, startup/scatter/retarget files, and dual-IDE verification.
 - Dedicated baseline integration test and hardware verification.
+- Maintainer-directed baseline improvement: project-owned model configuration
+  headers (`model_defines.h`, `model_features.h`) and validated base contract
+  for model version and feature macros (D-016).
 - Baseline record and inventory.
 - Review, audit, and close preparation.
 
@@ -61,7 +64,8 @@ Out of scope:
 - HAL interfaces, device drivers, CMake firmware targets, or host tests.
 - Changing peripheral behavior or board wiring.
 - Committing or tagging without authorization.
-- Architecture changes not required by the import.
+- Architecture changes not required by the import (except the maintainer
+  directed model-configuration contract in D-016).
 
 ## 3. Inputs and prerequisites
 
@@ -94,6 +98,7 @@ Prerequisites:
 | P3 | CubeIDE integration | CubeIDE references the shared tree only | Done |
 | P4 | Keil integration | Keil builds the shared tree with its startup/scatter/retarget | Done |
 | P5 | Baseline test and hardware verification | Baseline test and examples pass in both IDEs | In progress |
+| P5B | Project model configuration improvement | Model headers, validation, build wiring, and evidence complete | In progress |
 | P6 | Review, audit, and close | Audit PASS, tag authorized, plan closed | Planned |
 
 ### Phase P0 — Task setup and research
@@ -289,8 +294,10 @@ Prerequisites:
   clean build 0 errors, 0 warnings, 15 objects, Code 16136, RO-data 1612,
   RW-data 0, ZI-data 1096, AXF/HEX produced. The AC6 warnings that existed in
   the first Keil build were fixed in P5. Two clean builds per toolchain produced
-  matching XOR-16 content checksums: CubeIDE HEX `3748`, ELF `344F`; Keil HEX
-  `4D78`, AXF `8D97`. The comparison uses file content, not names. Keil clean
+  matching XOR-16 content checksums after the P5B model-config changes:
+  CubeIDE HEX `3748`, ELF `E8DC`; Keil HEX `4D78`, AXF `2E94`. The HEX values
+  are unchanged from the hardware-verified captures (the model headers add no
+  firmware code); see P5B. The comparison uses file content, not names. Keil clean
   builds used a Windows shell with the canonical project path; `armasm` embeds
   the working-directory drive-letter case in the startup debug path, so an
   MSYS bash launch can change the AXF checksum while the HEX is unchanged.
@@ -309,13 +316,63 @@ Prerequisites:
   no unresolved regression.
 - **Status:** In progress — build gates and baseline hardware T1-T4/T5 pass; example flash/run and full bench report pending.
 
+### Phase P5B — Project model configuration improvement
+
+- **Objective:** add project-owned compile-time model configuration (model
+  version, counts, and feature flags) with compile-time validation and correct
+  per-product build selection.
+- **Entry criteria:** maintainer approves the base-plus-override model
+  configuration design (D-016); P3/P4 build integration exists.
+- **Work breakdown:**
+  - [x] Add `Framework/Inc/common/model_defines_base.h` and
+    `model_features_base.h`: required macros have no defaults; required
+    missing/out-of-range values fail with `#error`; feature flags are limited
+    to 0/1; `MODEL_PROJECT_ID` must match `EF_EXPECTED_PROJECT_ID`.
+  - [x] Add complete `Projects/NUCLEO_F446RE/model_defines.h` and
+    `model_features.h` (`MODEL_PROJECT_ID=0x00044601`, version
+    `0x26/0x12/0x17/0x00`, LED count 2, button count 1, LED driver enabled).
+  - [x] Add complete `Projects/HOST_TEST/model_defines.h` and
+    `model_features.h` (`MODEL_PROJECT_ID=0x484F5354`, counts/features 0).
+  - [x] Record D-016 in `Documents/07-decision-log.md`; update
+    `rules/architecture-rules.md` (AR-01 exception, AR-17), `rules/build-rules.md`
+    (BR-05/BR-12), layer dependency matrix/ownership, architecture/build/CMake/
+    layout docs, and the project creation guide.
+  - [x] Add compile coverage: `test_baseline.c` includes both model headers.
+  - [x] Wire Keil: add `..\..\..\Projects\NUCLEO_F446RE` include path and
+    `EF_EXPECTED_PROJECT_ID=0x00044601`.
+  - [x] Wire CubeIDE Debug/Release: add `${workspace_loc:/${ProjName}}/..`
+    include path and `EF_EXPECTED_PROJECT_ID=0x00044601`.
+  - [x] Wire CMake scaffold: `EF_PROJECT` selection validates project name and
+    presence of both model headers; no CMake targets added.
+  - [x] Verify positive/negative compile checks and maintain 0 warnings.
+  - [x] Record evidence and update checksum examples.
+- **Deliverables:** six contract/project headers, D-016 and rule/doc updates,
+  Keil/CubeIDE/CMake wiring, compile/build/CMake evidence.
+- **Evidence:** host GCC and `arm-none-eabi-gcc` positive compile checks pass;
+  negative checks (missing `MODEL_LED_COUNT`, feature value 2, wrong/missing
+  `EF_EXPECTED_PROJECT_ID`) fail with the expected `#error`. CubeIDE Debug
+  clean build (twice): 0 errors/0 warnings, `text 8900, data 0, bss 1568`,
+  HEX `3748`, ELF `E8DC`, `CHECKSUM MATCH`; compile command carries
+  `-DEF_EXPECTED_PROJECT_ID=0x00044601` and
+  `-I.../Projects/NUCLEO_F446RE/CubeIDE/..`; dependency file lists both model
+  headers. Keil clean build (twice): 0 errors/0 warnings, `Code 16136,
+  RO-data 1612, RW-data 0, ZI-data 1096, HEX `4D78`, AXF `2E94`,
+  `CHECKSUM MATCH`; `.dep` lists both headers. CMake 3.30.8 accepts `NUCLEO_F446RE` and `HOST_TEST`, rejects
+  unknown/invalid project names. `Tools/check_docs.py` (python and uv) passes
+  58 Markdown files/249 links; `git diff --check` clean.
+- **Exit criteria:** contract validation, build wiring, and compile/build/CMake
+  evidence complete; final review/audit recorded in P6.
+- **Status:** In progress — implementation/build verification complete; review
+  and audit pending in P6.
+
 ### Phase P6 — Review, audit, and close
 
 - **Objective:** review the import, record audit evidence, and close M1.
 - **Entry criteria:** P5 exit.
 - **Work breakdown:**
-  - [ ] Review the move diff, inventory, research, project references, test,
-        and hardware evidence.
+  - [ ] Review the move diff, inventory, research, project references,
+        baseline test, model-configuration contract/build wiring (P5B), and
+        hardware evidence.
   - [ ] Record the baseline commit and tag plan, including both toolchain
         checksums.
   - [ ] Record one `Checksum:` trailer on every code-change commit from this
@@ -354,6 +411,7 @@ Deliverables:
 - CubeIDE project referencing shared sources.
 - Keil project and toolchain-specific startup/linker/runtime files.
 - Baseline integration test and dual-IDE build/flash evidence.
+- Project model configuration contract headers and build wiring (P5B).
 - `driver-baseline` tag when authorized.
 - Audit record.
 
@@ -371,6 +429,9 @@ Acceptance criteria:
 8. No IDE-local or build-output file is committed.
 9. Tag and commit evidence follow maintainer authorization.
 10. Audit record is complete.
+11. Project model configuration headers validate required values, feature
+    flags, and project identity; Keil, CubeIDE, and CMake scaffold wiring
+    compile the headers without warnings (P5B).
 
 ## 7. Evidence plan
 
@@ -379,7 +440,10 @@ Acceptance criteria:
 - Inventory, migration research, and baseline record.
 - File diff/content comparison for moves.
 - Git commit/tag record.
-- `python Tools/check_docs.py` after documentation changes.
+- `python Tools/check_docs.py` and `uv run python Tools/check_docs.py` after
+  documentation changes.
+- Model configuration positive/negative compile checks, Keil/CubeIDE clean
+  build checksums, and CMake configure validation (P5B).
 
 ## 8. Risks, rollback, and dependencies
 
@@ -443,12 +507,12 @@ Dependencies:
 - Auditor: pending
 - Review type: solo self-review planned
 - Acceptance criteria: pending
-- CubeIDE build/flash evidence: pending
-- Keil build/flash evidence: pending
-- Baseline test evidence: pending
-- Maintainer real-board report: pending
-- Documentation updated: pending
-- Commit/tag state: pending authorization
+- CubeIDE build/flash evidence: build PASS after P5B (0 errors/0 warnings, text 8900/data 0/bss 1568, HEX 3748/ELF E8DC MATCH); flash evidence from pre-P5B code-identical HEX 3748; full bench fields pending
+- Keil build/flash evidence: build PASS after P5B (0 errors/0 warnings, Code 16136/RO 1612/RW 0/ZI 1096, HEX 4D78/AXF 2E94 MATCH); flash evidence from pre-P5B code-identical HEX 4D78; full bench fields pending
+- Baseline test evidence: PASS — UART captures T1-T4 PASS, T5 SKIP/PASS, RESULT PASS
+- Maintainer real-board report: captures recorded; board revision/tool versions/full report fields pending
+- Documentation updated: P5B and D-016 docs updated; P6 audit pending
+- Commit/tag state: pending authorization (P5B work uncommitted)
 - Independent review: not performed
 - Result: **PENDING**
 
@@ -462,3 +526,28 @@ Dependencies:
    checksum evidence, when authorized.
 6. Delete only this plan after merge; leave branch deletion to the user.
 7. M2 starts only after M1 closes.
+
+## 13. Pending commit grouping for P5B (not yet authorized)
+
+The P5B model-configuration changes are uncommitted working-tree changes on
+`refactor/driver-intake` (the temporary `feature/model-config` branch was not
+committed and remains untouched for the user to manage). When the maintainer
+authorizes commits, group them in this order:
+
+1. Model-configuration contract and documentation: D-016, rules/official docs,
+   base/project/host headers, baseline compile include, Keil/CubeIDE/CMake
+   wiring, and verification evidence updates.
+2. Plan/evidence update: this plan's P5B/P6 evidence and checksum trailers.
+
+Because the task changes code and maintained build configuration, the commit
+must include the final checksum trailers from the per-MCU batches:
+
+```text
+Checksum: cubeide debug NUCLEO_F446RE_debug_E8DC.elf xor16=E8DC
+Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
+Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
+Checksum: keil debug NUCLEO_F446RE_debug_2E94.axf xor16=2E94
+```
+
+The M1 plan remains Active until the remaining P5 example flash/run and bench
+report fields are resolved and P6 review/audit/merge/tag completes.

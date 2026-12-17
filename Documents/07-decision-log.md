@@ -23,6 +23,7 @@ question becomes a decision entry once it is accepted.
 | D-012 | Task plans are ephemeral; official docs are plan-agnostic | Accepted | 2026-12-13 |
 | D-013 | STM32 toolchain direction: CubeIDE → Keil, CMake long-term | Accepted | 2026-12-13 |
 | D-014 | Trunk branch is `master`                               | Accepted | 2026-12-13 |
+| D-016 | Project-owned model configuration headers consumed by Framework | Accepted | 2026-12-17 |
 
 ## D-001 — Layered, portable architecture
 
@@ -335,3 +336,43 @@ builds and recorded manifests.
 - A merge into `master` is not complete until the annotated checksum tag is
   created with authorization.
 - Checksums are integrity/reproducibility evidence, not signatures.
+
+## D-016 — Project-owned model configuration headers consumed by Framework
+
+**Context.** Products need compile-time version values, capability counts, and
+feature flags without editing IDE project defines or duplicating framework
+source. The maintainer selected a base-header-plus-project-override model: the
+framework defines and validates the contract, while each project supplies its
+complete values.
+
+**Decision.** Framework code may include only the selected project's
+`model_defines.h` and `model_features.h`. Base headers
+`Framework/Inc/common/model_defines_base.h` and `model_features_base.h` declare
+the required macro contract and validate completeness, value ranges, boolean
+flags, and project identity with compile-time `#error` checks. Required project
+values have no silent defaults. Each project header defines its values (and
+feature flags) then includes the corresponding base header.
+
+Each maintained build target must select exactly one `Projects/<PRODUCT>`
+configuration include directory and define `EF_EXPECTED_PROJECT_ID`; the
+project header's `MODEL_PROJECT_ID` must match it. Platform, HAL backend, and
+BSP targets must not include the project configuration headers or receive that
+include directory. Host tests use an explicit host configuration such as
+`Projects/HOST_TEST/`. Framework code must not branch on project or board names;
+it may use only the defined `MODEL_*` values and `MODEL_FEATURE_*` flags.
+
+**Consequences.**
+
+- AR-01/AR-13 gain a narrow exception limited to these two configuration
+  headers; AR-17 defines the contract. AR-02 is unchanged: model headers remain
+  portable configuration and must not include platform or vendor headers.
+- BR-05 treats the model contract and `EF_EXPECTED_PROJECT_ID` as the named,
+  controlled configuration interface.
+- Every product, including future MCU projects, must provide complete
+  `model_defines.h` and `model_features.h`; adding a required macro causes
+  existing projects to fail compilation until updated.
+- Build systems must add exactly one project configuration include directory
+  for targets that consume the headers and must validate the expected project
+  identity. CMake validates `EF_PROJECT` at configure time when supplied.
+- Model values are compiled into firmware; changing them changes artifact
+  content and checksum evidence.

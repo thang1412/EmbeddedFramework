@@ -23,7 +23,7 @@ EmbeddedFramework/
 ├── Framework/                     # Portable; must not include Platform/, CMSIS, vendor SDK
 │   ├── Inc/
 │   │   ├── app/                   # App_* public API
-│   │   ├── common/                # FW_* types, status, compiler helpers, config
+│   │   ├── common/                # FW_* types, status, compiler helpers, model config base
 │   │   ├── dev/                   # Dev_* device APIs
 │   │   ├── hal/                   # HAL interface contracts (headers only)
 │   │   └── mng/                   # Mng_* manager APIs
@@ -68,10 +68,15 @@ EmbeddedFramework/
 ├── Projects/                      # Entry point + build configuration per product
 │   ├── NUCLEO_F446RE/
 │   │   ├── main.c                 # Composition root
+│   │   ├── model_defines.h        # Project model values (validated)
+│   │   ├── model_features.h       # Project feature flags (validated)
 │   │   ├── Examples/              # Hardware examples
 │   │   ├── CubeIDE/               # Transitional CubeIDE project files
 │   │   ├── Keil/                  # Target Keil project files
 │   │   └── CMake/                 # CMake project target (executable, linker script)
+│   ├── HOST_TEST/
+│   │   ├── model_defines.h        # Host test model values
+│   │   └── model_features.h       # Host test feature flags
 │   └── ESP32S3_BOARD/
 │       └── ESP-IDF/               # ESP-IDF project configuration
 │
@@ -191,7 +196,9 @@ A project is a product build: entry point, composition, and build files. It may
 contain:
 
 - `main.c` — composition root.
-- Product-specific `config.h` / configuration headers.
+- `model_defines.h` and `model_features.h` — complete compile-time model
+  configuration validated by `Framework/Inc/common/model_*_base.h` (D-016).
+- Other product-specific configuration headers.
 - `CubeIDE/`, `Keil/`, `CMake/`, or `ESP-IDF/` build projects.
 - A linker script that is specific to the product (if not owned by the
   platform).

@@ -337,9 +337,9 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>STM32,STM32F4,STM32F446RETx,__MICROLIB</Define>
+              <Define>STM32,STM32F4,STM32F446RETx,__MICROLIB,EF_EXPECTED_PROJECT_ID=0x00044601</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\Framework\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL</IncludePath>
+              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>

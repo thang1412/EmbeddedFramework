@@ -123,6 +123,9 @@ Guidelines:
 - Prefer an Eclipse "linked folder" or source-entry strategy that points at
   `Framework/`, `Platform/`, and `BSP/` instead of copying files into the
   CubeIDE project.
+- Add `Projects/<PRODUCT>` (the parent of the `CubeIDE/` wrapper) to the C
+  include paths and define `EF_EXPECTED_PROJECT_ID`; use
+  `${workspace_loc:/${ProjName}}/..` for the current nested wrapper.
 - Generated startup/system files live under
   `Platform/STM32/STM32F4/STM32F446RE/`, not inside `Projects/`.
 - CubeIDE-generated `Core/` code must not become a second framework. Product
@@ -141,6 +144,8 @@ not a parity requirement.
 - `.uvprojx` is tracked; `.uvoptx`, `.uvguix.*`, `Objects/`, `Listings/`,
   J-Link logs, and generated output are ignored.
 - The Keil project references shared source files; it does not copy them.
+- Add `..\..\..\Projects\<PRODUCT>` to the C include paths and define
+  `EF_EXPECTED_PROJECT_ID` for the selected product.
 - ARM Compiler 6 is the expected compiler. GCC and ARMClang are separate
   toolchains with separate runtime libraries, linker behavior, and warnings.
 - A Keil build proving the code compiles is not proof that the GCC/CMake build
@@ -185,6 +190,11 @@ Scope matters:
 - `framework_headers` exposes `Framework/Inc` and has no implementation.
 - `framework_core` links the headers publicly and must **not** receive platform
   include directories.
+- Model configuration: `EF_PROJECT` selects one `Projects/<PROJECT>` directory;
+  configure validates that both model headers exist. The selected directory is
+  exposed only to framework/test targets that consume model headers, together
+  with the documented `EF_EXPECTED_PROJECT_ID` compile definition. Platform and
+  BSP targets never receive it. Host presets use `EF_PROJECT=HOST_TEST`.
 - `platform_stm32f4` links the headers, not the `framework_core`
   implementation. It gets the STM32F446RE
   `Platform/STM32/STM32F4/STM32F446RE/Driver/Inc` and its HAL directory
@@ -236,13 +246,19 @@ wrong — fix that, do not fork the framework.
 
 ## 9. Configuration model
 
-- Compile-time options live in the platform/project configuration, not in
-  scattered `#define`s in build files.
-- Framework headers use `config.h` for product options only when the option
-  genuinely affects framework behavior. Build-system macros are not a
-  configuration language.
-- Board selection is a project decision, not a global CMake cache flag that
-  changes framework internals.
+- Compile-time product configuration is the project-owned
+  `Projects/<PRODUCT>/model_defines.h` and `model_features.h` contract (D-016),
+  validated by `Framework/Inc/common/model_defines_base.h` and
+  `model_features_base.h`.
+- Required values and feature flags are explicit; missing, invalid, or
+  mismatched project configuration fails compilation with `#error`.
+- Keil and CubeIDE project files add exactly `Projects/<PRODUCT>` to the C
+  include paths and define `EF_EXPECTED_PROJECT_ID` for that product.
+- CMake uses the validated `EF_PROJECT` option; it adds the project
+  configuration include directory only to targets that consume model headers
+  and supplies `EF_EXPECTED_PROJECT_ID` through target compile definitions.
+- Platform and BSP targets never receive the project configuration include
+  directory.
 - CPU flags, FPU selection, startup file, linker script, and memory layout
   belong to the platform/project target.
 - No absolute paths in any build file. All paths are relative to the repository

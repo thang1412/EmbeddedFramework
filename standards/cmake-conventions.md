@@ -219,7 +219,23 @@ by an ESP-IDF component under
 `Projects/ESP32S3_BOARD/ESP-IDF/`. The top-level CMake file must not attempt to
 configure or wrap ESP-IDF.
 
-## 11. Anti-patterns
+## 11. Project model configuration
+
+- The top-level `EF_PROJECT` cache string selects one directory under
+  `Projects/`; configure fails when it is empty/unset by a consuming target,
+  contains invalid characters, or lacks `model_defines.h` or
+  `model_features.h`.
+- Expose the selected project directory through an INTERFACE config target or
+  target-scoped `target_include_directories`; never use global
+  `include_directories()` and never give the directory to platform or BSP
+  targets.
+- Supply `EF_EXPECTED_PROJECT_ID` as a documented target compile definition
+  matching the project header's `MODEL_PROJECT_ID`.
+- Presets pass `EF_PROJECT=NUCLEO_F446RE` for the STM32F446RE cross build and
+  `EF_PROJECT=HOST_TEST` for host tests; each build directory holds one
+  selected project configuration.
+
+## 12. Anti-patterns
 
 | Anti-pattern                                     | Why                                                         |
 | ------------------------------------------------ | ----------------------------------------------------------- |
@@ -233,8 +249,10 @@ configure or wrap ESP-IDF.
 | Putting linker scripts in the toolchain file     | Toolchain is reusable; board layout is project-specific     |
 | Building tests in a cross build                  | Cannot execute; wrong compiler and runtime                  |
 | Duplicating source lists in IDE and CMake        | Drift; one copy is always stale                             |
+| Global project-config include path               | Leaks project configuration to platform/BSP targets         |
+| Multiple `Projects/<PRODUCT>` directories on one include path | Ambiguous selection; wrong model config may compile |
 
-## 12. Review checklist
+## 13. Review checklist
 
 - [ ] New files are in the correct layer target.
 - [ ] Target include visibility matches the dependency matrix.
@@ -246,3 +264,5 @@ configure or wrap ESP-IDF.
 - [ ] Tests are host-only and registered with CTest.
 - [ ] Build works from a clean directory with a preset.
 - [ ] IDE projects list the same shared source files.
+- [ ] One `EF_PROJECT` config directory is scoped to model-config consumers;
+      platform/BSP do not receive it; `EF_EXPECTED_PROJECT_ID` matches.

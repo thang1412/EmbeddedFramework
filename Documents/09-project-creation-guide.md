@@ -39,6 +39,10 @@ remains the only copy of framework, platform, BSP, and product code.
    The shared tree is the source of truth.
 10. A new product, board, or MCU starts from the team loop and a task plan; the
     plan controls timing and evidence, not this guide.
+11. Every product supplies complete `model_defines.h` and `model_features.h`
+    implementing the base contract in `Framework/Inc/common/`; every build
+    target selects exactly one `Projects/<PRODUCT>` include directory and
+    defines `EF_EXPECTED_PROJECT_ID` matching it (D-016).
 
 ## 3. Choosing the work type
 
@@ -59,7 +63,9 @@ proven on at least two targets (AR-15).
 ```text
 Projects/<PRODUCT>/
 ├── main.c                 # composition root; thin wiring only
-├── config/                # optional product configuration
+├── model_defines.h        # required MODEL_* values (validated contract)
+├── model_features.h       # required MODEL_FEATURE_* flags (validated contract)
+├── config/                # optional other product configuration
 ├── CubeIDE/
 │   ├── .project
 │   └── .cproject
@@ -72,7 +78,8 @@ Projects/<PRODUCT>/
 Tracked files:
 
 - `.project`, `.cproject`, and `<PRODUCT>.uvprojx`
-- the product `main.c`, configuration, and examples
+- the product `main.c`, `model_defines.h`, `model_features.h`, configuration,
+  and examples
 - BSP and platform files referenced by the wrapper
 
 Not tracked:
@@ -112,9 +119,15 @@ Set or verify:
 - MCU: `STM32F446RETx` for the current target; use the exact device for a new
   project.
 - Core: Cortex-M4; FPU/ABI as documented for the wrapper.
-- Defines: `STM32`, `STM32F4`, `STM32F446RETx`, plus product-specific defines.
-- Include paths: `Framework/Inc`, the exact MCU `Driver/Inc`, and the MCU `HAL`
-  directory. Add `BSP/<BOARD>` only when the BSP exists.
+- Defines: `STM32`, `STM32F4`, `STM32F446RETx`,
+  `EF_EXPECTED_PROJECT_ID=<product id>` (for NUCLEO-F446RE:
+  `0x00044601`), plus other product-specific defines.
+- Include paths: `Framework/Inc`, `Projects/<PRODUCT>` (the parent of the
+  `CubeIDE/` wrapper; for the current nested wrapper
+  `${workspace_loc:/${ProjName}}/..`), the exact MCU `Driver/Inc`, and the MCU
+  `HAL` directory. Add `BSP/<BOARD>` only when the BSP exists. Do not add
+  `Framework/Inc/common` separately; `common/...` includes resolve from
+  `Framework/Inc`.
 - Source entries: the exact MCU `Driver/Src`, `Startup/GCC`,
   `Platform/Common/Runtime/GCC/Newlib`, and exactly one selected application,
   test, or example source.
@@ -164,8 +177,10 @@ Verify:
 - CPU: Cortex-M4; FPU/ABI recorded and reviewed. Do not assume ABI parity
   between CubeIDE and Keil.
 - Defines: `STM32`, `STM32F4`, `STM32F446RETx`, and `__MICROLIB` when microlib
-  is selected.
-- Include paths: `Framework/Inc`, the exact MCU `Driver/Inc`, and `HAL`.
+  is selected, plus `EF_EXPECTED_PROJECT_ID=<product id>` (for NUCLEO-F446RE:
+  `0x00044601`).
+- Include paths: `Framework/Inc`, `Projects/<PRODUCT>` (for example
+  `..\..\..\Projects\NUCLEO_F446RE`), the exact MCU `Driver/Inc`, and `HAL`.
 - Startup: `Platform/.../Startup/ARMClang/startup_stm32f446xx.s`.
 - System: the platform `System/` source, with one `SystemInit` definition.
 - Scatter: `Platform/.../Linker/ARMClang/STM32F446RETX_FLASH.sct`.
@@ -238,7 +253,8 @@ CubeMX; record that decision.
 3. Provide GCC and ARMClang startup/linker variants when both toolchains are
    maintained.
 4. Add the HAL backend for the framework contracts.
-5. Add a BSP and a product wrapper.
+5. Add a BSP and a product wrapper, including complete `model_defines.h` and
+   `model_features.h` with a unique project ID.
 6. Do not share another MCU's startup, linker, device header, or system file by
    accident. Prove compatibility first (AR-15).
 7. Run the build gates in both maintained toolchains and the target hardware
@@ -259,6 +275,9 @@ A new project is accepted only when all of these are true:
 - No absolute path or developer-specific path is required.
 - No other MCU/project configuration is changed by the wrapper.
 - Framework code has no platform/vendor include, directly or transitively.
+- `model_defines.h` and `model_features.h` define every required value for the
+  product, the project include path is present in both IDE wrappers, and
+  `EF_EXPECTED_PROJECT_ID` matches `MODEL_PROJECT_ID`.
 - Docs and `Platform/THIRD_PARTY.md` are updated in the same change.
 - The target baseline test and its real-board checklist are ready.
 
@@ -343,6 +362,9 @@ NUCLEO-F446RE integration checklist.
 | Firmware builds but uses the wrong memory map | Compare the scatter/ELF map with the GCC linker map |
 | A fresh clone cannot build | A project file contains an absolute path or an untracked generated file |
 | Warnings differ between IDEs | Record the accepted baseline per compiler; do not assume parity |
+| `model_defines.h`/`model_features.h` not found | Add `Projects/<PRODUCT>` to the C include path; `common/...` resolves from `Framework/Inc` |
+| `MODEL_PROJECT_ID does not match EF_EXPECTED_PROJECT_ID` | Check the project include path and the target's `EF_EXPECTED_PROJECT_ID` define |
+| Missing `MODEL_*` or `MODEL_FEATURE_*` error | Complete the project's model headers; required values have no defaults |
 
 ## 13. Future environments
 

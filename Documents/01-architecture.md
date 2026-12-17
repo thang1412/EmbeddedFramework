@@ -68,7 +68,7 @@ BSP, a different set of devices, and a different application.
 | MCU Driver                 | `Platform/**/Driver/`        | Register-level peripheral drivers, CMSIS integration                           | Framework types beyond the HAL boundary     |
 | Startup / System           | `Platform/**/{Startup,System}/` | Reset handler, vector table, system clock and board startup                 | Product behavior                            |
 | BSP                        | `BSP/<BOARD>/`               | Board pin map, board resource assignment, board initialization                 | Product logic, application state machines   |
-| Project / composition root | `Projects/<PRODUCT>/`        | `main.c`, backend binding, device wiring, build configuration                  | Framework logic, reusable drivers           |
+| Project / composition root | `Projects/<PRODUCT>/`        | `main.c`, backend binding, device wiring, build configuration, model headers   | Framework logic, reusable drivers           |
 | Tests                      | `Tests/`                     | Host unit tests with fake HAL, target integration tests                        | Production logic                            |
 | Tools                      | `Tools/`                     | Host-side scripts (dependency checks, flashing helpers, CI utilities)          | Firmware code                               |
 
@@ -114,6 +114,14 @@ The reverse direction is forbidden:
   parameters by the composition root.
 - Application must not call platform backend functions or touch registers.
 - Platform must not call Device, Manager, or Application code.
+
+**Project configuration exception (D-016 / AR-17).** Framework code may include
+only the selected project's `model_defines.h` and `model_features.h` headers as
+compile-time configuration. These headers contain portable scalar `MODEL_*`
+values and `MODEL_FEATURE_*` flags validated by base headers under
+`Framework/Inc/common/`; they are not logic and must not expose platform types,
+pins, or registers. Platform and BSP do not receive the project configuration
+include path.
 
 Details, examples, and enforcement: [02-layer-dependencies.md](02-layer-dependencies.md).
 
@@ -218,6 +226,12 @@ Porting to a new MCU requires:
 It must **not** require changes to Application, Manager, or Device code. If a
 port forces such a change, the HAL contract was incomplete; record the change
 as architecture feedback and update the interface deliberately.
+
+Compile-time product configuration follows D-016: project-owned
+`model_defines.h` and `model_features.h` implement the validated base contract
+under `Framework/Inc/common/`. Framework code selects behavior only through the
+defined `MODEL_*` values and `MODEL_FEATURE_*` flags, never through project or
+board names; platform and BSP targets do not consume the project configuration.
 
 ## 9. Error and initialization model
 

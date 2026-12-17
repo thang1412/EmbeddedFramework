@@ -24,6 +24,8 @@
  */
 
 #include "stm32f446xx.h"
+#include "model_defines.h"
+#include "model_features.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

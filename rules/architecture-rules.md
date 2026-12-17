@@ -12,6 +12,11 @@ configuration. Projects compose any layer as the composition root.
 
 The reverse direction is forbidden. No cyclic dependencies between modules.
 
+**Exception (D-016):** framework layers may include the selected project's
+`model_defines.h` and `model_features.h` configuration headers only, as defined
+in AR-17. No other header or logic under `Projects/` may be included from
+`Framework/`.
+
 **Check:** include graph, target link graph, review.
 
 ## AR-02 — Framework code must not include platform or vendor headers
@@ -19,6 +24,10 @@ The reverse direction is forbidden. No cyclic dependencies between modules.
 No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
 any vendor SDK header. This includes headers included transitively from public
 framework headers.
+
+Project model configuration headers (`model_defines.h`, `model_features.h`) are
+portable configuration contracts, not platform or vendor headers; they are
+permitted only under AR-17 and must not expose MCU, platform, or vendor types.
 
 **Check:** forbidden-include scan; CMake include scoping when available.
 
@@ -60,6 +69,8 @@ A BSP may know the board and MCU; it must not know the product.
 `Projects/<PRODUCT>/main.c` is the composition root. It may order
 initialization, bind backends, inject dependencies, and run the main loop. It
 MUST NOT contain reusable drivers, protocol parsers, or business logic.
+`Projects/<PRODUCT>/model_defines.h` and `model_features.h` are compile-time
+configuration values, not reusable logic; they follow AR-17.
 
 ## AR-08 — Public headers are self-contained
 
@@ -144,6 +155,36 @@ be edited without recording the modification and its reason, and it MUST NOT be
 mistaken for code owned by this project.
 
 **Check:** manifest diff review; file provenance review.
+
+## AR-17 — Project model configuration headers
+
+Compile-time product configuration uses two project-owned headers selected by
+the build target:
+
+- `Projects/<PRODUCT>/model_defines.h` defines the required `MODEL_*` values
+  and includes `common/model_defines_base.h` after its values.
+- `Projects/<PRODUCT>/model_features.h` defines the required
+  `MODEL_FEATURE_*` boolean flags and includes `model_defines.h` and
+  `common/model_features_base.h`.
+
+Rules:
+
+- The base headers under `Framework/Inc/common/` declare and validate the
+  contract with `#error` checks; required values have no silent defaults.
+- Project headers contain portable scalar configuration macros only. They MUST
+  NOT include platform, vendor, BSP, or other project headers, expose MCU
+  types, pins, or registers, or contain logic.
+- Framework code includes only `"model_defines.h"` and/or
+  `"model_features.h"`; it MUST NOT `#if` on a project name or board name.
+- Platform, HAL backend, and BSP targets MUST NOT include project model
+  configuration headers or receive the project configuration include path.
+- Each build target selects exactly one `Projects/<PRODUCT>/` include
+  directory and defines `EF_EXPECTED_PROJECT_ID`; the base header requires
+  `MODEL_PROJECT_ID` to match it.
+- Host tests use an explicit host configuration (for example
+  `Projects/HOST_TEST/`) through the same contract.
+
+**Check:** build target include paths, header contract validation, review.
 
 ## Enforcement status
 

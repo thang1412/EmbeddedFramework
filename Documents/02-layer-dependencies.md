@@ -22,6 +22,13 @@ Rows may include headers from columns marked **Allowed**. Columns marked
 | Project / main         | Any layer (composition root)                      | — (but keep it thin)                                |
 | Tests                  | Code under test, fakes, test framework            | Production `main.c`; test hooks in production code  |
 
+**Project model configuration contract (D-016 / AR-17).** Every framework layer
+may include only the selected project's `model_defines.h` and
+`model_features.h` as portable compile-time configuration. Platform, MCU driver,
+HAL backend, and BSP code MUST NOT include them or receive the project
+configuration include directory. The headers must contain scalar macros only
+and must not include platform, vendor, BSP, or other project headers.
+
 ## 2. What each boundary means
 
 ### 2.1 HAL Interface boundary
@@ -103,6 +110,14 @@ That does not make it a good place for logic. Keep it to:
 If `main.c` grows business logic, that logic belongs in a manager or the
 application.
 
+The project also owns `model_defines.h` and `model_features.h` (D-016). These
+files are compile-time configuration, not reusable logic: they define every
+required `MODEL_*` value and `MODEL_FEATURE_*` flag and include the base
+contract headers after the values. Each build target selects exactly one
+`Projects/<PRODUCT>/` configuration directory and defines
+`EF_EXPECTED_PROJECT_ID`; the base header rejects a mismatching
+`MODEL_PROJECT_ID`. Host tests use an explicit host configuration.
+
 ## 3. Type ownership
 
 Each type has exactly one owner. Do not redefine another layer's types.
@@ -115,6 +130,7 @@ Each type has exactly one owner. Do not redefine another layer's types.
 | `Mng_*`              | Manager                  | `Mng_System_t`, `Mng_Comm_t`                                    |
 | `App_*`              | Application              | `App_Context_t`, `App_State_t`                                  |
 | `BSP_*`              | BSP                      | `BSP_LED_STATUS_PIN`, `BSP_Button_Init`                         |
+| `MODEL_*` / `MODEL_FEATURE_*` | Project model configuration | `MODEL_LED_COUNT`, `MODEL_FEATURE_USART_LOG` |
 | `STM32F4_*`          | STM32F4 platform         | `STM32F4_GPIO_Ops`, backend-private types                       |
 | Driver-specific      | MCU Driver               | Existing register-level driver API, refactored per module       |
 
@@ -164,6 +180,11 @@ Platform links `framework_headers`, not the `framework_core` implementation.
 Because framework targets never receive platform include directories, a framework
 include of a platform header fails to compile. This is the primary mechanical
 enforcement.
+
+For model configuration, only the framework/test targets that consume the
+headers receive the selected `Projects/<PRODUCT>` include directory; platform
+and BSP targets must not receive it. CMake validates `EF_PROJECT` and the
+presence of both model headers at configure time.
 
 ### 5.2 CI checks (planned)
 

@@ -42,7 +42,9 @@ correct source lists per target, not identical lists across targets.
 Framework behavior MUST NOT be selected by incidental macros such as `DEBUG`,
 `USE_HAL_DRIVER`, or IDE-defined symbols. Configuration is explicit in a named
 configuration header or a documented target option that reaches the code
-through a controlled interface.
+through a controlled interface. Project model configuration is the named
+`model_defines.h`/`model_features.h` contract (D-016); `EF_EXPECTED_PROJECT_ID`
+is the documented target option that validates the selected project identity.
 
 ## BR-06 — Platform settings belong to platform/project targets
 
@@ -92,6 +94,10 @@ CMake MUST use target-based dependencies. Global `include_directories`,
 `link_directories`, and global `CMAKE_C_FLAGS` changes are forbidden. Target
 include visibility MUST reflect the layer boundaries; framework targets MUST
 NOT receive platform include directories.
+
+The selected project model configuration include directory is given only to
+targets that compile or consume framework model configuration; platform and
+BSP targets MUST NOT receive it (D-016).
 
 ## BR-13 — CI runs the same commands as local builds
 

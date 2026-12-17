@@ -264,6 +264,9 @@ Prerequisites:
   - [x] Fix the SysTick start sequence found by the first hardware T2 run:
         clear CVR/COUNTFLAG before enabling, map `SysTick_Init()` reload to
         LOAD as documented, and add the T5 LED prompt signalling.
+  - [x] Run the baseline test on the real NUCLEO-F446RE after the fix:
+        no-button capture T1-T4 PASS and T5 SKIP; button capture T5 PASS;
+        both capture reports end in `RESULT: PASS`.
   - [ ] Flash and run the USART example in both IDEs.
   - [ ] Run additional examples one at a time.
   - [ ] Hand the completed bench checklist to the maintainer; the maintainer
@@ -293,13 +296,18 @@ Prerequisites:
   MSYS bash launch can change the AXF checksum while the HEX is unchanged.
   The first real-board capture (no button, build `36cbaf2`) showed T1/T3/T4
   PASS, T5 SKIP, and T2 FAIL with `delay100us_cycles=18160`; the stale-counter
-  cause was fixed in P5. Hardware flash/run evidence for the fixed firmware is
-  still pending.
+  cause was fixed in P5. Post-fix CubeIDE firmware captures on the real board:
+  the no-button run passed T1-T4 (T2 `delay10ms_cycles=160217`,
+  `delay100us_cycles=2217`; T4 `elapsed_cycles=32001817`), reported T5 SKIP
+  and `RESULT: PASS`; the button run reported `T5 button: pressed=0
+  released=1 [PASS]`, `OPTIONAL: T5 button=PASS`, `SUMMARY: 4/4 mandatory
+  checks passed`, and `RESULT: PASS`. Board revision and the full bench report
+  fields remain to be recorded with the example runs.
 - **Exit criteria:** build gate B1-B7 passes in both IDEs; the maintainer's
   real-board run returns PASS for mandatory T1-T4, optional T5 when attempted,
   and T6 when available; examples show
   no unresolved regression.
-- **Status:** In progress — build gates pass; real-board verification pending.
+- **Status:** In progress — build gates and baseline hardware T1-T4/T5 pass; example flash/run and full bench report pending.
 
 ### Phase P6 — Review, audit, and close
 

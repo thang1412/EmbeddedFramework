@@ -129,7 +129,7 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | CubeIDE two-clean-build checksums | PASS — content match | HEX `3748`, ELF `344F`; comparison ignores filenames |
 | Keil two-clean-build checksums | PASS — content match | HEX `4D78`, AXF `8D97`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
 | Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
-| Maintainer real-board T1-T4 + optional T5/T6 run | Pending — first no-button capture at `36cbaf2`: T1/T3/T4 PASS, T5 SKIP, T2 FAIL (`delay100us_cycles=18160`); SysTick fix built, re-run pending | Completed report from test README |
+| Maintainer real-board T1-T4 + optional T5/T6 run | PASS — UART logic captures | Post-fix no-button run: T1-T4 PASS (T2 `10ms=160217`, `100us=2217` cycles), T5 SKIP, `RESULT: PASS`; button run: T5 `pressed=0 released=1 [PASS]`, optional T5 PASS, `RESULT: PASS`. Board revision and full bench report fields still to record with example runs |
 | `08_USART` flashes and runs | Pending | Hardware note |
 | Additional examples build/run one at a time | Pending | Hardware note |
 | No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |

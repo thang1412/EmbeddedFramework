@@ -159,7 +159,7 @@ the framework backend.
 holds ST device/system support, with include and source files separated. The two
 are separate because their owner, version, and license differ. The current
 F446RE baseline uses its own device header under `Driver/Inc/`; no CMSIS Core
-or ST CMSIS Device file is imported in M1.
+or ST CMSIS Device file is imported.
 
 `Platform/Common/Runtime/GCC/Newlib/` holds GCC/Newlib `syscalls.c` and
 `sysmem.c`. `Platform/Common/Runtime/ARMClang/Retarget/` is reserved for a

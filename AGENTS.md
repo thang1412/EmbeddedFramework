@@ -71,9 +71,16 @@ English. Conversation may be Vietnamese; durable repo content is English
 - Validate parameters at the public boundary.
 - Document task/ISR context and blocking behavior.
 - No direct `printf`/stdio in framework code.
-- Use `.clang-format`; do not hand-format a file differently.
-- Follow [standards/c-coding-standard.md](standards/c-coding-standard.md) and
-  [standards/error-handling.md](standards/error-handling.md).
+- Use `Tools/standards/fmt_c_style.py` TAB layout rules (TAB = 4 columns) and
+  `Tools/standards/check_c_style.py`; do not hand-format a file differently.
+- Follow the C standard through its selector
+  [standards/c-coding-standard.md](standards/c-coding-standard.md) and load only
+  the topic under [standards/c/](standards/c/) that matches the work; also
+  follow [standards/error-handling.md](standards/error-handling.md).
+- Run `python Tools/standards/check_c_style.py --fix` (or
+  `fmt_c_style.py --write` then `check_c_style.py`) for changed project-owned C
+  code and paste the real output in the report (see
+  [Tools/standards/README.md](Tools/standards/README.md)).
 
 ## 5. Repository map
 

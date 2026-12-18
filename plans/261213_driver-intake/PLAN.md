@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261213_driver-intake`
 - **Task:** M1 — import and baseline the STM32F446RE driver code
-- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass and model-config improvement verified; example flash/run, bench report, and P6 pending
+- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass, P5B model-config improvement, and P5C C coding standard/checker verified; example flash/run, bench report, and P6 pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/driver-intake`
 - **Stable trunk:** `master`
@@ -55,6 +55,9 @@ In scope:
 - Maintainer-directed baseline improvement: project-owned model configuration
   headers (`model_defines.h`, `model_features.h`) and validated base contract
   for model version and feature macros (D-016).
+- Project-owned C coding standard split into focused files under `standards/c/`,
+  TAB layout formatter/checker with self-tests, and all project-owned C code
+  aligned to the standard (P5C).
 - Baseline record and inventory.
 - Review, audit, and close preparation.
 
@@ -99,6 +102,7 @@ Prerequisites:
 | P4 | Keil integration | Keil builds the shared tree with its startup/scatter/retarget | Done |
 | P5 | Baseline test and hardware verification | Baseline test and examples pass in both IDEs | In progress |
 | P5B | Project model configuration improvement | Model headers, validation, build wiring, and evidence complete | In progress |
+| P5C | C coding standard and checker alignment | Standard, checker, self-tests, and evidence complete | In progress |
 | P6 | Review, audit, and close | Audit PASS, tag authorized, plan closed | Planned |
 
 ### Phase P0 — Task setup and research
@@ -365,14 +369,69 @@ Prerequisites:
 - **Status:** In progress — implementation/build verification complete; review
   and audit pending in P6.
 
+### Phase P5C — C coding standard, formatter, and checker
+
+- **Objective:** define a project-owned C coding standard (TAB = 4 columns, LF,
+  120 columns, Doxygen file headers) split into focused topic files under
+  `standards/c/`, with a TAB formatter, automated checker, and self-tests, and
+  bring all project-owned C code to that standard with comments that describe
+  only the current contract and future-compatible behaviour.
+- **Entry criteria:** maintainer requested a project-owned C standard and
+  tooling based on the reference driver standards as reference only; P5B
+  contract/build wiring complete.
+- **Work breakdown:**
+  - [x] Review the reference driver standards and define a project-owned C
+        standard; do not treat repository code as legacy or exempt from it.
+  - [x] Split the standard into `standards/c/formatting.md`, `naming.md`,
+        `language.md`, `practices.md`, and `checks.md` with
+        `standards/c-coding-standard.md` as the topic selector.
+  - [x] Add `Tools/standards/fmt_c_style.py` for TAB layout: `#define` values and
+        comments, enum `=`, member columns, trailing comments (shared only
+        when code widths are within one TAB stop; otherwise each line uses its
+        own next TAB stop), literal/include/comment-shape normalization; disable
+        `.clang-format`.
+  - [x] Add `Tools/standards/check_c_style.py` (CST-01..CST-10) with `--fix`,
+        `--list-rules`, and self-tests in `test_check_c_style.py` and
+        `test_fmt_c_style.py`; default scope covers all project-owned C/H files
+        under `Framework/`, `Platform/`, `BSP/`, `Projects/`, and `Tests/`,
+        excluding third-party `Platform/CMSIS/` and
+        `Platform/Common/Runtime/GCC/Newlib/`.
+  - [x] Convert all project-owned Driver, Example, System, Retarget, model, and
+        baseline-test C/H files to Doxygen file headers and the TAB standard;
+        remove historical plan/step/legacy wording and commented-out code.
+  - [x] Sync standards, rules, `AGENTS.md`, tooling docs, and project docs with
+        the unified scope; update checksum examples after rebuild.
+  - [x] Run formatter, checker, self-tests, docs checks, and clean builds in
+        both IDEs; record checksum evidence.
+- **Deliverables:** focused C standard under `standards/c/`, TAB formatter,
+  CST-01..CST-10 checker with tests, tooling/standards documentation, and all
+  project-owned C sources formatted and documented under the standard.
+- **Evidence:**
+  - `python Tools/standards/fmt_c_style.py` -> `Checked 41 files: 0 need formatting.`
+  - `python Tools/standards/check_c_style.py` -> `Checked 41 files: 0 violation(s).`
+  - `python -m unittest discover -s Tools/standards -p "test_*.py"` -> 49 tests OK.
+  - `python Tools/check_docs.py` -> 63 Markdown files/273 relative links, 0
+    broken, 0 plan-policy violations; `git diff --check` clean.
+  - CubeIDE Debug clean build twice: 0 errors/0 warnings, text 8900/data 0/bss
+    1568, HEX `3748`, ELF `FBF6`, `CHECKSUM MATCH`.
+  - Keil Debug clean build twice: 0 errors/0 warnings, Code 16136/RO 1612/RW 0/ZI
+    1096, HEX `4D78`, AXF `4C7E`, `CHECKSUM MATCH`.
+  - Both HEX values remain `3748` (CubeIDE) and `4D78` (Keil), identical to the
+    hardware-verified captures; only executable debug metadata changed.
+- **Exit criteria:** standard and checker implemented, all project-owned C code
+  clean under the checker, tests pass, docs checks pass, both IDE builds clean
+  with matching clean-build checksums; final review/audit recorded in P6.
+- **Status:** In progress — implementation, formatting, checks, and rebuild
+  evidence complete; review/audit pending in P6.
+
 ### Phase P6 — Review, audit, and close
 
 - **Objective:** review the import, record audit evidence, and close M1.
 - **Entry criteria:** P5 exit.
 - **Work breakdown:**
   - [ ] Review the move diff, inventory, research, project references,
-        baseline test, model-configuration contract/build wiring (P5B), and
-        hardware evidence.
+        baseline test, model-configuration contract/build wiring (P5B), C
+        coding standard/checker (P5C), and hardware evidence.
   - [ ] Record the baseline commit and tag plan, including both toolchain
         checksums.
   - [ ] Record one `Checksum:` trailer on every code-change commit from this
@@ -412,6 +471,8 @@ Deliverables:
 - Keil project and toolchain-specific startup/linker/runtime files.
 - Baseline integration test and dual-IDE build/flash evidence.
 - Project model configuration contract headers and build wiring (P5B).
+- Project-owned C coding standard split into `standards/c/`, TAB formatter, style
+  checker, and self-tests (P5C).
 - `driver-baseline` tag when authorized.
 - Audit record.
 
@@ -432,6 +493,8 @@ Acceptance criteria:
 11. Project model configuration headers validate required values, feature
     flags, and project identity; Keil, CubeIDE, and CMake scaffold wiring
     compile the headers without warnings (P5B).
+12. All project-owned C code follows the project C standard and passes the
+    C style checker and its self-tests (P5C).
 
 ## 7. Evidence plan
 
@@ -444,6 +507,7 @@ Acceptance criteria:
   documentation changes.
 - Model configuration positive/negative compile checks, Keil/CubeIDE clean
   build checksums, and CMake configure validation (P5B).
+- C style checker, checker self-tests, and docs checks (P5C).
 
 ## 8. Risks, rollback, and dependencies
 
@@ -507,12 +571,12 @@ Dependencies:
 - Auditor: pending
 - Review type: solo self-review planned
 - Acceptance criteria: pending
-- CubeIDE build/flash evidence: build PASS after P5B (0 errors/0 warnings, text 8900/data 0/bss 1568, HEX 3748/ELF E8DC MATCH); flash evidence from pre-P5B code-identical HEX 3748; full bench fields pending
-- Keil build/flash evidence: build PASS after P5B (0 errors/0 warnings, Code 16136/RO 1612/RW 0/ZI 1096, HEX 4D78/AXF 2E94 MATCH); flash evidence from pre-P5B code-identical HEX 4D78; full bench fields pending
+- CubeIDE build/flash evidence: build PASS after P5C formatting (0 errors/0 warnings, text 8900/data 0/bss 1568, HEX 3748/ELF FBF6 MATCH); flash evidence from code-identical HEX 3748; full bench fields pending
+- Keil build/flash evidence: build PASS after P5C formatting (0 errors/0 warnings, Code 16136/RO 1612/RW 0/ZI 1096, HEX 4D78/AXF 4C7E MATCH); flash evidence from code-identical HEX 4D78; full bench fields pending
 - Baseline test evidence: PASS — UART captures T1-T4 PASS, T5 SKIP/PASS, RESULT PASS
 - Maintainer real-board report: captures recorded; board revision/tool versions/full report fields pending
-- Documentation updated: P5B and D-016 docs updated; P6 audit pending
-- Commit/tag state: pending authorization (P5B work uncommitted)
+- Documentation updated: P5B and D-016 docs updated; P5C standards split and docs cleanup complete; P6 audit pending
+- Commit/tag state: P5B committed (`133bdfe`, `94a241a`); P5C tooling/docs and C formatting uncommitted, authorization pending
 - Independent review: not performed
 - Result: **PENDING**
 
@@ -527,27 +591,26 @@ Dependencies:
 6. Delete only this plan after merge; leave branch deletion to the user.
 7. M2 starts only after M1 closes.
 
-## 13. Pending commit grouping for P5B (not yet authorized)
+## 13. Commit record and P5C grouping
 
-The P5B model-configuration changes are uncommitted working-tree changes on
-`refactor/driver-intake` (the temporary `feature/model-config` branch was not
-committed and remains untouched for the user to manage). When the maintainer
-authorizes commits, group them in this order:
+P5B was committed with maintainer authorization:
 
-1. Model-configuration contract and documentation: D-016, rules/official docs,
-   base/project/host headers, baseline compile include, Keil/CubeIDE/CMake
-   wiring, and verification evidence updates.
-2. Plan/evidence update: this plan's P5B/P6 evidence and checksum trailers.
+- `133bdfe` — `feat(common): add validated project model configuration`, with
+  checksum trailers CubeIDE HEX `3748`/ELF `E8DC`, Keil HEX `4D78`/AXF `2E94`.
+- `94a241a` — `docs(plans): fold model configuration phase into M1 plan`.
 
-Because the task changes code and maintained build configuration, the commit
-must include the final checksum trailers from the per-MCU batches:
+P5C is committed with maintainer authorization (tooling first so
+documentation links resolve, then standards/docs, then the formatted C code):
 
-```text
-Checksum: cubeide debug NUCLEO_F446RE_debug_E8DC.elf xor16=E8DC
-Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
-Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
-Checksum: keil debug NUCLEO_F446RE_debug_2E94.axf xor16=2E94
-```
+1. `feat(tools): add C TAB formatter, checker, and self-tests` —
+   `Tools/standards/`, `.clang-format`.
+2. `docs(standards): split C standard and align project documentation` —
+   `standards/c/` and `standards/c-coding-standard.md`, standards/rules/AGENTS
+   and project-doc wording cleanup, tooling READMEs, plan updates.
+3. `style(c): apply TAB formatting and Doxygen headers to owned C code` — all
+   project-owned Driver, Example, System, Retarget, model, and baseline-test C/H
+   files; behavior-preserving, with D-015 checksum trailers from the final
+   clean builds: CubeIDE HEX `3748`/ELF `FBF6`, Keil HEX `4D78`/AXF `4C7E`.
 
 The M1 plan remains Active until the remaining P5 example flash/run and bench
 report fields are resolved and P6 review/audit/merge/tag completes.

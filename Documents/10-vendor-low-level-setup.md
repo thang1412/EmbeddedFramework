@@ -97,7 +97,7 @@ this file in an ARMClang/Keil target.
 
 ### 4.2 ARMClang startup
 
-Use the Keil device-pack startup under `Startup/ARMClang/`. It is legacy ARM
+Use the Keil device-pack startup under `Startup/ARMClang/`. It is ARM
 assembler syntax (`AREA`, `PROC`, `EXPORT`, `DCD`) and differs from the GCC
 startup:
 
@@ -105,7 +105,7 @@ startup:
 - it branches to the ARM C library `__main`, not directly to `main`;
 - it relies on the scatter file and the selected C library for image loading.
 
-Keep the legacy `armasm` path; the integrated armclang assembler reads this
+Keep the `armasm` path; the integrated armclang assembler reads this
 file as GNU syntax and fails. Provide exactly one `SystemInit` in `System/` or
 the project. Do not add the GCC startup to a Keil target.
 
@@ -207,7 +207,7 @@ HSI 16 MHz. Do not add a second `SystemInit`.
 
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
-| `AREA`, `PROC`, `EXPORT` errors in Keil | GCC startup used with armclang integrated assembler | Use the ARMClang startup and legacy armasm path |
+| `AREA`, `PROC`, `EXPORT` errors in Keil | GCC startup used with armclang integrated assembler | Use the ARMClang startup and armasm path |
 | Missing `SystemInit` in Keil | Keil startup imports it, project has no system source | Add exactly one platform `SystemInit` |
 | Link fails on `_sidata`, `_sdata`, `_ebss` | GCC startup paired with a scatter file or wrong linker script | Match startup and linker for the toolchain |
 | Image starts at wrong address | Scatter/linker memory map differs from the MCU or bootloader | Recheck FLASH origin, vector offset, and map |

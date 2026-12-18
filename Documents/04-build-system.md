@@ -111,9 +111,9 @@ Rules for the transition:
 
 ## 4. STM32CubeIDE during the transition
 
-CubeIDE is the environment in which the existing STM32F446RE drivers were
-written. It is used in M1–M4 to prove that imported code still works before
-CMake exists.
+CubeIDE is the current STM32F446RE build environment while the CMake STM32
+build is not yet authoritative. It is used to keep the existing drivers
+building and verifiable until CMake covers the target.
 
 Guidelines:
 

@@ -79,7 +79,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                         | Status                    | Scope                              |
 | -------------------------------------------- | ------------------------- | ---------------------------------- |
-| [261213_driver-intake](261213_driver-intake/PLAN.md) | Active — P5 baseline hardware pass and P5B model-config verified; examples/bench and P6 pending | M1 STM32F446RE driver intake |
+| [261213_driver-intake](261213_driver-intake/PLAN.md) | Active — P5 baseline/model-config/C-standard verified; examples/bench and P6 pending | M1 STM32F446RE driver intake |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

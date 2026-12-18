@@ -189,7 +189,7 @@ Verify:
 - Source groups: application/test/example, all 11 platform drivers, startup,
   system, and retarget. Never add the GCC startup or GNU linker script.
 
-The ARMClang startup uses legacy ARM assembler syntax. Keep the legacy `armasm`
+The ARMClang startup uses ARM assembler syntax. Keep the `armasm`
 path; the integrated armclang assembler reads the file as GNU syntax and fails.
 uVision may omit the explicit `uClangAs` field after it rewrites the project, so
 verify the build log shows the startup assembling successfully. Do not convert
@@ -343,7 +343,7 @@ with the baseline test selected as the application source:
 The `08_USART` example was also built in both wrappers after the warning
 cleanup: CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings. AC6 initially
 reported padding/conversion warnings that GCC does not enable; they were fixed
-in the imported code, not suppressed. CubeIDE Debug is configured for
+in the driver code, not suppressed. CubeIDE Debug is configured for
 soft-float; the Keil target selects FPv4-SP-D16. The baseline code uses no
 floating-point operations, so this is recorded as a configuration difference,
 not treated as parity. Hardware execution is verified separately with the
@@ -355,7 +355,7 @@ NUCLEO-F446RE integration checklist.
 | ------- | ----- |
 | CubeIDE cannot find linked folders | Linked resources must resolve to the repository root; no absolute paths |
 | CubeIDE builds but uses old sources | Source entries point at a copied folder instead of the shared tree |
-| Keil errors on `AREA`, `PROC`, `EXPORT` | The ARM-syntax startup is being assembled as GNU syntax; use the legacy armasm path |
+| Keil errors on `AREA`, `PROC`, `EXPORT` | The ARM-syntax startup is being assembled as GNU syntax; use the armasm path |
 | Keil reports missing `SystemInit` | Add exactly one platform `SystemInit`; do not add a second system source |
 | Keil rewrites `ListingPath` back to `.\Listings` | uVision treats that as its canonical listing folder; keep it, leave it generated/ignored, and keep objects in `Debug/` and deliverables in `Output/` |
 | Keil links the GCC startup or linker script | Select the `Startup/ARMClang` and `Linker/ARMClang` files |

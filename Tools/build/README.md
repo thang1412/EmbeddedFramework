@@ -126,9 +126,9 @@ Example output:
 
 ```text
 Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
-Checksum: cubeide debug NUCLEO_F446RE_debug_E8DC.elf xor16=E8DC
+Checksum: cubeide debug NUCLEO_F446RE_debug_FBF6.elf xor16=FBF6
 Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
-Checksum: keil debug NUCLEO_F446RE_debug_2E94.axf xor16=2E94
+Checksum: keil debug NUCLEO_F446RE_debug_4C7E.axf xor16=4C7E
 ```
 
 Add these lines to the commit footer. The merge tag uses the same evidence for

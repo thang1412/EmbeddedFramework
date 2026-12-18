@@ -9,8 +9,9 @@
 ## 1. Purpose
 
 Public comments are part of the API contract. They state what a caller may rely
-on, not how the implementation happens to work today. Doxygen output will be
-generated in M10, but the comments are written from the first public API.
+on, not how the implementation happens to work today. Doxygen output is
+generated when documentation publishing is enabled; the comments are written
+from the first public API.
 
 ## 2. File header
 
@@ -171,7 +172,7 @@ Use `@note` for these. Example:
 
 ## 9. Doxygen configuration
 
-A `Doxyfile` will live under `Tools/` or `Documents/` and be generated in M10.
+A `Doxyfile` lives under `Tools/` or `Documents/` when documentation publishing is enabled.
 Configuration requirements:
 
 - Extract all `Framework/Inc` public headers.

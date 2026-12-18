@@ -214,10 +214,12 @@ There are no standing exceptions. A temporary exception requires:
 2. An entry in [07-decision-log.md](07-decision-log.md).
 3. A rule-compliant alternative if one exists.
 
-Legacy driver code imported during M1 is exempt from **style** standards until
-its module is refactored, but it is never exempt from the architecture boundary:
+All project-owned driver code follows the coding standard and is never exempt
+from the architecture boundary. Third-party vendor files recorded in
+`Platform/THIRD_PARTY.md` may keep their upstream style; they may not leak MCU
+headers into `Framework/`.
 
-> Legacy code may be ugly; it may not leak MCU headers into `Framework/`.
+> Third-party code may keep its upstream style; it may not leak MCU headers into `Framework/`.
 
 ## 7. Common violations and fixes
 

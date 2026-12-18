@@ -132,7 +132,7 @@ status type is reviewed in M2 (OD-02); `FW_Status_t` is the working name.
 - No per-module status enums and no duplicate portable types.
 - Backend ops tables are exported constants; their internal functions stay
   `static`.
-- Imported legacy names are normalized only when that module is refactored.
+- Existing driver names are normalized only when that module is refactored.
 
 See [../standards/c-coding-standard.md](../standards/c-coding-standard.md) and
 [02-layer-dependencies.md](02-layer-dependencies.md).

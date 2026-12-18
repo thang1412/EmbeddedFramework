@@ -223,13 +223,13 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] No secrets, binaries, or local paths.
 - [ ] Commit messages accurate and atomic.
 
-## 6. Working with imported code
+## 6. Working with existing driver code
 
-- Import in a `chore` commit with file moves and minimal include-path edits.
+- Add driver files in a `chore` commit with file moves and minimal include-path edits.
 - Tag the baseline before refactoring.
 - Refactor in separate commits, module by module.
 - Use `git log --follow` when reviewing moved files.
-- Do not reformat an entire legacy file in the same commit as a behavior change.
+- Do not reformat an entire existing file in the same commit as a behavior change.
   Reformat as its own mechanical commit if needed.
 
 ## 7. Repository hygiene

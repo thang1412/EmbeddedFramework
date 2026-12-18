@@ -135,8 +135,8 @@ endfunction()
 Rules:
 
 - Apply `ef_enable_warnings()` to framework, platform, BSP, and project
-  targets. Legacy imported drivers may start without `-Werror`; that exception
-  is recorded per module and removed when the module is refactored.
+  targets. Third-party vendor files may keep a documented exception until
+  adapted; project-owned drivers use the same warning profile as framework code.
 - Do not globally set `CMAKE_C_FLAGS`, `CMAKE_C_FLAGS_DEBUG`, or similar.
 - Target-specific CPU, FPU, and ABI flags belong to the platform target:
 
@@ -259,7 +259,7 @@ configure or wrap ESP-IDF.
 - [ ] No global include/link/flag settings.
 - [ ] No globbed sources.
 - [ ] C11 with extensions off.
-- [ ] Warnings applied; legacy exceptions documented.
+- [ ] Warnings applied; third-party exceptions documented.
 - [ ] Platform settings are target-scoped.
 - [ ] Tests are host-only and registered with CTest.
 - [ ] Build works from a clean directory with a preset.

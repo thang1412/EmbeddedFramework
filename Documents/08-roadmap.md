@@ -234,7 +234,7 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 
 **Order:** USART → SPI → I2C.
 
-**Scope per module:** legacy driver review, HAL contract, STM32F4 backend, BSP
+**Scope per module:** existing driver review, HAL contract, STM32F4 backend, BSP
 update, target verification, host tests for protocol/device logic, docs, audit.
 
 **Exit criteria:** each module meets the per-module definition of done in this
@@ -329,7 +329,7 @@ and archive evidence.
 
 A module is done only when all applicable items are complete:
 
-1. Legacy code reviewed; reference manual and errata checked.
+1. Existing code reviewed; reference manual and errata checked.
 2. MCU-specific API behind the platform boundary; no MCU type leaks.
 3. HAL interface designed and reviewed before backend code (where portable).
 4. Backend implements required ops or returns `FW_STATUS_NOT_SUPPORTED`.

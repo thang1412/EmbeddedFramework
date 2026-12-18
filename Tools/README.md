@@ -28,6 +28,21 @@ uv run python Tools/check_docs.py
 
 Exit code is non-zero when a broken link or plan-policy violation is found.
 
+## C style check
+
+`Tools/standards/fmt_c_style.py` applies the TAB layout rules, and
+`Tools/standards/check_c_style.py` checks project-owned C sources against
+the repository C coding standard (layout, file headers/guards, include rules,
+numeric literals, comments). Their self-tests live beside them:
+
+```sh
+python Tools/standards/fmt_c_style.py --write
+python Tools/standards/check_c_style.py --fix
+python -m unittest discover -s Tools/standards -p "test_*.py"
+```
+
+See [standards/README.md](standards/README.md) for the rule list and scope.
+
 ## Build artifact and checksum tools
 
 See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`

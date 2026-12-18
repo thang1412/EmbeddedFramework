@@ -1,0 +1,71 @@
+# C Style Checks
+
+Host-side checker and self-tests for the repository C coding standard
+([../../standards/c-coding-standard.md](../../standards/c-coding-standard.md)).
+
+## Run
+
+From the repository root:
+
+```sh
+python Tools/standards/fmt_c_style.py --write
+python Tools/standards/check_c_style.py --fix
+uv run python Tools/standards/check_c_style.py
+python -m unittest discover -s Tools/standards -p "test_*.py"
+```
+
+`fmt_c_style.py` is the formatter for project-owned C (`TAB = 4` columns,
+TAB layout formulas for `#define` values/comments, enum `=`, members, trailing
+comments, and TAB indentation). Dry run is the default;
+`--write` applies the TAB layout rules. `check_c_style.py --fix` runs the same
+formatter on the checked files before checking.
+
+Auto-fixed by the formatter (`fmt_c_style.py --write` or `check_c_style.py --fix`):
+
+- BOM removal, CRLF -> LF, one final newline, trailing whitespace removal;
+- TAB indentation, no repeated blank lines, 120-column TABS layout alignment;
+- include spacing (`#include<...>` -> `#include <...>`);
+- hex/decimal literal normalization (`0X3` -> `0x03`, lowercase hex digits
+  uppercase, `U` added for large hex/shift-left/decimal suffix, `L/UL` -> `U`);
+- `//` comment shape (`//bad` -> `// bad`, `//1.text` -> `//1. text`).
+
+Not auto-fixed (the checker reports them for manual correction): missing or
+wrong Doxygen file header/@ingroup, missing header guard, forbidden or `..`
+relative includes, lines over 120 columns, empty comments, TODO without owner,
+step numbering, and semantic rules (file content, macro groups, API docs).
+
+Paths may be passed explicitly to check files or directories. Default scope is
+all project-owned `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`,
+`Projects/`, and `Tests/`, excluding the third-party vendor paths below.
+
+## Scope
+
+- **Project-owned C files (strict):** Doxygen `@file`/`@brief`/`@ingroup`
+  header, LF, TAB indentation, 120-column TAB layout fixed-point (CST-10). This
+  applies to all project-owned code under `Framework/`, `Platform/`,
+  `Projects/`, and `Tests/`.
+- **Third-party vendor files out of scope:** `Platform/CMSIS/**` and
+  `Platform/Common/Runtime/GCC/Newlib/**` (recorded in
+  `Platform/THIRD_PARTY.md`).
+
+## Rules
+
+| ID | Rule |
+| -- | ---- |
+| CST-01 | UTF-8, LF endings, exactly one final newline |
+| CST-02 | TAB indentation (no space indentation), no trailing whitespace, <=120 columns, no repeated blank lines |
+| CST-03 | Doxygen file header with matching `@file`, non-empty `@brief`, and `@ingroup` |
+| CST-04 | Header guard (`#ifndef`/`#define`, matching named final `#endif`) |
+| CST-05 | Include spacing, no `..` relative include, no forbidden Framework include |
+| CST-06 | Hex literal shape (lowercase `0x`, uppercase digits, even digit count) |
+| CST-07 | Integer suffix rules (`U` where required, no `L`/`UL`/`LL`) |
+| CST-08 | Inline comment shape (`// text` or `//N. text`) and owned `TODO(owner)` |
+| CST-09 | Numbered step comments `//N.` start at 1 and increment inside each function |
+| CST-10 | TAB column alignment follows `Tools/standards/fmt_c_style.py` |
+
+Exit code is non-zero when any violation is found. The checks implement this
+repository's C standard; the formatter is the layout source of truth.
+
+The self-test suite uses intentionally broken fixtures for every rule plus
+positive fixtures (valid comments, literals inside strings, CLI exit codes,
+missing paths, and `--list-rules`) to verify the checker itself.

@@ -576,7 +576,7 @@ Dependencies:
 - Baseline test evidence: PASS — UART captures T1-T4 PASS, T5 SKIP/PASS, RESULT PASS
 - Maintainer real-board report: captures recorded; board revision/tool versions/full report fields pending
 - Documentation updated: P5B and D-016 docs updated; P5C standards split and docs cleanup complete; P6 audit pending
-- Commit/tag state: P5B committed (`133bdfe`, `94a241a`); P5C tooling/docs and C formatting uncommitted, authorization pending
+- Commit/tag state: P5B and P5C committed (`133bdfe`, `94a241a`, `09564c6`, `14189ae`, `b66b7a4`); no tag/push yet; next is P5 example flash/run, bench report fields, and P6 review/audit/merge/tag
 - Independent review: not performed
 - Result: **PENDING**
 
@@ -599,15 +599,15 @@ P5B was committed with maintainer authorization:
   checksum trailers CubeIDE HEX `3748`/ELF `E8DC`, Keil HEX `4D78`/AXF `2E94`.
 - `94a241a` — `docs(plans): fold model configuration phase into M1 plan`.
 
-P5C is committed with maintainer authorization (tooling first so
+P5C was committed with maintainer authorization (tooling first so
 documentation links resolve, then standards/docs, then the formatted C code):
 
-1. `feat(tools): add C TAB formatter, checker, and self-tests` —
+1. `09564c6` — `feat(tools): add C TAB formatter, checker, and self-tests` —
    `Tools/standards/`, `.clang-format`.
-2. `docs(standards): split C standard and align project documentation` —
+2. `14189ae` — `docs(standards): split C standard and align project documentation` —
    `standards/c/` and `standards/c-coding-standard.md`, standards/rules/AGENTS
    and project-doc wording cleanup, tooling READMEs, plan updates.
-3. `style(c): apply TAB formatting and Doxygen headers to owned C code` — all
+3. `b66b7a4` — `refactor(repo): apply C TAB format and Doxygen headers` — all
    project-owned Driver, Example, System, Retarget, model, and baseline-test C/H
    files; behavior-preserving, with D-015 checksum trailers from the final
    clean builds: CubeIDE HEX `3748`/ELF `FBF6`, Keil HEX `4D78`/AXF `4C7E`.

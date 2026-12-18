@@ -1,6 +1,7 @@
 /**
  * @file    model_features_base.h
  * @brief   Contract and validation for project-owned model_features.h headers.
+ * @ingroup common_model
  *
  * Framework code includes "model_features.h". The selected project provides
  * that header from Projects/<PRODUCT>/, defines every required boolean feature

@@ -1,6 +1,7 @@
 /**
  * @file    model_defines_base.h
  * @brief   Contract and validation for project-owned model_defines.h headers.
+ * @ingroup common_model
  *
  * Framework code includes "model_defines.h". The selected project provides
  * that header from Projects/<PRODUCT>/, defines every required MODEL_* value,

@@ -1,8 +1,7 @@
-/*
- * 05_I2C.c
- *
- *  Created on: Oct 11, 2026
- *      Author: cttat
+/**
+ * @file    05_I2C.c
+ * @brief   I2C master transfer example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 
 #include "stm32f446xx.h"
@@ -32,11 +31,11 @@
 #define I2C_CMD_LED_READ		0x52U
 #define I2C_CMD_PRINT			0x53U
 #define I2C_CMD_ID_READ			0x54U
-#define I2C_ACK				0xF5U
-#define I2C_NACK			0xA5U
+#define I2C_ACK					0xF5U
+#define I2C_NACK				0xA5U
 #define I2C_FRAME_MAX			32U
-#define I2C_LED_PIN			9
-#define I2C_ID_LEN			10U
+#define I2C_LED_PIN				9
+#define I2C_ID_LEN				10U
 #define I2C_CMD_COUNT			5U
 
 /*
@@ -45,8 +44,8 @@
  * address of the ESP32 slave
  */
 
-#define I2C_OWN_ADDR			0x61U
-#define I2C_SLAVE_ADDR			0x68U
+#define I2C_OWN_ADDR		0x61U
+#define I2C_SLAVE_ADDR		0x68U
 
 // global shared variable between main code and ISR
 uint8_t volatile g_button_pressed = 0;
@@ -298,8 +297,8 @@ int main(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-	delay(); // 200 ms: let the contact bounce settle before the pending edge is read
-	GPIO_IRQHandling(GPIO_PIN_NO_13); // acknowledge EXTI, or the same edge re-enters at once
+	delay();	// 200 ms: let the contact bounce settle before the pending edge is read
+	GPIO_IRQHandling(GPIO_PIN_NO_13);	// acknowledge EXTI, or the same edge re-enters at once
 	g_button_pressed = 1;
 	// mask the line until main has served this press, so a bounce cannot queue another
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, DISABLE);

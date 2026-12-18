@@ -1,8 +1,7 @@
-/*
- * stm32f446xx.h
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx.h
+ * @brief   STM32F446RE device header: memory map, registers, and bit definitions.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_H_
@@ -23,9 +22,9 @@
 
 typedef enum
 {
-	STATUS_OK      = 0, // Operation completed successfully
-	STATUS_ERROR   = 1, // Invalid input or operation failed
-	STATUS_TIMEOUT = 2, // A bounded wait spent its budget before the hardware responded
+	STATUS_OK		= 0, // Operation completed successfully
+	STATUS_ERROR	= 1, // Invalid input or operation failed
+	STATUS_TIMEOUT	= 2, // A bounded wait spent its budget before the hardware responded
 } Status_t;
 
 /*********************************** Processor Specific Details ***********************************/

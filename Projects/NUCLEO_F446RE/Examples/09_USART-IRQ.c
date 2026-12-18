@@ -1,8 +1,7 @@
-/*
- * 09_USART-IRQ.c
- *
- *  Created on: Oct 14, 2026
- *      Author: cttat
+/**
+ * @file    09_USART-IRQ.c
+ * @brief   USART interrupt-driven transfer example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 
 #include "stm32f446xx.h"

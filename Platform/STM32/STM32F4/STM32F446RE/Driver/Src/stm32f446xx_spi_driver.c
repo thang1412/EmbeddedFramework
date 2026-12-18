@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_spi_driver.c
- *
- *  Created on: Mar 27, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_spi_driver.c
+ * @brief   STM32F446RE SPI driver implementation.
+ * @ingroup platform_stm32f4
  */
 
 #include "stm32f446xx_spi_driver.h"

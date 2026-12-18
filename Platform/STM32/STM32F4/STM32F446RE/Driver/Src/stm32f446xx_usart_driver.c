@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_usart_driver.c
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_usart_driver.c
+ * @brief   STM32F446RE USART driver implementation.
+ * @ingroup platform_stm32f4
  */
 
 #include "stm32f446xx_usart_driver.h"
@@ -149,7 +148,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 	}
 
 	//9. BRR: program the baud rate from the current OVER8 setting (0 by default). UE is already
-	// clear from step 2, which is what the RM requires before BRR is written
+	// clear from the CR1 store above, which is what the RM requires before BRR is written
 	return USART_SetBaudRate(pUSARTHandle->pUSARTx, pUSARTHandle->USART_Config.USART_Baud);
 }
 

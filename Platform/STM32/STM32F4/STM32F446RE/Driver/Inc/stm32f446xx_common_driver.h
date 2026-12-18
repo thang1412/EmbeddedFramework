@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_common_driver.h
- *
- *  Created on: Sep 20, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_common_driver.h
+ * @brief   STM32F446RE common driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_COMMON_DRIVER_H_
@@ -11,7 +10,7 @@
 #include "stm32f446xx.h"
 
 /* Driver version: major.minor.patch, packed as major high, minor middle, patch low.
- * 1.0.0: initial EmbeddedFramework driver baseline. */
+ * 1.0.0: EmbeddedFramework driver release. */
 #define STM32F446XX_DRIVER_VERSION_MAJOR		1
 #define STM32F446XX_DRIVER_VERSION_MINOR		0
 #define STM32F446XX_DRIVER_VERSION_PATCH		0

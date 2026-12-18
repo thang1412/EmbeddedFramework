@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_common_driver.c
- *
- *  Created on: Sep 20, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_common_driver.c
+ * @brief   STM32F446RE common driver implementation.
+ * @ingroup platform_stm32f4
  */
 
 #include "stm32f446xx_common_driver.h"

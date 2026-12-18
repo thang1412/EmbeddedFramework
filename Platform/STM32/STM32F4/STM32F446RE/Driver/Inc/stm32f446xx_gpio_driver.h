@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_gpio_driver.h
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_gpio_driver.h
+ * @brief   STM32F446RE GPIO driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_GPIO_DRIVER_H_
@@ -115,7 +114,7 @@ typedef struct
 {
 	GPIO_RegDef_t		*pGPIOx;					// GPIO port base address (GPIOA ... GPIOH)
 	GPIO_PinConfig_t	GPIO_PinConfig;				// Pin configuration (mode, speed, pull, output type) to apply
-	uint8_t				Reserved[2];			// explicit tail padding, not used
+	uint8_t				Reserved[2];				// explicit tail padding, not used
 
 }GPIO_Handle_t;
 

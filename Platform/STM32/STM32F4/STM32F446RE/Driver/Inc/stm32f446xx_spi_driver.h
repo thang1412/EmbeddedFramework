@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_spi_driver.h
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_spi_driver.h
+ * @brief   STM32F446RE SPI driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_SPI_DRIVER_H_
@@ -139,16 +138,16 @@ typedef struct
  */
 typedef struct
 {
-	SPI_RegDef_t	*pSPIx;					// SPIx base address (SPI1 ... SPI4)
-	SPI_Config_t	SPIConfig;				// Device mode, bus config, SCLK speed, DFF, CPOL, CPHA, SSM
-	uint8_t			Reserved0;				// explicit padding before the pointer fields
-	uint8_t			*pTxBuffer;				// TX buffer, held by the driver during an IT transfer
-	uint8_t			*pRxBuffer;				// RX buffer, held by the driver during an IT transfer
-	uint32_t		TxLen;					// Bytes left to transmit, 0 when idle
-	uint32_t		RxLen;					// Bytes left to receive, 0 when idle
-	uint8_t			TxState;				// SPI_READY or SPI_BUSY_IN_TX, see @SPI_STATES
-	uint8_t			RxState;				// SPI_READY or SPI_BUSY_IN_RX, see @SPI_STATES
-	uint8_t			Reserved1[2];			// explicit tail padding, not used
+	SPI_RegDef_t	*pSPIx;						// SPIx base address (SPI1 ... SPI4)
+	SPI_Config_t	SPIConfig;					// Device mode, bus config, SCLK speed, DFF, CPOL, CPHA, SSM
+	uint8_t			Reserved0;					// explicit padding before the pointer fields
+	uint8_t			*pTxBuffer;					// TX buffer, held by the driver during an IT transfer
+	uint8_t			*pRxBuffer;					// RX buffer, held by the driver during an IT transfer
+	uint32_t		TxLen;						// Bytes left to transmit, 0 when idle
+	uint32_t		RxLen;						// Bytes left to receive, 0 when idle
+	uint8_t			TxState;					// SPI_READY or SPI_BUSY_IN_TX, see @SPI_STATES
+	uint8_t			RxState;					// SPI_READY or SPI_BUSY_IN_RX, see @SPI_STATES
+	uint8_t			Reserved1[2];				// explicit tail padding, not used
 }SPI_Handle_t;
 
 /******************************************************************************************

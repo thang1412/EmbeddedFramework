@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_i2c_driver.h
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_i2c_driver.h
+ * @brief   STM32F446RE I2C driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_I2C_DRIVER_H_
@@ -28,18 +27,18 @@ typedef struct
  */
 typedef struct
 {
-	I2C_RegDef_t	*pI2Cx;					// I2Cx base address (I2C1 ... I2C3)
-	I2C_Config_t	I2C_Config;				// SCL speed, own address, ACK control, FM duty cycle
-	uint8_t			*pTxBuffer;				// App. Tx buffer, held by the driver during an IT send
-	uint8_t			*pRxBuffer;				// App. Rx buffer, filled by the driver during an IT receive
-	uint32_t		TxLen;					// Bytes left to transmit, 0 when idle
-	uint32_t		RxLen;					// Bytes left to receive, 0 when idle
-	uint8_t			TxRxState;				// Possible values from @I2C_STATES
-	uint8_t			DevAddr;				// Slave address of the transfer in progress
-	uint8_t			Reserved0[2];			// explicit padding before RxSize
-	uint32_t		RxSize;					// Length the receive started with, the last byte needs it
-	uint8_t			Sr;						// Possible values from @I2C_SR
-	uint8_t			Reserved1[3];			// explicit tail padding, not used
+	I2C_RegDef_t	*pI2Cx;						// I2Cx base address (I2C1 ... I2C3)
+	I2C_Config_t	I2C_Config;					// SCL speed, own address, ACK control, FM duty cycle
+	uint8_t			*pTxBuffer;					// App. Tx buffer, held by the driver during an IT send
+	uint8_t			*pRxBuffer;					// App. Rx buffer, filled by the driver during an IT receive
+	uint32_t		TxLen;						// Bytes left to transmit, 0 when idle
+	uint32_t		RxLen;						// Bytes left to receive, 0 when idle
+	uint8_t			TxRxState;					// Possible values from @I2C_STATES
+	uint8_t			DevAddr;					// Slave address of the transfer in progress
+	uint8_t			Reserved0[2];				// explicit padding before RxSize
+	uint32_t		RxSize;						// Length the receive started with, the last byte needs it
+	uint8_t			Sr;							// Possible values from @I2C_SR
+	uint8_t			Reserved1[3];				// explicit tail padding, not used
 }I2C_Handle_t;
 
 /*

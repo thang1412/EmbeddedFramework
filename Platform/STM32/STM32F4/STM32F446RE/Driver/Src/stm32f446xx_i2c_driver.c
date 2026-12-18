@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_i2c_driver.c
- *
- *  Created on: Oct 10, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_i2c_driver.c
+ * @brief   STM32F446RE I2C driver implementation.
+ * @ingroup platform_stm32f4
  */
 
 #include "stm32f446xx_i2c_driver.h"

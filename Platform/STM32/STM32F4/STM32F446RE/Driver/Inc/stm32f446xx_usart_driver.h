@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_usart_driver.h
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_usart_driver.h
+ * @brief   STM32F446RE USART driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_USART_DRIVER_H_

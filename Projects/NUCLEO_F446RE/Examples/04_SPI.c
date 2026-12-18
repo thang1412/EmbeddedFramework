@@ -1,8 +1,7 @@
-/*
- * 04_SPI.c
- *
- *  Created on: Sep 27, 2026
- *      Author: dt
+/**
+ * @file    04_SPI.c
+ * @brief   SPI transfer example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 
 #include "stm32f446xx.h"
@@ -50,7 +49,7 @@
  * 2: the full two-frame command protocol. The slave carries the same switch, SLAVE_LINK_STAGE in
  *    ESP32/SPI/main/main.c, and the two are set together
  */
-#define SPI_LINK_STAGE			2
+#define SPI_LINK_STAGE		2
 
 // global shared variable between main code and ISR
 uint8_t volatile g_button_pressed = 0;
@@ -111,7 +110,7 @@ void SPI2_Inits(void)
 	SPI2handle.SPIConfig.SPI_DFF = SPI_DFF_8BITS;
 	SPI2handle.SPIConfig.SPI_CPOL = SPI_CPOL_HIGH;
 	SPI2handle.SPIConfig.SPI_CPHA = SPI_CPHA_LOW;
-	SPI2handle.SPIConfig.SPI_SSM = SPI_SSM_EN; // software slave management enabled for NSS pin
+	SPI2handle.SPIConfig.SPI_SSM = SPI_SSM_EN;	// software slave management enabled for NSS pin
 
 	// SPI_Init drains a frame that is still on the wire and reports a bus that never releases
 	// BSY; this demo has no recovery path, so the status is dropped on purpose
@@ -391,8 +390,8 @@ int main(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-	delay(); // wait until the button de-bouncing is over
-	GPIO_IRQHandling(GPIO_PIN_NO_13); // clear the pending event from the exti line
+	delay();	// wait until the button de-bouncing is over
+	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
 	g_button_pressed = 1;
 
 	// disable the interrupt: main runs the exchange and re-arms the interrupt afterwards

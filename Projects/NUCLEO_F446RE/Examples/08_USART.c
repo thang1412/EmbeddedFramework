@@ -1,8 +1,7 @@
-/*
- * 08_USART.c
- *
- *  Created on: Oct 14, 2026
- *      Author: cttat
+/**
+ * @file    08_USART.c
+ * @brief   USART polled transfer example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 
 #include "stm32f446xx.h"
@@ -29,17 +28,17 @@
  * The message set one button press walks through
  */
 
-#define MSG_COUNT			4U
+#define MSG_COUNT		4U
 
 // global shared variable between main code and ISR
 uint8_t volatile g_button_pressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
-#define BUTTON_DEBOUNCE_LOOPS	250000U
+#define BUTTON_DEBOUNCE_LOOPS		250000U
 
 // settle busy-wait after UE: one bit at 115200 is ~8.7 us, this margin lets the baud generator and
 // shift register synchronize so the first frame does not leave with a malformed start bit
-#define USART_UE_SETTLE_LOOPS	1000U
+#define USART_UE_SETTLE_LOOPS		1000U
 
 /* @brief Busy-waits so the button contacts settle before the press is acted on. */
 static void delay(void)
@@ -182,8 +181,8 @@ int main(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-	delay(); // wait until the button de-bouncing is over
-	GPIO_IRQHandling(GPIO_PIN_NO_13); // clear the pending event from the exti line
+	delay();	// wait until the button de-bouncing is over
+	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
 	g_button_pressed = 1;
 
 	// disable the interrupt: main runs the send and re-arms the interrupt afterwards

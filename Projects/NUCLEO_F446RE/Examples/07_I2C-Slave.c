@@ -1,8 +1,7 @@
-/*
- * 07_I2C-Slave.c
- *
- *  Created on: Oct 13, 2026
- *      Author: cttat
+/**
+ * @file    07_I2C-Slave.c
+ * @brief   I2C slave example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 
 #include "stm32f446xx.h"
@@ -33,7 +32,7 @@
 #define I2C_CMD_LED_READ		0x52U
 #define I2C_CMD_PRINT			0x53U
 #define I2C_CMD_ID_READ			0x54U
-#define I2C_ACK				0xF5U
+#define I2C_ACK					0xF5U
 #define I2C_NACK				0xA5U
 
 /*
@@ -41,15 +40,15 @@
  * Frame sizes: one buffer for the request, one for the answer, both bounded
  */
 
-#define I2C_FRAME_MAX			32U
-#define I2C_ID_LEN				10U
+#define I2C_FRAME_MAX		32U
+#define I2C_ID_LEN			10U
 
 /*
  * @I2C_ADDRS
  * Own address this slave answers on the bus
  */
 
-#define I2C_OWN_ADDR			0x61U
+#define I2C_OWN_ADDR		0x61U
 
 /*
  * @I2C_SLAVE_LED
@@ -201,7 +200,7 @@ static void decode_and_build_response(void)
 
 		g_led_state = g_rx_buf[2];
 		GPIO_PinWrite(GPIOA, I2C_SLAVE_LED_PIN,
-							  g_led_state ? GPIO_PIN_SET : GPIO_PIN_RESET);
+							 g_led_state ? GPIO_PIN_SET : GPIO_PIN_RESET);
 		tx_push(I2C_ACK);
 		break;
 	}

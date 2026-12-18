@@ -1,8 +1,7 @@
-/*
- * 06_I2C-IRQ.c
- *
- *  Created on: Oct 11, 2026
- *      Author: cttat
+/**
+ * @file    06_I2C-IRQ.c
+ * @brief   I2C interrupt-driven transfer example for NUCLEO-F446RE.
+ * @ingroup project_nucleo_f446re_examples
  */
 #include "stm32f446xx.h"
 #include <stdio.h>
@@ -29,17 +28,17 @@
  * Command codes and response bytes of the slave protocol
  */
 
-#define I2C_CMD_LED_CTRL			0x50U
-#define I2C_CMD_SENSOR_READ			0x51U
-#define I2C_CMD_LED_READ			0x52U
-#define I2C_CMD_PRINT				0x53U
-#define I2C_CMD_ID_READ				0x54U
-#define I2C_ACK						0xF5U
-#define I2C_NACK					0xA5U
-#define I2C_FRAME_MAX				32U
-#define I2C_LED_PIN					9
-#define I2C_ID_LEN					10U
-#define I2C_CMD_COUNT				5U
+#define I2C_CMD_LED_CTRL		0x50U
+#define I2C_CMD_SENSOR_READ		0x51U
+#define I2C_CMD_LED_READ		0x52U
+#define I2C_CMD_PRINT			0x53U
+#define I2C_CMD_ID_READ			0x54U
+#define I2C_ACK					0xF5U
+#define I2C_NACK				0xA5U
+#define I2C_FRAME_MAX			32U
+#define I2C_LED_PIN				9
+#define I2C_ID_LEN				10U
+#define I2C_CMD_COUNT			5U
 
 /*
  * @I2C_ADDRS
@@ -47,8 +46,8 @@
  * address of the ESP32 slave
  */
 
-#define I2C_OWN_ADDR			0x61U
-#define I2C_SLAVE_ADDR			0x68U
+#define I2C_OWN_ADDR		0x61U
+#define I2C_SLAVE_ADDR		0x68U
 
 // global shared variables between main code and the I2C event callback (ISR context)
 uint8_t volatile g_button_pressed = 0;
@@ -147,8 +146,8 @@ static uint8_t i2c_verify_response(uint8_t ackbyte)
 /* @brief Sends the request over I2C IT and blocks until the callback reports the end. */
 static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
 {
-	g_tx_done = 0U;
-	g_i2c_error = 0U;
+	g_tx_done	= 0U;
+	g_i2c_error	= 0U;
 	// keep asking until the driver accepts the start (a previous transfer must be finished)
 	while (I2C_MasterSendDataIT(&I2C1Handle, (uint8_t *)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
@@ -170,8 +169,8 @@ static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
 /* @brief Receives the response over I2C IT and blocks until the callback reports the end. */
 static uint8_t i2c_read_it(uint8_t *pResponse, uint8_t RespLen)
 {
-	g_rx_done = 0U;
-	g_i2c_error = 0U;
+	g_rx_done	= 0U;
+	g_i2c_error	= 0U;
 
 	while (I2C_MasterReceiveDataIT(&I2C1Handle, pResponse, RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
@@ -381,8 +380,8 @@ int main(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-	delay(); // wait until the button de-bouncing is over
-	GPIO_IRQHandling(GPIO_PIN_NO_13); // clear the pending event from the exti line
+	delay();	// wait until the button de-bouncing is over
+	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
 	g_button_pressed = 1;
 
 	// disable the interrupt: main runs the exchange and re-arms the interrupt afterwards

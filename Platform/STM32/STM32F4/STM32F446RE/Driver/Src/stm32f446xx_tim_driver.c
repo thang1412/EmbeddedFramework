@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_tim_driver.c
- *
- *  Created on: Mar 14, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_tim_driver.c
+ * @brief   STM32F446RE TIM driver implementation.
+ * @ingroup platform_stm32f4
  */
 
 #include "stm32f446xx_tim_driver.h"

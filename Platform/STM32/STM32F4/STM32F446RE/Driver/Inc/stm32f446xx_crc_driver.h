@@ -1,8 +1,7 @@
-/*
- * stm32f446xx_crc_driver.h
- *
- *  Created on: Nov 02, 2026
- *      Author: cttat
+/**
+ * @file    stm32f446xx_crc_driver.h
+ * @brief   STM32F446RE CRC driver interface.
+ * @ingroup platform_stm32f4
  */
 
 #ifndef INC_STM32F446XX_CRC_DRIVER_H_

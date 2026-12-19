@@ -3,8 +3,9 @@
  * @brief   System initialization for the STM32F446RE platform.
  * @ingroup platform_stm32f4
  *
- * The platform keeps the reset clock tree unchanged: HSI at 16 MHz and the PLL
- * disabled. Clock-tree configuration is added separately.
+ * The startup keeps the reset clock tree unchanged: HSI at 16 MHz and the PLL
+ * disabled. The composition root or target test calls STM32F4_ClockInit() from
+ * the platform HAL explicitly so the returned status can be handled.
  */
 
 #include "stm32f446xx.h"

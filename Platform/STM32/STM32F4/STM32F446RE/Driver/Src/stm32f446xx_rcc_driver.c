@@ -44,17 +44,52 @@ static Status_t rcc_mco_config(uint32_t SourcePos, uint32_t PrescalerPos, uint8_
 
 Status_t RCC_HSEConfig(uint8_t EnorDi)
 {
+	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
+	{
+		return STATUS_ERROR;
+	}
+
 	// HSEON is a plain read-write bit, so the set and the clear are one primitive call each
 	if (PeriEnable(&RCC->CR, RCC_CR_HSEON, EnorDi) != STATUS_OK)
 	{
 		return STATUS_ERROR;
 	}
 
-	// Only the enable path has something to wait for: HSERDY is the proof the crystal runs
-	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->CR, (1U << RCC_CR_HSERDY), RCC_HSE_READY_TIMEOUT_MS) != STATUS_OK))
+	// HSERDY proves the oscillator is stable on enable and that it stopped on disable
+	if (EnorDi == ENABLE)
 	{
-		return STATUS_TIMEOUT;
+		if (WaitForFlagSet(&RCC->CR, (1U << RCC_CR_HSERDY), RCC_HSE_READY_POLL_LIMIT) != STATUS_OK)
+		{
+			return STATUS_TIMEOUT;
+		}
+	}
+	else
+	{
+		if (WaitForFlagReset(&RCC->CR, (1U << RCC_CR_HSERDY), RCC_HSE_READY_POLL_LIMIT) != STATUS_OK)
+		{
+			return STATUS_TIMEOUT;
+		}
+	}
+
+	return STATUS_OK;
+}
+
+Status_t RCC_HSEBypassConfig(uint8_t EnorDi)
+{
+	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
+	{
+		return STATUS_ERROR;
+	}
+
+	// HSEBYP is writable only while HSE is disabled (RM0390 RCC_CR)
+	if ((RCC->CR & (1U << RCC_CR_HSEON)) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	if (ModifyField(&RCC->CR, RCC_CR_HSEBYP, 1U, (EnorDi == ENABLE) ? 1U : 0U) != STATUS_OK)
+	{
+		return STATUS_ERROR;
 	}
 
 	return STATUS_OK;
@@ -70,7 +105,7 @@ Status_t RCC_LSEConfig(uint8_t EnorDi)
 	}
 
 	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->BDCR, (1U << RCC_BDCR_LSERDY), RCC_LSE_READY_TIMEOUT_MS) != STATUS_OK))
+		(WaitForFlagSet(&RCC->BDCR, (1U << RCC_BDCR_LSERDY), RCC_LSE_READY_POLL_LIMIT) != STATUS_OK))
 	{
 		return STATUS_TIMEOUT;
 	}
@@ -87,7 +122,7 @@ Status_t RCC_LSIConfig(uint8_t EnorDi)
 	}
 
 	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->CSR, (1U << RCC_CSR_LSIRDY), RCC_LSI_READY_TIMEOUT_MS) != STATUS_OK))
+		(WaitForFlagSet(&RCC->CSR, (1U << RCC_CSR_LSIRDY), RCC_LSI_READY_POLL_LIMIT) != STATUS_OK))
 	{
 		return STATUS_TIMEOUT;
 	}
@@ -135,14 +170,53 @@ uint8_t RCC_GetClockSecuritySystemFlag(void)
 
 Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PLLP)
 {
+	uint32_t source_hz;
+	uint32_t vco_input_hz;
+	uint32_t vco_output_hz;
+	uint32_t sysclk_hz;
+
 	if ((PLLSRC > 1U) || (PLLM < 2U) || (PLLM > 63U) || (PLLN < 50U) || (PLLN > 432U) ||
 		((PLLP != 2U) && (PLLP != 4U) && (PLLP != 6U) && (PLLP != 8U)))
 	{
 		return STATUS_ERROR;
 	}
 
-	// PLLCFGR is written one field at a time so PLLQ, PLLR and the I2S fields keep their value:
-	// PLLQ is what USB, SDIO and RNG run from, and a whole-register store would leave it at 0
+	if ((RCC->CR & (1U << RCC_CR_PLLON)) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	source_hz = (PLLSRC == 1U) ? RCC_HSE_FREQUENCY_HZ : RCC_HSI_FREQUENCY_HZ;
+	if ((source_hz % PLLM) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	vco_input_hz = source_hz / PLLM;
+	if ((vco_input_hz < RCC_PLL_VCO_INPUT_MIN_HZ) || (vco_input_hz > RCC_PLL_VCO_INPUT_MAX_HZ))
+	{
+		return STATUS_ERROR;
+	}
+
+	vco_output_hz = vco_input_hz * PLLN;
+	if ((vco_output_hz < RCC_PLL_VCO_OUTPUT_MIN_HZ) || (vco_output_hz > RCC_PLL_VCO_OUTPUT_MAX_HZ))
+	{
+		return STATUS_ERROR;
+	}
+
+	if ((vco_output_hz % PLLP) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	sysclk_hz = vco_output_hz / PLLP;
+	if (sysclk_hz > RCC_PLL_SYSCLK_MAX_HZ)
+	{
+		return STATUS_ERROR;
+	}
+
+	// PLLCFGR is written one field at a time so the unconfigured PLLR and I2S fields keep
+	// their value instead of being overwritten by a whole-register store
 	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLM, 6U, PLLM) != STATUS_OK)
 	{
 		return STATUS_ERROR;
@@ -168,19 +242,53 @@ Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PL
 	return STATUS_OK;
 }
 
+Status_t RCC_PLLQConfig(uint32_t PLLQ)
+{
+	if ((PLLQ < 2U) || (PLLQ > 15U))
+	{
+		return STATUS_ERROR;
+	}
+
+	if ((RCC->CR & (1U << RCC_CR_PLLON)) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLQ, 4U, PLLQ) != STATUS_OK)
+	{
+		return STATUS_ERROR;
+	}
+
+	return STATUS_OK;
+}
+
 Status_t RCC_PLLCmd(uint8_t EnorDi)
 {
+	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
+	{
+		return STATUS_ERROR;
+	}
+
 	// PLLON is a plain read-write bit, so the set and the clear are one primitive call each
 	if (PeriEnable(&RCC->CR, RCC_CR_PLLON, EnorDi) != STATUS_OK)
 	{
 		return STATUS_ERROR;
 	}
 
-	// PLLRDY is the lock indication, so only the enable path has something to wait for
-	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->CR, (1U << RCC_CR_PLLRDY), RCC_PLL_READY_TIMEOUT_MS) != STATUS_OK))
+	// PLLRDY is the lock indication on enable and reports the stopped PLL on disable
+	if (EnorDi == ENABLE)
 	{
-		return STATUS_TIMEOUT;
+		if (WaitForFlagSet(&RCC->CR, (1U << RCC_CR_PLLRDY), RCC_PLL_READY_POLL_LIMIT) != STATUS_OK)
+		{
+			return STATUS_TIMEOUT;
+		}
+	}
+	else
+	{
+		if (WaitForFlagReset(&RCC->CR, (1U << RCC_CR_PLLRDY), RCC_PLL_READY_POLL_LIMIT) != STATUS_OK)
+		{
+			return STATUS_TIMEOUT;
+		}
 	}
 
 	return STATUS_OK;
@@ -206,7 +314,7 @@ Status_t RCC_SysClkConfig(uint8_t ClockSrc)
 	}
 
 	// the budget is checked before it is spent, which keeps a real timeout from wrapping
-	timeout = RCC_CLOCK_SWITCH_TIMEOUT_MS;
+	timeout = RCC_CLOCK_SWITCH_POLL_LIMIT;
 	while (((RCC->CFGR >> RCC_CFGR_SWS) & 0x03) != ClockSrc)
 	{
 		if (timeout == 0U)

@@ -32,8 +32,10 @@ plans/
   phase links to its evidence.
 - `PLAN.md` is the first commit of the task branch. Implementation commits
   follow it.
-- Task plans are temporary. After merge or formal close, delete only the plan
-  directory created for that task. Never delete another task's plan.
+- Task plans are temporary. Delete only the plan directory created for that
+  task in a separate cleanup commit on the task branch before merge (or at
+  formal close). The plan must not enter the trunk. Never delete another
+  task's plan.
 - Branch deletion is the user's decision; automation must not delete branches.
 - Before deleting a plan, promote durable decisions and requirements to the
   official docs or decision log. Git history and official docs are the durable
@@ -66,20 +68,22 @@ A plan with only a flat checklist or only a roadmap is not a task plan.
    record. Update phase status only at phase boundaries. Do not edit another
    task's plan.
 3. **Audit:** verify acceptance criteria and evidence.
-4. **Merge or formal close:** the user/maintainer decides when and how the task
-   is closed.
-5. **Cleanup:** after merge confirmation or formal close approval, delete only
-   this task's plan directory. Commit the cleanup separately when commits are
-   authorized; otherwise record the pending cleanup.
+4. **Cleanup before merge/formal close:** after audit PASS and maintainer
+   approval of the merge (or formal close without a merge), delete only this
+   task's plan directory in a separate cleanup commit on the task branch; the
+   plan must not enter the trunk. If commits are not authorized, record the
+   pending cleanup commit.
+5. **Merge or formal close:** the user/maintainer decides when and how the task
+   is merged or closed.
 6. **Branch:** leave it in place. The user decides whether to delete it.
 
 If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan                                              | Status                                              | Scope                                  |
-| ------------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
-| [261219_common-rcc](261219_common-rcc/PLAN.md)   | Active — P0–P2 done; solo self-review/audit PASS; merge, tags, and plan cleanup pending maintainer authorization | M2 Common foundation and RCC baseline |
+| Plan      | Status     | Scope                                                        |
+| --------- | ---------- | ------------------------------------------------------------ |
+| _none_    | —          | No active plan; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.
@@ -97,8 +101,8 @@ Do not create placeholder plans for future tasks.
 6. Record architecture decisions in
    [../Documents/07-decision-log.md](../Documents/07-decision-log.md), not in
    the plan.
-7. After merge or formal close, delete this task's plan only; never another
-   task's plan.
+7. Before merge (or at formal close), delete this task's plan only in a
+   separate cleanup commit on the task branch; never another task's plan.
 
 ## Status and gate rules
 
@@ -106,7 +110,8 @@ Do not create placeholder plans for future tasks.
 - A phase in `Review` or `Audit` has its implementation checkbox list complete.
 - A blocked phase records the blocker, owner, and needed decision in the phase
   file.
-- Plan retention after merge/formal close requires an explicit user decision;
-  the default is deletion.
+- Plan retention on the task branch before merge/formal close requires an
+  explicit user decision; the default is deletion before merge, and the plan
+  must not enter the trunk.
 - The current milestone is visible in the active plan and in the root
   [README.md](../README.md) roadmap.

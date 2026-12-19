@@ -3,9 +3,11 @@
 Entry point wrapper for the logic_sr parser package.
 =====================================================
 
-parse_logic_sr reads Saleae Logic Analyzer ``.sr`` session files (ZIP archives
-containing RLE-encoded logic capture segments) and decodes them into human-
-readable text, CSV, or JSON.
+parse_logic_sr reads logic analyzer ``.sr`` session files (ZIP archives with
+logic capture segments) and decodes them into human-readable text, CSV, or
+JSON. Both sigrok srzip v2 captures (raw ``unitsize``-byte samples) and Saleae
+Logic captures (RLE-encoded segments) are supported; the format is detected
+from the archive ``metadata`` entry.
 
 It is part of the EmbeddedFramework tooling under ``Tools/`` and currently
 supports full UART 8N1 decoding with adaptive auto-baud detection. SPI, I2C,
@@ -147,13 +149,6 @@ NOTES
 - Byte 0xF8 is treated as a UART init marker and displayed as [INIT] (not a
   missing value).
 """
-
-import sys
-
-from logic_sr.cli import main
-
-if __name__ == "__main__":
-    sys.exit(main())
 
 import sys
 

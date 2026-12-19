@@ -54,6 +54,20 @@ CTest take over the host test build in M4.
 python Tools/run_host_tests.py
 ```
 
+## Logic analyzer capture parser
+
+`parse_logic_sr.py` decodes `.sr` capture segments into text, CSV, or JSON. It
+detects sigrok srzip v2 captures (raw `unitsize`-byte samples) and Saleae Logic
+captures (RLE segments) from the archive metadata, and decodes UART 8N1 with
+adaptive auto-baud.
+
+```sh
+python Tools/parse_logic_sr.py <capture.sr> --protocol uart --probe 0
+python Tools/parse_logic_sr.py <capture.sr> --protocol uart --probe 0 --baud 115200 --output csv
+```
+
+SPI, I2C, and CAN decoders are skeletons for future implementation.
+
 ## Build artifact and checksum tools
 
 See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`

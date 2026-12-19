@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261213_driver-intake`
 - **Task:** M1 — import and baseline the STM32F446RE driver code
-- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass and example hardware runs waived by maintainer; P5B/P5C/P5D verified; P5D staged changes pending commit; bench report and P6 pending
+- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass and example hardware runs waived by maintainer; P5B/P5C/P5D committed; bench report fields and P6 review/audit/merge/tag pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/driver-intake`
 - **Stable trunk:** `master`
@@ -509,8 +509,8 @@ Prerequisites:
         notes.
   - [x] Clean stale paths/checksums/open items in plan, inventory, and
         research records.
-  - [ ] Commit P5D staged changes with D-015 checksum trailers and record
-        commit hashes (pending maintainer authorization).
+  - [x] Commit P5D changes with D-015 checksum trailers and record commit
+        hashes in section 13 (`7f697f4`, `bd251fe`, `9751340`, `a20fa1c`).
 - **Deliverables:** Src layout and corrected IDE/CMake paths, single build
   configuration with `Debug/` intermediates and versioned `Output/` distribution
   artifacts, trailer/tag policy and BR-19 rule, comprehensive build
@@ -725,7 +725,7 @@ Dependencies:
 - Baseline test evidence: PASS — UART captures T1-T4 PASS, T5 SKIP/PASS, RESULT PASS
 - Maintainer real-board report: captures recorded; board revision/tool versions/full report fields pending
 - Documentation updated: P5B/D-016, P5C standards, and P5D Src/build-workflow docs complete; D-017/BR-19 recorded; P6 audit pending
-- Commit/tag state: P5B/P5C committed (`133bdfe`, `94a241a`, `09564c6`, `14189ae`, `b66b7a4`); P5D staged uncommitted, awaiting commit authorization; no tag/push yet; next is P5D commit with checksum trailers, P5 example flash/run, bench report fields, and P6 review/audit/merge/tag
+- Commit/tag state: P5B/P5C/P5D committed (`133bdfe`, `94a241a`, `09564c6`, `14189ae`, `b66b7a4`, `7f697f4`, `bd251fe`, `9751340`, `a20fa1c`); branch based on `master` (`1567311`), clean and merge-ready; no tag/push yet; next is P6 review/audit, bench report fields, merge, and authorized tags
 - Independent review: not performed
 - Result: **PENDING**
 
@@ -764,28 +764,25 @@ documentation links resolve, then standards/docs, then the formatted C code):
    files; behavior-preserving, with D-015 checksum trailers from the final
    clean builds: CubeIDE HEX `3748`/ELF `FBF6`, Keil HEX `4D78`/AXF `4C7E`.
 
-P5D changes are currently staged on `refactor/driver-intake`; commit
-authorization has not been given yet. Planned grouping when authorized:
+P5D was committed with maintainer authorization in four logical commits:
 
-1. `refactor(project): move product source and model headers into Src` —
-   model-header moves, `.project`/`.cproject`/`.uvprojx` path fixes, CMake
-   validation, architecture/build/layout docs.
-2. `feat(build): finalize model-versioned artifact naming and trailers` —
-   `Build_STM32F446RE.bat`, `stage_artifacts.py`, `checksum_trailer.py`,
-   build-tool tests, D-017/BR-18 docs.
-3. `docs(rules): add baseline build rule and shell/GUI build instructions` —
-   BR-19, D-017, AGENTS/Tools build instructions, plan/inventory/research
-   records.
+1. `7f697f4` — `feat(project): finalize Src layout and build workflow` —
+   model headers moved into `Src/`, composition-root `main.c` placeholders,
+   CubeIDE/Keil wrapper source lists and path fixes, single build
+   configuration, model-versioned staging, config-free trailers, build-tool
+   tests, and warning-free baseline-test blink helper. D-015 checksum trailers:
+   CubeIDE HEX `340B`/ELF `2EEE`, Keil HEX `064B`/AXF `3572`.
+2. `bd251fe` — `docs(standards): align single build profile and instructions` —
+   AGENTS, rules, standards, Tools/build README, and baseline integration README.
+3. `9751340` — `docs(architecture): update project layout and build guides` —
+   architecture, dependency, layout, build-system, roadmap, decision-log, and
+   project-creation guides.
+4. `a20fa1c` — `docs(plans): record P5D, main.c, and example waiver evidence` —
+   M1 plan, inventory, research, stage gates, and plan index updates.
 
-Code/build-configuration commits require D-015 checksum trailers in the new
-config-free format:
-
-```text
-Checksum: cubeide NUCLEO_F446RE_26121700_2EEE.elf xor16=2EEE
-Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
-Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
-Checksum: keil NUCLEO_F446RE_26121700_3572.axf xor16=3572
-```
+Documentation-only commits are exempt from checksum trailers under D-015. The
+branch is based on `master` (`1567311` is an ancestor) and has no uncommitted
+changes; merge/tag remain pending maintainer audit authorization.
 
 The M1 plan remains Active until the remaining P5 bench report fields are
 resolved and P6 review/audit/merge/tag completes.

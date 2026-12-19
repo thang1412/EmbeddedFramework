@@ -11,18 +11,18 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(EF_BUILD_TESTS "Build host unit tests" OFF)
 set(EF_PROJECT "" CACHE STRING
-    "Selected project under Projects/ that provides model_defines.h and model_features.h")
+    "Selected project under Projects/ that provides Src/model_defines.h and Src/model_features.h")
 
 if(NOT EF_PROJECT STREQUAL "")
     if(NOT EF_PROJECT MATCHES "^[A-Za-z0-9_]+$")
         message(FATAL_ERROR "EF_PROJECT must name one Projects/<PROJECT> directory")
     endif()
-    set(EF_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Projects/${EF_PROJECT}")
+    set(EF_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Projects/${EF_PROJECT}/Src")
     if(NOT EXISTS "${EF_PROJECT_DIR}/model_defines.h")
-        message(FATAL_ERROR "EF_PROJECT '${EF_PROJECT}' is missing model_defines.h in ${EF_PROJECT_DIR}")
+        message(FATAL_ERROR "EF_PROJECT '${EF_PROJECT}' is missing Src/model_defines.h in ${EF_PROJECT_DIR}")
     endif()
     if(NOT EXISTS "${EF_PROJECT_DIR}/model_features.h")
-        message(FATAL_ERROR "EF_PROJECT '${EF_PROJECT}' is missing model_features.h in ${EF_PROJECT_DIR}")
+        message(FATAL_ERROR "EF_PROJECT '${EF_PROJECT}' is missing Src/model_features.h in ${EF_PROJECT_DIR}")
     endif()
 endif()
 

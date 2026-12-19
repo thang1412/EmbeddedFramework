@@ -310,22 +310,10 @@ static bool wait_for_press(TestContext_t *ctx, uint32_t timeout_ms)
 	return false;
 }
 
-_Noreturn static void indicate_pass(TestContext_t *ctx)
+static void blink_led(TestContext_t *ctx, uint32_t half_ms)
 {
-	while (true)
-	{
-		(void)GPIO_PinToggle(GPIOA, GPIO_PIN_NO_5);
-		delay_ms(ctx, LED_PASS_HALF_MS);
-	}
-}
-
-_Noreturn static void indicate_fail(TestContext_t *ctx)
-{
-	while (true)
-	{
-		(void)GPIO_PinToggle(GPIOA, GPIO_PIN_NO_5);
-		delay_ms(ctx, LED_FAIL_HALF_MS);
-	}
+	(void)GPIO_PinToggle(GPIOA, GPIO_PIN_NO_5);
+	delay_ms(ctx, half_ms);
 }
 
 static void run_systick_test(TestContext_t *ctx, uint32_t bit)
@@ -484,6 +472,7 @@ int main(void)
 {
 	TestContext_t ctx = {0};
 	uint32_t version;
+	uint32_t half_ms;
 
 	if (!led_init())
 	{
@@ -552,13 +541,18 @@ int main(void)
 	if (ctx.fail_mask == 0U)
 	{
 		send_line(&ctx, "RESULT: PASS");
-		indicate_pass(&ctx);
+		half_ms = LED_PASS_HALF_MS;
 	}
 	else
 	{
 		send_text(&ctx, "RESULT: FAIL mask=");
 		send_hex32(&ctx, ctx.fail_mask);
 		send_line(&ctx, "");
-		indicate_fail(&ctx);
+		half_ms = LED_FAIL_HALF_MS;
+	}
+
+	while (true)
+	{
+		blink_led(&ctx, half_ms);
 	}
 }

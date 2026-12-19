@@ -40,7 +40,6 @@ def main() -> int:
     for info_path in info_files(sys.argv[1:]):
         document = json.loads(info_path.read_text(encoding="utf-8"))
         toolchain = document.get("toolchain", "unknown")
-        config = document.get("config", "unknown")
         for artifact in document.get("artifacts", []):
             checksum = artifact.get("xor16") or artifact.get("sha256")
             if not checksum:
@@ -51,7 +50,7 @@ def main() -> int:
                 continue
             algorithm = "xor16" if artifact.get("xor16") else "sha256"
             lines.append(
-                f"Checksum: {toolchain} {config} {name} {algorithm}={checksum}"
+                f"Checksum: {toolchain} {name} {algorithm}={checksum}"
             )
 
     if not lines:

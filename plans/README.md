@@ -77,9 +77,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan                                         | Status                    | Scope                              |
-| -------------------------------------------- | ------------------------- | ---------------------------------- |
-| [261213_driver-intake](261213_driver-intake/PLAN.md) | Active — P5 baseline/config/C-standard/P5D committed; bench report and P6 review/audit/merge/tag pending | M1 STM32F446RE driver intake |
+| Plan      | Status     | Scope                                                        |
+| --------- | ---------- | ------------------------------------------------------------ |
+| _none_    | —          | The prior task plan is closed; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

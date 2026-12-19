@@ -331,8 +331,9 @@ builds and recorded manifests.
 
 - A code commit is not considered verified until its build checksums are
   recorded; a missing build blocks the commit rather than being fabricated.
-- The commit message carries toolchain, configuration, artifact name,
-  algorithm, and checksum.
+- The commit message carries toolchain, artifact name, algorithm, and checksum;
+  build configuration stays in `build-info.json`, not in the checksum trailer
+  or artifact filename.
 - A merge into `master` is not complete until the annotated checksum tag is
   created with authorization.
 - Checksums are integrity/reproducibility evidence, not signatures.
@@ -353,12 +354,13 @@ flags, and project identity with compile-time `#error` checks. Required project
 values have no silent defaults. Each project header defines its values (and
 feature flags) then includes the corresponding base header.
 
-Each maintained build target must select exactly one `Projects/<PRODUCT>`
-configuration include directory and define `EF_EXPECTED_PROJECT_ID`; the
-project header's `MODEL_PROJECT_ID` must match it. Platform, HAL backend, and
+Each maintained build target must select exactly one
+`Projects/<PRODUCT>/Src/` configuration include directory and define
+`EF_EXPECTED_PROJECT_ID`; the project header's `MODEL_PROJECT_ID` must match
+it. Platform, HAL backend, and
 BSP targets must not include the project configuration headers or receive that
 include directory. Host tests use an explicit host configuration such as
-`Projects/HOST_TEST/`. Framework code must not branch on project or board names;
+`Projects/HOST_TEST/Src/`. Framework code must not branch on project or board names;
 it may use only the defined `MODEL_*` values and `MODEL_FEATURE_*` flags.
 
 **Consequences.**
@@ -368,11 +370,74 @@ it may use only the defined `MODEL_*` values and `MODEL_FEATURE_*` flags.
   portable configuration and must not include platform or vendor headers.
 - BR-05 treats the model contract and `EF_EXPECTED_PROJECT_ID` as the named,
   controlled configuration interface.
-- Every product, including future MCU projects, must provide complete
-  `model_defines.h` and `model_features.h`; adding a required macro causes
-  existing projects to fail compilation until updated.
+- Every product, including future MCU projects, provides complete
+  `model_defines.h` and `model_features.h` under `Projects/<PRODUCT>/Src/`;
+  adding a required macro causes existing projects to fail compilation until
+  updated.
 - Build systems must add exactly one project configuration include directory
   for targets that consume the headers and must validate the expected project
   identity. CMake validates `EF_PROJECT` at configure time when supplied.
 - Model values are compiled into firmware; changing them changes artifact
   content and checksum evidence.
+
+## D-017 — Project Src layout, model-versioned artifacts, and per-project merge tags
+
+**Context.** Product source and configuration must have one predictable home
+inside a project; earlier paths at project root were ambiguous against build
+wrappers and examples. Firmware artifacts must identify the compiled model
+version without recording a build-configuration profile in filenames, because
+there is one build configuration and merge tags identify released builds. Regressions from
+editing code without rebuilding the unchanged baseline require a workflow
+gate. The maintainer requested per-project tags when a project's
+modelversion checksum changes.
+
+**Decision.**
+
+- Product-owned source and configuration files — `main.c`, `model_defines.h`,
+  `model_features.h`, and future product `.c`/`.h` files — live under
+  `Projects/<PRODUCT>/Src/`. `Examples/`, `CubeIDE/`, `Keil/`, and `CMake/`
+  remain siblings of `Src/`. Build include paths and CMake configuration
+  resolution target `Projects/<PRODUCT>/Src/`; IDE wrappers link or reference
+  that directory explicitly.
+- Staged firmware artifact names use
+  `<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>`. `MODEL_VERSION` is the
+  eight packed-BCD digits `YYMMDDBB` from `Src/model_defines.h`
+  (`MODEL_VERSION_YEAR`, `MONTH`, `DAY`, `BUILD`). There is one build
+  configuration; the toolchain `Debug/` directory holds intermediates and the
+  image loaded for debugging/flashing, while `Output/` holds versioned
+  artifacts for distribution and tag-traceable release. No configuration-profile
+  label is recorded in artifact names, checksum trailers, or `build-info.json`.
+- Each toolchain's `build-info.json` records `model_version` and its
+  `modelversion_checksum` token `<MODEL_VERSION>_<HEX_XOR16>` (for example
+  `26121700_340B` for CubeIDE and `26121700_064B` for Keil). The canonical
+  project checksum used for merge tags is the Keil build's token, because Keil
+  is the target STM32 toolchain and the future Keil + Makefile workflow keeps
+  Keil as the tag authority; one project tag is sufficient.
+- On merge into `master`, every maintained project whose Keil
+  `modelversion_checksum` changed since its previous project tag gets one
+  annotated tag named
+  `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` on the merge commit (for
+  example `NUCLEO_F446RE_26121700_064B`); its message carries the checksum
+  trailers. CubeIDE builds are recorded in commit trailers as transitional
+  verification but do not create a separate project tag. This supplements the
+  checksum-evidence merge tag required by D-015 and still requires maintainer
+  authorization.
+- Before modifying code or build configuration under `Platform/`, `Framework/`,
+  or `Projects/`, verify the unchanged baseline: build each affected maintained
+  project in its maintained toolchain(s), confirm the baseline status and
+  checksums, and record them. If the baseline fails, stop and record the
+  blocker before editing.
+
+**Consequences.**
+
+- `<PRODUCT>` model headers are no longer at project root; CubeIDE links
+  `Src` via `.project`, Keil includes `Projects\<PRODUCT>\Src`, and CMake
+  resolves `Projects/<PROJECT>/Src`.
+- `stage_artifacts.py` fails when the model header or a valid `MODEL_VERSION_*`
+  field is missing rather than silently omitting the version.
+- A code change that breaks the baseline is detected before edits start; the
+  baseline build evidence is part of the task record.
+- Per-project tags make each project's model-version/checksum history
+  traceable from a merge commit; `Debug/` remains the local flash/debug image
+  directory and `Output/` the versioned distribution directory. Keil is the
+  single tag authority.

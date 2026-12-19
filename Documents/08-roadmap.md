@@ -294,16 +294,16 @@ cannot satisfy the checksum gates.
 
 **Depends on:** M4-C for firmware artifacts, M8 for stable application behavior.
 
-**Checksum principle (fixed):** two independent clean debug builds must produce
-the same canonical artifact checksum. The algorithm, canonical HEX
+**Checksum principle (fixed):** two independent clean builds must produce the
+same canonical artifact checksum. The algorithm, canonical HEX
 representation, and normalization rules are decided by OD-11; SHA-256 is the
 working candidate.
 
 **Pipeline scope (once a maintained firmware CI build exists):**
 
 1. Static checks, host tests, firmware cross build.
-2. Debug build pass 1; collect `.hex`, `.elf`, `.map`.
-3. Checksum pass 1 with a manifest (commit, board, config, toolchain).
+2. Build pass 1; collect `.hex`, `.elf`, `.map`.
+3. Checksum pass 1 with a manifest (commit, board, toolchain).
 4. Clean rebuild pass 2; recompute and compare; mismatch fails.
 5. Optional ARMClang parity.
 6. Bootloader path, when used.

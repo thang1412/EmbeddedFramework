@@ -98,7 +98,7 @@ reusable logic. A board constant is prefixed `BSP_`.
 
 ### 2.6 Project boundary
 
-`Projects/<PRODUCT>/main.c` is the composition root. It is allowed to include
+`Projects/<PRODUCT>/Src/main.c` is the composition root. It is allowed to include
 everything it wires: platform backend, BSP, devices, managers, application.
 That does not make it a good place for logic. Keep it to:
 
@@ -110,13 +110,16 @@ That does not make it a good place for logic. Keep it to:
 If `main.c` grows business logic, that logic belongs in a manager or the
 application.
 
-The project also owns `model_defines.h` and `model_features.h` (D-016). These
-files are compile-time configuration, not reusable logic: they define every
-required `MODEL_*` value and `MODEL_FEATURE_*` flag and include the base
-contract headers after the values. Each build target selects exactly one
-`Projects/<PRODUCT>/` configuration directory and defines
-`EF_EXPECTED_PROJECT_ID`; the base header rejects a mismatching
-`MODEL_PROJECT_ID`. Host tests use an explicit host configuration.
+The project also owns `Src/model_defines.h` and `Src/model_features.h` under
+`Projects/<PRODUCT>/` (D-016). These files are compile-time configuration, not
+reusable logic: they define every required `MODEL_*` value and
+`MODEL_FEATURE_*` flag and include the base contract headers after the values.
+Each build target selects exactly one `Projects/<PRODUCT>/Src/` configuration
+directory and defines `EF_EXPECTED_PROJECT_ID`; the base header rejects a
+mismatching `MODEL_PROJECT_ID`. Host tests use an explicit host configuration
+under `Projects/HOST_TEST/Src/`. Project source such as `main.c`, model
+headers, and other product `.c`/`.h` files live under `Src/`; `Examples/` stays
+outside `Src/`.
 
 ## 3. Type ownership
 
@@ -182,7 +185,7 @@ include of a platform header fails to compile. This is the primary mechanical
 enforcement.
 
 For model configuration, only the framework/test targets that consume the
-headers receive the selected `Projects/<PRODUCT>` include directory; platform
+headers receive the selected `Projects/<PRODUCT>/Src` include directory; platform
 and BSP targets must not receive it. CMake validates `EF_PROJECT` and the
 presence of both model headers at configure time.
 

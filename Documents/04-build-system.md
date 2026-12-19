@@ -108,6 +108,9 @@ Rules for the transition:
 4. A known difference between two maintained build environments is a documented
    defect, not an accepted mystery. Non-maintained environments are not parity
    requirements.
+5. Before changing code or build configuration under `Platform/`, `Framework/`,
+   or `Projects/`, build the unchanged baseline in each affected maintained
+   environment and record the result and checksums (BR-19).
 
 ## 4. STM32CubeIDE during the transition
 
@@ -119,20 +122,24 @@ Guidelines:
 
 - Track the `.project` and `.cproject` files when they are required to reopen
   the project. Do not track workspace-local `.metadata/`, `.settings/`, or
-  `Debug/`/`Release/` output.
+  generated `Debug/` intermediates and `Output/` artifacts.
 - Prefer an Eclipse "linked folder" or source-entry strategy that points at
   `Framework/`, `Platform/`, and `BSP/` instead of copying files into the
   CubeIDE project.
-- Add `Projects/<PRODUCT>` (the parent of the `CubeIDE/` wrapper) to the C
-  include paths and define `EF_EXPECTED_PROJECT_ID`; use
-  `${workspace_loc:/${ProjName}}/..` for the current nested wrapper.
+- Add `Projects/<PRODUCT>/Src` to the C include paths (linked as `Src` in
+  `.project`; `${workspace_loc:/${ProjName}/Src}` resolves through that link)
+  and define `EF_EXPECTED_PROJECT_ID`. Never combine two include directories
+  in one `<listOptionValue>`; each directory is its own include path entry.
 - Generated startup/system files live under
   `Platform/STM32/STM32F4/STM32F446RE/`, not inside `Projects/`.
 - CubeIDE-generated `Core/` code must not become a second framework. Product
-  entry logic lives in `Projects/<PRODUCT>/main.c`; driver code lives under
-  `Platform/`.
+  entry logic lives in `Projects/<PRODUCT>/Src/main.c`; other product source and
+  configuration `.c`/`.h` files live in the same `Src/` directory; driver code
+  lives under `Platform/`.
 - The CubeIDE project may remain hardware-reference-only after CMake reaches
   parity.
+- Complete local build commands for Git Bash, cmd.exe, PowerShell, and IDE GUI
+  are maintained in [../Tools/build/README.md](../Tools/build/README.md).
 
 ## 5. Keil µVision
 
@@ -144,7 +151,7 @@ not a parity requirement.
 - `.uvprojx` is tracked; `.uvoptx`, `.uvguix.*`, `Objects/`, `Listings/`,
   J-Link logs, and generated output are ignored.
 - The Keil project references shared source files; it does not copy them.
-- Add `..\..\..\Projects\<PRODUCT>` to the C include paths and define
+- Add `..\..\..\Projects\<PRODUCT>\Src` to the C include paths and define
   `EF_EXPECTED_PROJECT_ID` for the selected product.
 - ARM Compiler 6 is the expected compiler. GCC and ARMClang are separate
   toolchains with separate runtime libraries, linker behavior, and warnings.
@@ -167,7 +174,7 @@ Target model:
 | `framework_core`      | STATIC      | `Framework/Src/{common,dev,mng,app}` implementations  | `framework_headers`             |
 | `platform_stm32f4`    | STATIC      | STM32F4 drivers + HAL backends                        | `framework_headers`             |
 | `bsp_nucleo_f446re`   | STATIC      | Board configuration                                   | `platform_stm32f4`, `framework_headers` |
-| `app_nucleo_f446re`   | EXECUTABLE  | `Projects/NUCLEO_F446RE/main.c` + linker script        | `framework_core`, `platform_stm32f4`, `bsp_nucleo_f446re` |
+| `app_nucleo_f446re`   | EXECUTABLE  | `Projects/NUCLEO_F446RE/Src/main.c` + linker script    | `framework_core`, `platform_stm32f4`, `bsp_nucleo_f446re` |
 | `test_<module>`       | EXECUTABLE  | Host unit tests + fake HAL                            | `framework_core`, `test_fakes`  |
 
 Dependency graph:
@@ -190,10 +197,11 @@ Scope matters:
 - `framework_headers` exposes `Framework/Inc` and has no implementation.
 - `framework_core` links the headers publicly and must **not** receive platform
   include directories.
-- Model configuration: `EF_PROJECT` selects one `Projects/<PROJECT>` directory;
-  configure validates that both model headers exist. The selected directory is
-  exposed only to framework/test targets that consume model headers, together
-  with the documented `EF_EXPECTED_PROJECT_ID` compile definition. Platform and
+- Model configuration: `EF_PROJECT` selects one `Projects/<PROJECT>/Src`
+  directory; configure validates that both model headers exist there. The
+  selected `Src` directory is exposed only to framework/test targets that
+  consume model headers, together with the documented
+  `EF_EXPECTED_PROJECT_ID` compile definition. Platform and
   BSP targets never receive it. Host presets use `EF_PROJECT=HOST_TEST`.
 - `platform_stm32f4` links the headers, not the `framework_core`
   implementation. It gets the STM32F446RE
@@ -247,15 +255,16 @@ wrong — fix that, do not fork the framework.
 ## 9. Configuration model
 
 - Compile-time product configuration is the project-owned
-  `Projects/<PRODUCT>/model_defines.h` and `model_features.h` contract (D-016),
-  validated by `Framework/Inc/common/model_defines_base.h` and
-  `model_features_base.h`.
+  `Projects/<PRODUCT>/Src/model_defines.h` and `model_features.h` contract
+  (D-016), validated by `Framework/Inc/common/model_defines_base.h` and
+  `model_features_base.h`. Product source (including `main.c`) lives in the
+  same `Src/` directory; `Examples/` stays outside `Src/`.
 - Required values and feature flags are explicit; missing, invalid, or
   mismatched project configuration fails compilation with `#error`.
-- Keil and CubeIDE project files add exactly `Projects/<PRODUCT>` to the C
+- Keil and CubeIDE project files add exactly `Projects/<PRODUCT>/Src` to the C
   include paths and define `EF_EXPECTED_PROJECT_ID` for that product.
-- CMake uses the validated `EF_PROJECT` option; it adds the project
-  configuration include directory only to targets that consume model headers
+- CMake uses the validated `EF_PROJECT` option; it adds the selected
+  `Projects/<PROJECT>/Src` directory only to targets that consume model headers
   and supplies `EF_EXPECTED_PROJECT_ID` through target compile definitions.
 - Platform and BSP targets never receive the project configuration include
   directory.
@@ -293,10 +302,10 @@ Pipeline stages, in order:
    self-containment, dependency direction, and documentation link/plan-policy
    check (`Tools/check_docs.py`).
 2. **Host unit tests** — GCC host build of `framework_core` + fakes, CTest.
-3. **Firmware debug build pass 1 (M4-C)** — clean GCC Arm build for each
-   supported board; collect `.hex`, `.elf`, and `.map`.
+3. **Firmware build pass 1 (M4-C)** — clean GCC Arm build for each supported
+   board; collect `.hex`, `.elf`, and `.map`.
 4. **Checksum pass 1 (M10)** — checksum of the canonical `.hex`, recorded in a
-   manifest with commit, board, build configuration, and toolchain versions.
+   manifest with commit, board, and toolchain versions.
    The algorithm and HEX canonicalization are decided by OD-11.
 5. **Clean rebuild pass 2 (M10)** — independent clean build directory; recompute
    the checksums and compare with pass 1. A mismatch fails the pipeline.
@@ -310,8 +319,8 @@ Pipeline stages, in order:
 9. **Hardware-in-the-loop (M10 and later)** — flash and run integration tests on
    real boards.
 
-The fixed checksum principle is: two independent clean debug builds must produce
-the same canonical artifact checksum. Checksums prove integrity and build
+The fixed checksum principle is: two independent clean builds must produce the
+same canonical artifact checksum. Checksums prove integrity and build
 reproducibility; they are not a signature. Bootloader merge offsets, overlap
 checks, and boot verification are mandatory under
 [../rules/build-rules.md](../rules/build-rules.md) (BR-15 and BR-16).
@@ -322,13 +331,20 @@ switches, no CI-only `#ifdef`s.
 ### 11.1 Local artifact staging (transition)
 
 While CubeIDE and Keil are the maintained STM32 builds, each IDE writes
-intermediates to its own `Debug/` directory. A per-MCU `Build_<MCU>.bat` runs
-after the build and stages canonical artifacts to the IDE's `Output/`
-directory, with an XOR-16 content checksum in the artifact filename, a
-`checksums.xor16` manifest, and machine-readable build metadata. SHA-256
-remains the M10 candidate and is not replaced by this local checksum. The
-main batch owns device-specific naming and bootloader policy; shared staging
-logic lives in `Tools/build/`.
+intermediates to its own `Debug/` directory, which also holds the
+debug/flash-loadable ELF/AXF. A per-MCU `Build_<MCU>.bat` runs after the build
+and stages versioned artifacts to the project's `Output/` directory for
+distribution and release traceability (D-017). There is one build profile, not
+a separate release configuration. Artifact names carry the project model
+version and XOR-16 content checksum as
+`<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>`; `build-info.json` has no
+configuration-profile field and records `model_version` and per-toolchain
+`modelversion_checksum`. Staging also writes a `checksums.xor16` manifest.
+Checksum trailers omit configuration labels; release is traced by merge/project
+tags, and the canonical per-project tag uses the Keil HEX checksum under D-017.
+SHA-256 remains the M10 candidate and is not replaced by this local checksum.
+The main batch owns device-specific naming and bootloader policy; shared
+staging logic lives in `Tools/build/`.
 
 This staging is local evidence for the transition. It does not activate the M10
 reproducibility gate; M10 still requires two independent clean builds and a

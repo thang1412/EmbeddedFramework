@@ -276,7 +276,7 @@ never to framework layers.
 ### 4.3 Binding at the composition root
 
 ```c
-/* Projects/NUCLEO_F446RE/main.c — illustrative */
+/* Projects/NUCLEO_F446RE/Src/main.c — illustrative */
 #include "hal_gpio.h"
 #include "stm32f4_hal_gpio.h"
 

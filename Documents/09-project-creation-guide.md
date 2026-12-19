@@ -19,7 +19,9 @@ remains the only copy of framework, platform, BSP, and product code.
 ## 2. Core rules
 
 1. A project is a **wrapper**, not a source copy. It points at
-   `Framework/`, `Platform/`, `BSP/`, and `Projects/<PRODUCT>/`.
+   `Framework/`, `Platform/`, `BSP/`, and `Projects/<PRODUCT>/Src/`. Product
+   source and configuration files live under `Projects/<PRODUCT>/Src/`; never
+   leave `model_defines.h` or `model_features.h` at project root.
 2. One project wrapper per environment:
    `Projects/<PRODUCT>/{CubeIDE,Keil,CMake,ESP-IDF}/`.
 3. Every wrapper must be verified by the actual IDE/toolchain before it is
@@ -40,9 +42,14 @@ remains the only copy of framework, platform, BSP, and product code.
 10. A new product, board, or MCU starts from the team loop and a task plan; the
     plan controls timing and evidence, not this guide.
 11. Every product supplies complete `model_defines.h` and `model_features.h`
-    implementing the base contract in `Framework/Inc/common/`; every build
-    target selects exactly one `Projects/<PRODUCT>` include directory and
-    defines `EF_EXPECTED_PROJECT_ID` matching it (D-016).
+    under `Projects/<PRODUCT>/Src/` implementing the base contract in
+    `Framework/Inc/common/`; every build target selects exactly one
+    `Projects/<PRODUCT>/Src/` include directory and defines
+    `EF_EXPECTED_PROJECT_ID` matching it (D-016).
+12. Before modifying code or build configuration under `Platform/`,
+    `Framework/`, or `Projects/`, verify the unchanged baseline with a clean
+    build in the maintained toolchain(s) and record the result/checksums
+    (BR-19).
 
 ## 3. Choosing the work type
 
@@ -62,29 +69,35 @@ proven on at least two targets (AR-15).
 
 ```text
 Projects/<PRODUCT>/
-├── main.c                 # composition root; thin wiring only
-├── model_defines.h        # required MODEL_* values (validated contract)
-├── model_features.h       # required MODEL_FEATURE_* flags (validated contract)
-├── config/                # optional other product configuration
+├── Src/
+│   ├── main.c             # composition root; thin wiring only
+│   ├── model_defines.h    # required MODEL_* values (validated contract)
+│   ├── model_features.h   # required MODEL_FEATURE_* flags (validated contract)
+│   └── (other product .c/.h and configuration files)
 ├── CubeIDE/
 │   ├── .project
 │   └── .cproject
 ├── Keil/
 │   └── <PRODUCT>.uvprojx
 ├── CMake/                 # added when the CMake target milestone lands
-└── Examples/              # optional bench examples
+└── Examples/              # optional bench examples, outside Src/
 ```
+
+`Src/` is the only product source/configuration directory. `Examples/` and the
+IDE/build wrapper directories stay siblings of `Src/`; do not place
+`main.c`, `model_defines.h`, or `model_features.h` at the project root.
 
 Tracked files:
 
 - `.project`, `.cproject`, and `<PRODUCT>.uvprojx`
-- the product `main.c`, `model_defines.h`, `model_features.h`, configuration,
-  and examples
+- the product `Src/main.c`, `Src/model_defines.h`, `Src/model_features.h`, other
+  `Src/` source/configuration files, and `Examples/`
 - BSP and platform files referenced by the wrapper
 
 Not tracked:
 
-- CubeIDE `.settings/`, `.metadata/`, `Debug/`, `Release/`, launch files
+- CubeIDE `.settings/`, `.metadata/`, generated `Debug/` intermediates and
+  `Output/` artifacts, launch files
 - Keil `.uvoptx`, `.uvguix.*`, `Objects/`, `Listings/`, `DebugConfig/`, build
   logs
 - generated HEX/ELF/AXF/MAP artifacts
@@ -107,6 +120,7 @@ The wrapper uses Eclipse linked resources rather than copied folders:
 | `Framework` | `../../../Framework` |
 | `Platform`  | `../../../Platform` |
 | `BSP`       | `../../../BSP` |
+| `Src`       | `../Src` |
 | `Examples`  | `../Examples` |
 | `Tests`     | `../../../Tests` |
 
@@ -122,15 +136,22 @@ Set or verify:
 - Defines: `STM32`, `STM32F4`, `STM32F446RETx`,
   `EF_EXPECTED_PROJECT_ID=<product id>` (for NUCLEO-F446RE:
   `0x00044601`), plus other product-specific defines.
-- Include paths: `Framework/Inc`, `Projects/<PRODUCT>` (the parent of the
-  `CubeIDE/` wrapper; for the current nested wrapper
-  `${workspace_loc:/${ProjName}}/..`), the exact MCU `Driver/Inc`, and the MCU
-  `HAL` directory. Add `BSP/<BOARD>` only when the BSP exists. Do not add
-  `Framework/Inc/common` separately; `common/...` includes resolve from
-  `Framework/Inc`.
+- Include paths: `Framework/Inc`, `Projects/<PRODUCT>/Src` (linked as `Src`,
+  so `${workspace_loc:/${ProjName}/Src}` resolves; without the link use
+  `${workspace_loc:/${ProjName}}/../Src`), the exact MCU `Driver/Inc`, and the
+  MCU `HAL` directory. Add `BSP/<BOARD>` only when the BSP exists. Give each
+  directory its own `listOptionValue`; never put `A | B` inside an actual
+  compiler include entry. (` | ` is only the separator inside the IDE
+  `Defaults` metadata string.) Do not add `Framework/Inc/common` separately;
+  `common/...` includes resolve from `Framework/Inc`.
 - Source entries: the exact MCU `Driver/Src`, `Startup/GCC`,
-  `Platform/Common/Runtime/GCC/Newlib`, and exactly one selected application,
-  test, or example source.
+  `Platform/Common/Runtime/GCC/Newlib`, `Tests/Integration/<BOARD>`, `Examples`,
+  and `Src`. The last three always list their application sources; all but the
+  selected one are named in the entry `excluding` attribute, so exactly one
+  source with `main()` is compiled. `Src` lists the product `main.c`
+  composition-root slot and excludes it while another application source
+  (baseline test or one example) is selected; include exactly one application
+  source with `main()`.
 - Linker script: `Platform/STM32/STM32F4/STM32F446RE/Linker/GCC/`.
 - Artifact: ELF and HEX output enabled; MAP/listing retained during the build
   check.
@@ -148,16 +169,29 @@ From a clean build directory, run the IDE build and confirm:
 - warnings recorded against the accepted baseline
 - the source list shows one startup and the matching runtime
 
-A headless build may be used for automation:
+A headless build may be used for automation. Derive the parameters from the
+project files: `<PROJECT_NAME>` is `<name>` in `.project`, `<CONFIG>` is the
+single `<configuration name="...">` entry read from `.cproject` (do not assume
+or record a profile label), and `<WORKSPACE>` is any writable workspace directory:
 
 ```text
 stm32cubeidec.exe -nosplash -application \
   org.eclipse.cdt.managedbuilder.core.headlessbuild \
-  -data <workspace> -import <project-directory> -build <project>/Debug
+  -data <WORKSPACE> -cleanBuild <PROJECT_NAME>/<CONFIG>
 ```
 
-Use a Windows path for `-import`; a `D:/...` value is parsed as an Eclipse URI
-scheme and fails.
+For a new/empty workspace, import once with a native Windows `-import`
+`<PROJECT_DIR>` path (or import through the IDE); after that `-cleanBuild`
+works. Passing `-import D:/...` from Git Bash can be parsed as an Eclipse URI
+scheme and fails. Do not run headless while the project is open in the GUI.
+There is one build configuration: `Debug/` contains intermediates and the
+image loaded for debugging/flashing, while `Output/` contains versioned
+artifacts for distribution and tag-traceable release; releases are identified
+by tags, not by a build-profile label.
+Bound failed runs with a timeout; check the build log and
+`Output/checksum-compare.txt` (two clean builds must report `MATCH`). Complete
+commands for Git Bash, cmd.exe, PowerShell, and the CubeIDE GUI workflow are in
+[../Tools/build/README.md](../Tools/build/README.md).
 
 ## 6. Keil µVision
 
@@ -179,15 +213,19 @@ Verify:
 - Defines: `STM32`, `STM32F4`, `STM32F446RETx`, and `__MICROLIB` when microlib
   is selected, plus `EF_EXPECTED_PROJECT_ID=<product id>` (for NUCLEO-F446RE:
   `0x00044601`).
-- Include paths: `Framework/Inc`, `Projects/<PRODUCT>` (for example
-  `..\..\..\Projects\NUCLEO_F446RE`), the exact MCU `Driver/Inc`, and `HAL`.
+- Include paths: `Framework/Inc`, `Projects/<PRODUCT>/Src` (for example
+  `..\..\..\Projects\NUCLEO_F446RE\Src`), the exact MCU `Driver/Inc`, and
+  `HAL`. Do not include the old project-root path.
 - Startup: `Platform/.../Startup/ARMClang/startup_stm32f446xx.s`.
 - System: the platform `System/` source, with one `SystemInit` definition.
 - Scatter: `Platform/.../Linker/ARMClang/STM32F446RETX_FLASH.sct`.
 - Runtime: `Platform/Common/Runtime/ARMClang/Retarget/retarget.c` or a
   product-specific retarget.
-- Source groups: application/test/example, all 11 platform drivers, startup,
-  system, and retarget. Never add the GCC startup or GNU linker script.
+- Source groups: `Application` (baseline test included, `Src/main.c` listed but
+  excluded), `Examples` (all examples listed, **Include in Target Build**
+  cleared), all 11 platform drivers, startup, system, and retarget. Exactly one
+  application source is included in the build. Never add the GCC startup or GNU
+  linker script.
 
 The ARMClang startup uses ARM assembler syntax. Keep the `armasm`
 path; the integrated armclang assembler reads the file as GNU syntax and fails.
@@ -197,7 +235,17 @@ the imported startup unless that conversion is part of an approved change.
 
 ### 6.3 Build verification
 
-Run a clean rebuild (`UV4 -r`) and confirm:
+Run a clean rebuild from the Windows directory containing the `.uvprojx`:
+`UV4.exe -r <PROJECT_FILE> -t <TARGET_NAME> -j0 -o <BUILD_LOG>` (`<TARGET_NAME>`
+comes from `<TargetName>` in the `.uvprojx`; omit `-t` only with one target).
+Use cmd.exe, PowerShell, or a `.bat` (from Git Bash bridge through
+`cmd.exe //c`); do not invoke `UV4.exe` directly from Git Bash. Read the build
+log rather than relying only on the exit code. `Debug/` holds intermediates and
+the image loaded for debugging/flashing; `Output/` holds versioned distribution
+artifacts. If another target is added later, give it its own post-build output
+directory. Exact commands for cmd.exe, PowerShell, Git Bash, and the Keil GUI
+rebuild workflow are in [../Tools/build/README.md](../Tools/build/README.md).
+Confirm:
 
 - 0 errors and an AXF/HEX produced
 - the exact approved source set
@@ -253,8 +301,8 @@ CubeMX; record that decision.
 3. Provide GCC and ARMClang startup/linker variants when both toolchains are
    maintained.
 4. Add the HAL backend for the framework contracts.
-5. Add a BSP and a product wrapper, including complete `model_defines.h` and
-   `model_features.h` with a unique project ID.
+5. Add a BSP and a product wrapper, including complete `Src/model_defines.h`
+   and `Src/model_features.h` with a unique project ID.
 6. Do not share another MCU's startup, linker, device header, or system file by
    accident. Prove compatibility first (AR-15).
 7. Run the build gates in both maintained toolchains and the target hardware
@@ -264,7 +312,8 @@ CubeMX; record that decision.
 
 A new project is accepted only when all of these are true:
 
-- CubeIDE imports the project and a clean Debug build succeeds.
+- CubeIDE imports the project and a clean build of the single project
+  configuration succeeds.
 - Keil opens the project and a clean rebuild succeeds with the documented
   compiler.
 - The build uses the exact approved source set; no duplicate driver, startup,
@@ -275,9 +324,9 @@ A new project is accepted only when all of these are true:
 - No absolute path or developer-specific path is required.
 - No other MCU/project configuration is changed by the wrapper.
 - Framework code has no platform/vendor include, directly or transitively.
-- `model_defines.h` and `model_features.h` define every required value for the
-  product, the project include path is present in both IDE wrappers, and
-  `EF_EXPECTED_PROJECT_ID` matches `MODEL_PROJECT_ID`.
+- `Src/model_defines.h` and `Src/model_features.h` define every required value
+  for the product, the `Src/` project include path is present in both IDE
+  wrappers, and `EF_EXPECTED_PROJECT_ID` matches `MODEL_PROJECT_ID`.
 - Docs and `Platform/THIRD_PARTY.md` are updated in the same change.
 - The target baseline test and its real-board checklist are ready.
 
@@ -300,35 +349,51 @@ Projects/NUCLEO_F446RE/CubeIDE/{Debug,Output}/
 Projects/NUCLEO_F446RE/Keil/{Debug,Output}/
 ```
 
-`Debug/` contains compiler/linker intermediates and listings. `Output/`
-contains canonical artifacts, `checksums.xor16`, and `build-info.json`. Neither
-directory is committed. Checksums describe the binary file contents, not the
-artifact filenames; comparisons ignore names.
+`Debug/` contains compiler/linker intermediates and listings plus the ELF/AXF
+loaded for debugging/flashing. `Output/` contains versioned canonical artifacts,
+`checksums.xor16`, and `build-info.json`. Releases are identified by tags, not
+by separate build configurations or output profiles.
+Neither intermediates nor outputs are committed. Checksums describe the binary
+file contents, not the artifact filenames; comparisons ignore names.
 
-The artifact filename carries the XOR-16 checksum of its content:
+The artifact filename carries the compiled model version and the XOR-16
+checksum of its content:
 
 ```text
-NUCLEO_F446RE_debug_A24F.hex
-NUCLEO_F446RE_debug_B7C1.elf   # or .axf
-NUCLEO_F446RE_debug_A24F.map
+<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>
+NUCLEO_F446RE_26121700_A24F.hex
+NUCLEO_F446RE_26121700_B7C1.elf   # or .axf
+NUCLEO_F446RE_26121700_A24F.map
 ```
 
-The local checksum is XOR-16 over little-endian 16-bit words of the raw file
-bytes, formatted as four uppercase hex digits. It is a simple
-bootloader-oriented value, not a cryptographic digest. SHA-256 remains the M10
-reproducibility candidate. Git commit, dirty state, toolchain, configuration,
-and role belong in `build-info.json`, not in the filename.
+`MODEL_VERSION` is the eight packed-BCD digits `YYMMDDBB` read from
+`Projects/<PRODUCT>/Src/model_defines.h` (`MODEL_VERSION_YEAR`, `MONTH`, `DAY`,
+`BUILD`). There is one build configuration; output artifacts are the versioned
+distribution files traced by tags, while `Debug/` holds the local flash/debug
+image. The local checksum is XOR-16 over
+little-endian 16-bit words of the raw file bytes, formatted as four uppercase
+hex digits. It is a simple bootloader-oriented value, not a cryptographic
+digest. SHA-256 remains the M10 reproducibility candidate. Git commit, dirty
+state, toolchain, role, `model_version`, and `modelversion_checksum`
+(`<MODEL_VERSION>_<HEX_XOR16>`) belong in `build-info.json`; there is no
+configuration-profile field, and checksum trailers omit configuration labels.
 
 Use distinct roles (`boot`, `app`, `merged`) when a bootloader is introduced.
 The per-MCU batch must perform the merge and stage all images; a generic script
 must not hide the bootloader policy.
 
-Code-change commits record the resulting checksums as `Checksum:` trailers. A
-merge into `master` creates an annotated tag on the merge commit with the same
-evidence (D-015). This local pipeline is build evidence, not the M10
-reproducibility gate. M10 still requires independent clean builds, recorded
-manifests, and bootloader pre/post-merge verification. See
-[../Tools/build/README.md](../Tools/build/README.md).
+Code-change commits record the resulting checksums as `Checksum:` trailers
+without configuration-profile labels (for example
+`Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B`). A merge into
+`master` creates the annotated checksum tag on the merge commit (D-015); for
+each maintained project whose Keil `modelversion_checksum` changed, it also
+creates one annotated project tag named
+`<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` on that merge commit
+(current example `NUCLEO_F446RE_26121700_064B`; D-017). Keil is the canonical
+tag authority; CubeIDE remains transitional verification. This local pipeline
+is build evidence, not the M10 reproducibility gate. M10 still requires
+independent clean builds, recorded manifests, and bootloader pre/post-merge
+verification. See [../Tools/build/README.md](../Tools/build/README.md).
 
 ## 11. Verified baseline reference
 
@@ -337,13 +402,13 @@ with the baseline test selected as the application source:
 
 | Environment | Compiler | Result | Size evidence |
 | ----------- | -------- | ------ | ------------- |
-| CubeIDE Debug | GNU Tools for STM32 14.3.rel1 (GCC 14.3.1) | 0 errors, 0 warnings; ELF + HEX | text 8900, data 0, bss 1568 |
-| Keil NUCLEO_F446RE | ARM Compiler 6.14, DFP 2.14.0, microlib | 0 errors, 0 warnings; AXF + HEX | Code 16136, RO-data 1612, RW-data 0, ZI-data 1096 |
+| CubeIDE single build configuration | GNU Tools for STM32 14.3.rel1 (GCC 14.3.1) | 0 errors, 0 warnings; ELF + HEX | text 8880, data 0, bss 1568 |
+| Keil NUCLEO_F446RE | ARM Compiler 6.14, DFP 2.14.0, microlib | 0 errors, 0 warnings; AXF + HEX | Code 16116, RO-data 1612, RW-data 0, ZI-data 1096 |
 
 The `08_USART` example was also built in both wrappers after the warning
 cleanup: CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings. AC6 initially
 reported padding/conversion warnings that GCC does not enable; they were fixed
-in the driver code, not suppressed. CubeIDE Debug is configured for
+in the driver code, not suppressed. The CubeIDE build is configured for
 soft-float; the Keil target selects FPv4-SP-D16. The baseline code uses no
 floating-point operations, so this is recorded as a configuration difference,
 not treated as parity. Hardware execution is verified separately with the
@@ -362,9 +427,12 @@ NUCLEO-F446RE integration checklist.
 | Firmware builds but uses the wrong memory map | Compare the scatter/ELF map with the GCC linker map |
 | A fresh clone cannot build | A project file contains an absolute path or an untracked generated file |
 | Warnings differ between IDEs | Record the accepted baseline per compiler; do not assume parity |
-| `model_defines.h`/`model_features.h` not found | Add `Projects/<PRODUCT>` to the C include path; `common/...` resolves from `Framework/Inc` |
+| `model_defines.h`/`model_features.h` not found | Add `Projects/<PRODUCT>/Src` to the C include path (and link `Src` in CubeIDE `.project` or use `.../../Src`); `common/...` resolves from `Framework/Inc` |
+| `cc1.exe: ... Framework/Inc | : Invalid argument` | Two include paths were merged in one `.cproject` `listOptionValue`; give each directory its own entry |
+| CubeIDE cannot resolve `Src` | Add the `Src` linked resource (`PARENT-1-PROJECT_LOC/Src`) to `.project`, or use `${workspace_loc:/${ProjName}}/../Src` |
 | `MODEL_PROJECT_ID does not match EF_EXPECTED_PROJECT_ID` | Check the project include path and the target's `EF_EXPECTED_PROJECT_ID` define |
 | Missing `MODEL_*` or `MODEL_FEATURE_*` error | Complete the project's model headers; required values have no defaults |
+| `multiple definition of main` | Two application sources are included; keep exactly one (CubeIDE source-entry excluding, Keil Options for File > Include in Target Build) |
 
 ## 13. Future environments
 

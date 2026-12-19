@@ -68,7 +68,7 @@ BSP, a different set of devices, and a different application.
 | MCU Driver                 | `Platform/**/Driver/`        | Register-level peripheral drivers, CMSIS integration                           | Framework types beyond the HAL boundary     |
 | Startup / System           | `Platform/**/{Startup,System}/` | Reset handler, vector table, system clock and board startup                 | Product behavior                            |
 | BSP                        | `BSP/<BOARD>/`               | Board pin map, board resource assignment, board initialization                 | Product logic, application state machines   |
-| Project / composition root | `Projects/<PRODUCT>/`        | `main.c`, backend binding, device wiring, build configuration, model headers   | Framework logic, reusable drivers           |
+| Project / composition root | `Projects/<PRODUCT>/Src/`    | `main.c`, backend binding, device wiring, build configuration, model headers   | Framework logic, reusable drivers           |
 | Tests                      | `Tests/`                     | Host unit tests with fake HAL, target integration tests                        | Production logic                            |
 | Tools                      | `Tools/`                     | Host-side scripts (dependency checks, flashing helpers, CI utilities)          | Firmware code                               |
 
@@ -137,7 +137,7 @@ Reset
 Startup / vector table            Platform/**/Startup/
   |
   v
-main()                            Projects/<PRODUCT>/main.c
+main()                            Projects/<PRODUCT>/Src/main.c
   |
   +-> 1. Platform_Init()          clocks and low-level platform setup
   +-> 2. Bind HAL handles         ops = &STM32F4_<Periph>_Ops, context = ...
@@ -228,8 +228,8 @@ port forces such a change, the HAL contract was incomplete; record the change
 as architecture feedback and update the interface deliberately.
 
 Compile-time product configuration follows D-016: project-owned
-`model_defines.h` and `model_features.h` implement the validated base contract
-under `Framework/Inc/common/`. Framework code selects behavior only through the
+`Projects/<PRODUCT>/Src/model_defines.h` and `model_features.h` implement the
+validated base contract under `Framework/Inc/common/`. Framework code selects behavior only through the
 defined `MODEL_*` values and `MODEL_FEATURE_*` flags, never through project or
 board names; platform and BSP targets do not consume the project configuration.
 

@@ -23,6 +23,11 @@
 6. **No silent behavior changes.** If a refactor changes timing, defaults, or
    error behavior, that is a functional change and must be called out and
    tested.
+7. **Verify the baseline before editing.** Before modifying code or build
+   configuration under `Platform/`, `Framework/`, or `Projects/`, build the
+   affected maintained project(s) in each maintained toolchain on the unchanged
+   tree, confirm the baseline result and checksums, and record them (BR-19). A
+   failing baseline is a blocker, not a state to edit over.
 
 ### 1.1 Team loop (mandatory)
 
@@ -259,7 +264,7 @@ active plan may add phase-specific acceptance items and evidence requirements.
 3. Import or implement the register-level drivers.
 4. Implement each supported HAL backend.
 5. Create `BSP/<BOARD>/` for the physical board.
-6. Create `Projects/<PRODUCT>/` with a composition root and build files.
+6. Create `Projects/<PRODUCT>/` with a `Src/` composition root and build files.
 7. Reuse Application, Manager, Device, and HAL interfaces unchanged.
 8. Record every framework change the port required; those changes are
    architecture feedback, not routine porting work.

@@ -67,16 +67,19 @@ EmbeddedFramework/
 │
 ├── Projects/                      # Entry point + build configuration per product
 │   ├── NUCLEO_F446RE/
-│   │   ├── main.c                 # Composition root
-│   │   ├── model_defines.h        # Project model values (validated)
-│   │   ├── model_features.h       # Project feature flags (validated)
+│   │   ├── Src/                   # Product source and configuration
+│   │   │   ├── main.c             # Composition root
+│   │   │   ├── model_defines.h    # Project model values (validated)
+│   │   │   └── model_features.h   # Project feature flags (validated)
 │   │   ├── Examples/              # Hardware examples
 │   │   ├── CubeIDE/               # Transitional CubeIDE project files
 │   │   ├── Keil/                  # Target Keil project files
 │   │   └── CMake/                 # CMake project target (executable, linker script)
 │   ├── HOST_TEST/
-│   │   ├── model_defines.h        # Host test model values
-│   │   └── model_features.h       # Host test feature flags
+│   │   └── Src/
+│   │       ├── main.c             # Host-test entry placeholder
+│   │       ├── model_defines.h    # Host test model values
+│   │       └── model_features.h   # Host test feature flags
 │   └── ESP32S3_BOARD/
 │       └── ESP-IDF/               # ESP-IDF project configuration
 │
@@ -99,8 +102,9 @@ EmbeddedFramework/
 ```
 
 This is the **target layout**, not a snapshot of the bootstrap commit. Some
-planned files (for example `Projects/NUCLEO_F446RE/main.c`, BSP sources, and
-CMake target files) appear here before they exist. Directories created during
+planned files (for example BSP sources and CMake target files) appear here
+before they exist; project `Src/main.c` placeholders now exist for the active
+projects. Directories created during
 bootstrap contain `.gitkeep` so they survive in Git; remove a `.gitkeep` when
 the directory has real files and the placeholder is no longer needed.
 
@@ -192,16 +196,19 @@ gets a new BSP directory.
 
 ### 2.4 `Projects/`
 
-A project is a product build: entry point, composition, and build files. It may
-contain:
+A project is a product build: entry point, composition, and build files. Its
+`Src/` directory owns product source and configuration:
 
-- `main.c` — composition root.
-- `model_defines.h` and `model_features.h` — complete compile-time model
-  configuration validated by `Framework/Inc/common/model_*_base.h` (D-016).
-- Other product-specific configuration headers.
-- `CubeIDE/`, `Keil/`, `CMake/`, or `ESP-IDF/` build projects.
+- `Src/main.c` — composition root.
+- `Src/model_defines.h` and `Src/model_features.h` — complete compile-time
+  model configuration validated by `Framework/Inc/common/model_*_base.h`
+  (D-016).
+- Other product-specific `.c`, `.h`, and configuration files in `Src/`.
+- `CubeIDE/`, `Keil/`, `CMake/`, or `ESP-IDF/` build projects as siblings of
+  `Src/`, not parents of source files.
 - A linker script that is specific to the product (if not owned by the
   platform).
+- `Examples/` — optional hardware examples, kept outside `Src/`.
 
 It must not contain:
 
@@ -270,7 +277,9 @@ to the toolchain file.
 | Board hardware example                    | `Projects/<PRODUCT>/Examples/`                              |
 | Target baseline test                      | `Tests/Integration/<BOARD>/`                                |
 | Board pin map                             | `BSP/<BOARD>/bsp_<board>.h`                                 |
-| Product entry point / backend binding     | `Projects/<PRODUCT>/main.c`                                 |
+| Product entry point / backend binding     | `Projects/<PRODUCT>/Src/main.c`                             |
+| Product model configuration               | `Projects/<PRODUCT>/Src/model_defines.h`, `model_features.h` |
+| Other product source/configuration        | `Projects/<PRODUCT>/Src/`                                   |
 | CMake executable target                   | `Projects/<PRODUCT>/CMake/CMakeLists.txt`                    |
 | Host fake                                 | `Tests/Unit/fakes/` (created when tests start)              |
 | Dependency-check script                   | `Tools/`                                                    |
@@ -318,7 +327,7 @@ only when the module is refactored, and keep the rename in a separate commit.
 | Build output (`.elf`, `.hex`, `.bin`, `.o`, `.map`, listings) | Ignored; never committed                      |
 | Keil `.uvprojx`, CubeIDE `.project`/`.cproject` | Tracked when the project is maintained                |
 | Keil `.uvoptx`, `.uvguix.*`, J-Link logs | Ignored (user/environment-local)                             |
-| CubeIDE `.metadata/`, `.settings/`, `Debug/`, `Release/` | Ignored                              |
+| CubeIDE `.metadata/`, `.settings/`, `Debug/`, `Output/`  | Ignored                              |
 | ESP-IDF `sdkconfig`                     | Tracked                                                      |
 | ESP-IDF `sdkconfig.old`, `managed_components/`, `build/` | Ignored                            |
 | Vendor CMSIS/startup/linker/runtime files | Tracked deliberately under `Platform/`, with origin recorded in `Platform/THIRD_PARTY.md` |

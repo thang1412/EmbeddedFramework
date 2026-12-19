@@ -105,6 +105,21 @@ BREAKING CHANGE: HAL_GPIO_Pin_t now contains port/pin fields and all
 backends and fakes must be updated in the same change.
 ```
 
+### 2.5 Checksum trailers
+
+A commit that changes code or maintained build configuration adds one checksum
+trailer per maintained toolchain:
+
+```text
+Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
+```
+
+Generate the values from the `Output/checksums.xor16` and `build-info.json`
+produced by the per-MCU `Build_<MCU>.bat` after a clean build. Documentation-only
+and comment-only commits do not need a checksum trailer. Never copy a checksum
+from another build or invent one; if the build cannot run, record the blocker.
+
 ## 3. Atomic commits
 
 A commit contains one logical change. Keep these separate:
@@ -144,10 +159,30 @@ Rules:
 | ------------------ | ----------------------------------------------------------- |
 | `driver-baseline`  | Last behavior-preserving STM32F446RE driver import          |
 | `v0.x.y`           | Framework milestone/release tag after M4 and later          |
+| `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` | Per-project modelversion checksum tag on a merge commit (D-017) |
 | `hw/<board>-<date>`| Optional hardware verification snapshot (avoid if possible) |
 
 Tags are annotated (`git tag -a`) and include a one-line reason. Do not move or
 reuse a published tag.
+
+Every merge into `master` creates its tag on the merge commit after the merge
+completes. The tag message contains the same content-checksum evidence required
+for code commits, generated from the merged source. For each maintained project
+whose Keil `modelversion_checksum` (`<MODEL_VERSION>_<KEIL_HEX_XOR16>`)
+changed since its previous project tag, that merge also creates one annotated
+project tag `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` (current
+example `NUCLEO_F446RE_26121700_064B`) on the merge commit (D-017). Keil is the
+canonical tag authority; CubeIDE is verification evidence only and does not
+create a separate project tag:
+
+```text
+Baseline: <merge-commit-sha>
+Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
+```
+
+Tag creation still requires maintainer authorization. A merge without a
+maintainer-approved tag is not a completed milestone.
 
 ## 5. Merge and review
 
@@ -183,6 +218,8 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] Summary states what changed and why.
 - [ ] Layer boundaries respected; no forbidden include or type leak.
 - [ ] Builds in every maintained environment.
+- [ ] Baseline build was verified before any edit under `Platform/`,
+      `Framework/`, or `Projects/` (BR-19).
 - [ ] Host tests pass; target behavior verified on hardware when relevant.
 - [ ] Tests added or updated.
 - [ ] Rules and standards followed; no unexplained exception.
@@ -195,13 +232,13 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] No secrets, binaries, or local paths.
 - [ ] Commit messages accurate and atomic.
 
-## 6. Working with imported code
+## 6. Working with existing driver code
 
-- Import in a `chore` commit with file moves and minimal include-path edits.
+- Add driver files in a `chore` commit with file moves and minimal include-path edits.
 - Tag the baseline before refactoring.
 - Refactor in separate commits, module by module.
 - Use `git log --follow` when reviewing moved files.
-- Do not reformat an entire legacy file in the same commit as a behavior change.
+- Do not reformat an entire existing file in the same commit as a behavior change.
   Reformat as its own mechanical commit if needed.
 
 ## 7. Repository hygiene

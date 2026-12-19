@@ -1,0 +1,143 @@
+/**
+ * @file    stm32f446xx_crc_driver.h
+ * @brief   STM32F446RE CRC driver interface.
+ * @ingroup platform_stm32f4
+ */
+
+#ifndef INC_STM32F446XX_CRC_DRIVER_H_
+#define INC_STM32F446XX_CRC_DRIVER_H_
+
+#include "stm32f446xx.h"
+
+/*
+ * @CRC_POLYSIZE
+ * Polynomial size: width of the polynomial
+ */
+#define CRC_POLYSIZE_32BIT		0
+#define CRC_POLYSIZE_16BIT		1
+#define CRC_POLYSIZE_8BIT		2
+#define CRC_POLYSIZE_7BIT		3
+
+/*
+ * @CRC_REV_IN
+ * Input data reversal mode
+ */
+#define CRC_REV_IN_NONE			0
+#define CRC_REV_IN_BYTE			1
+#define CRC_REV_IN_HALFWORD		2
+#define CRC_REV_IN_WORD			3
+
+/*
+ * @CRC_REV_OUT
+ * Output data reversal
+ */
+#define CRC_REV_OUT_DISABLE		0
+#define CRC_REV_OUT_ENABLE		1
+
+/******************************************************************************************
+ * APIs supported by this driver
+******************************************************************************************/
+
+/* Peripheral Clock setup */
+
+/*********************************************************************
+ * @fn                CRC_PeriClockControl
+ *
+ * @brief             Enables or disables the AHB1 clock of the CRC unit. CRCEN is
+ *                    RCC_AHB1ENR bit 12. One register write, no polling. Every other CRC_*
+ *                    call needs the clock on, so this runs first.
+ *                    A thin wrapper over the shared PeriClockControl primitive
+ *                    through PERIPH_CLOCK_CONTROL, so the clock table stays
+ *                    private to this driver.
+ *
+ * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
+ *
+ * @return            STATUS_OK from PERIPH_CLOCK_CONTROL (PeriClockControl).
+ */
+Status_t CRC_PeriClockControl(uint8_t EnorDi);
+
+/* Reset and configuration */
+
+/*********************************************************************
+ * @fn                CRC_Reset
+ *
+ * @brief             Resets the CRC calculator by setting CRC_CR RESET, so the data
+ *                    register returns to 0xFFFFFFFF and the next word starts a new
+ *                    calculation. One register write, no polling.
+ *
+ * @return            STATUS_OK. The call cannot fail.
+ */
+Status_t CRC_Reset(void);
+
+/*********************************************************************
+ * @fn                CRC_Config
+ *
+ * @brief             Programs POLYSIZE, REV_IN and REV_OUT in CRC_CR, one field write each, and
+ *                    resets the calculator before the fields are touched. The STM32F446 fixes the
+ *                    polynomial at 0x04C11DB7 and has no register for it, so only its width is
+ *                    selectable. Rejects an out-of-range argument before it touches a register.
+ *
+ * @param[in]         PolySize: CRC_POLYSIZE_7BIT up to CRC_POLYSIZE_32BIT
+ * @param[in]         RevIn: input reversal, CRC_REV_IN_NONE up to CRC_REV_IN_WORD
+ * @param[in]         RevOut: output reversal, CRC_REV_OUT_DISABLE or CRC_REV_OUT_ENABLE
+ *
+ * @return            STATUS_OK, or STATUS_ERROR when a parameter is out of range
+ */
+Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut);
+
+/* Computation */
+
+/*********************************************************************
+ * @fn                CRC_Calculate
+ *
+ * @brief             Writes one 32-bit word to the CRC data register and returns the updated
+ *                    CRC. Each call advances the running value, so feed the words of a message
+ *                    in order. Blocking for one register write, no polling.
+ *
+ * @param[in]         Data: 32-bit word to feed into the calculator
+ *
+ * @return            The CRC value after the word has been absorbed
+ */
+uint32_t CRC_Calculate(uint32_t Data);
+
+/*********************************************************************
+ * @fn                CRC_CalculateBuffer
+ *
+ * @brief             Feeds Length consecutive 32-bit words into the calculator and returns the
+ *                    final CRC. A NULL pBuffer is rejected before the loop. Blocking for
+ *                    Length register writes, no polling.
+ *
+ * @param[in]         pBuffer: pointer to Length words, NULL returns 0U
+ * @param[in]         Length: number of words to feed, 0 leaves the CRC untouched
+ *
+ * @return            The CRC value after the last word, or 0U when pBuffer is NULL
+ */
+uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length);
+
+/*********************************************************************
+ * @fn                CRC_CalculateBuffer8
+ *
+ * @brief             Feeds Length consecutive bytes into the calculator and returns the
+ *                    final CRC. Each byte is written to DR as a 32-bit word; the peripheral
+ *                    absorbs only the low byte on each write. Blocking for Length writes.
+ *
+ * @param[in]         pBuffer: pointer to Length bytes, NULL returns 0U
+ * @param[in]         Length: number of bytes to feed, 0 leaves the CRC untouched
+ *
+ * @return            The CRC value after the last byte, or 0U when pBuffer is NULL
+ */
+uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length);
+
+/*********************************************************************
+ * @fn                CRC_ReadIDR
+ *
+ * @brief             Reads the CRC independent data register (IDR). On the F446 the CRC has no
+ *                    programmable initial value register and no separate polynomial register, so
+ *                    IDR is one byte of scratch space the application may use between
+ *                    calculations. Blocking, one register read.
+ *
+ * @return            Current IDR contents.
+ */
+uint32_t CRC_ReadIDR(void);
+
+#endif /* INC_STM32F446XX_CRC_DRIVER_H_ */

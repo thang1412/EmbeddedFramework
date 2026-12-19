@@ -38,6 +38,8 @@ _deps/
 # ---------------------------------------------------------------------------
 *.uvguix.*
 *.uvoptx
+DebugConfig/
+build.log
 *.bak
 *.scvd
 *.iex
@@ -53,6 +55,7 @@ Objects/
 .metadata/
 .settings/
 Debug/
+Output/
 Release/
 *.launch
 
@@ -101,3 +104,12 @@ __pycache__/
 .env
 .env.*
 *.local
+
+# Build tooling is source, not generated build output.
+!Tools/build/
+!Tools/build/**
+
+# Python bytecode under the build tooling is still generated output.
+Tools/build/__pycache__/
+Tools/build/**/__pycache__/
+Tools/build/**/*.pyc

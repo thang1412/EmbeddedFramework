@@ -12,6 +12,11 @@ configuration. Projects compose any layer as the composition root.
 
 The reverse direction is forbidden. No cyclic dependencies between modules.
 
+**Exception (D-016):** framework layers may include the selected project's
+`model_defines.h` and `model_features.h` configuration headers only, as defined
+in AR-17. No other header or logic under `Projects/` may be included from
+`Framework/`.
+
 **Check:** include graph, target link graph, review.
 
 ## AR-02 — Framework code must not include platform or vendor headers
@@ -19,6 +24,10 @@ The reverse direction is forbidden. No cyclic dependencies between modules.
 No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
 any vendor SDK header. This includes headers included transitively from public
 framework headers.
+
+Project model configuration headers (`model_defines.h`, `model_features.h`) are
+portable configuration contracts, not platform or vendor headers; they are
+permitted only under AR-17 and must not expose MCU, platform, or vendor types.
 
 **Check:** forbidden-include scan; CMake include scoping when available.
 
@@ -57,9 +66,13 @@ A BSP may know the board and MCU; it must not know the product.
 
 ## AR-07 — Projects contain composition, not reusable logic
 
-`Projects/<PRODUCT>/main.c` is the composition root. It may order
+`Projects/<PRODUCT>/Src/main.c` is the composition root. It may order
 initialization, bind backends, inject dependencies, and run the main loop. It
 MUST NOT contain reusable drivers, protocol parsers, or business logic.
+`Projects/<PRODUCT>/Src/model_defines.h` and `model_features.h` are compile-time
+configuration values, not reusable logic; they follow AR-17. Product source and
+configuration `.c`/`.h` files other than examples live under
+`Projects/<PRODUCT>/Src/`; `Examples/` stays outside `Src/`.
 
 ## AR-08 — Public headers are self-contained
 
@@ -116,6 +129,64 @@ Unit tests exercise production code through its public API and injected fakes.
 Integration tests may use platform code, but production sources MUST NOT be
 compiled differently for tests. Test-only build flags may not alter framework
 logic.
+
+## AR-15 — Share code only after compatibility is proven
+
+Code moves to `Platform/Common/` or a family `Common/` directory only when:
+
+1. The behavior is the same on at least two supported targets.
+2. The shared code has no per-MCU conditional compilation.
+3. Its memory layout, runtime, and error behavior are compatible.
+4. Tests or hardware evidence cover every target that uses it.
+5. Ownership and promotion are documented.
+
+Sharing only because two MCUs use the same CPU core, vendor, or product family
+is forbidden. The default location for new code is the exact MCU directory.
+Runtime sharing (`syscalls.c`, `sysmem.c`, retarget) additionally requires
+compatible heap and I/O behavior; GCC/Newlib runtime does not imply a Keil
+runtime.
+
+## AR-16 — Third-party platform files are provenance-tracked
+
+Every vendor, SDK, CMSIS, startup, linker, or runtime file added under
+`Platform/` MUST be recorded in `Platform/THIRD_PARTY.md` in the same change,
+with its source, version, modifications, and license status.
+
+Vendor code stays separate from framework-owned platform backends. It MUST NOT
+be edited without recording the modification and its reason, and it MUST NOT be
+mistaken for code owned by this project.
+
+**Check:** manifest diff review; file provenance review.
+
+## AR-17 — Project model configuration headers
+
+Compile-time product configuration uses two project-owned headers selected by
+the build target:
+
+- `Projects/<PRODUCT>/Src/model_defines.h` defines the required `MODEL_*`
+  values and includes `common/model_defines_base.h` after its values.
+- `Projects/<PRODUCT>/Src/model_features.h` defines the required
+  `MODEL_FEATURE_*` boolean flags and includes `model_defines.h` and
+  `common/model_features_base.h`.
+
+Rules:
+
+- The base headers under `Framework/Inc/common/` declare and validate the
+  contract with `#error` checks; required values have no silent defaults.
+- Project headers contain portable scalar configuration macros only. They MUST
+  NOT include platform, vendor, BSP, or other project headers, expose MCU
+  types, pins, or registers, or contain logic.
+- Framework code includes only `"model_defines.h"` and/or
+  `"model_features.h"`; it MUST NOT `#if` on a project name or board name.
+- Platform, HAL backend, and BSP targets MUST NOT include project model
+  configuration headers or receive the project configuration include path.
+- Each build target selects exactly one `Projects/<PRODUCT>/Src/` include
+  directory and defines `EF_EXPECTED_PROJECT_ID`; the base header requires
+  `MODEL_PROJECT_ID` to match it.
+- Host tests use an explicit host configuration (for example
+  `Projects/HOST_TEST/Src/`) through the same contract.
+
+**Check:** build target include paths, header contract validation, review.
 
 ## Enforcement status
 

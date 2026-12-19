@@ -22,6 +22,13 @@ Rows may include headers from columns marked **Allowed**. Columns marked
 | Project / main         | Any layer (composition root)                      | — (but keep it thin)                                |
 | Tests                  | Code under test, fakes, test framework            | Production `main.c`; test hooks in production code  |
 
+**Project model configuration contract (D-016 / AR-17).** Every framework layer
+may include only the selected project's `model_defines.h` and
+`model_features.h` as portable compile-time configuration. Platform, MCU driver,
+HAL backend, and BSP code MUST NOT include them or receive the project
+configuration include directory. The headers must contain scalar macros only
+and must not include platform, vendor, BSP, or other project headers.
+
 ## 2. What each boundary means
 
 ### 2.1 HAL Interface boundary
@@ -91,7 +98,7 @@ reusable logic. A board constant is prefixed `BSP_`.
 
 ### 2.6 Project boundary
 
-`Projects/<PRODUCT>/main.c` is the composition root. It is allowed to include
+`Projects/<PRODUCT>/Src/main.c` is the composition root. It is allowed to include
 everything it wires: platform backend, BSP, devices, managers, application.
 That does not make it a good place for logic. Keep it to:
 
@@ -102,6 +109,17 @@ That does not make it a good place for logic. Keep it to:
 
 If `main.c` grows business logic, that logic belongs in a manager or the
 application.
+
+The project also owns `Src/model_defines.h` and `Src/model_features.h` under
+`Projects/<PRODUCT>/` (D-016). These files are compile-time configuration, not
+reusable logic: they define every required `MODEL_*` value and
+`MODEL_FEATURE_*` flag and include the base contract headers after the values.
+Each build target selects exactly one `Projects/<PRODUCT>/Src/` configuration
+directory and defines `EF_EXPECTED_PROJECT_ID`; the base header rejects a
+mismatching `MODEL_PROJECT_ID`. Host tests use an explicit host configuration
+under `Projects/HOST_TEST/Src/`. Project source such as `main.c`, model
+headers, and other product `.c`/`.h` files live under `Src/`; `Examples/` stays
+outside `Src/`.
 
 ## 3. Type ownership
 
@@ -115,6 +133,7 @@ Each type has exactly one owner. Do not redefine another layer's types.
 | `Mng_*`              | Manager                  | `Mng_System_t`, `Mng_Comm_t`                                    |
 | `App_*`              | Application              | `App_Context_t`, `App_State_t`                                  |
 | `BSP_*`              | BSP                      | `BSP_LED_STATUS_PIN`, `BSP_Button_Init`                         |
+| `MODEL_*` / `MODEL_FEATURE_*` | Project model configuration | `MODEL_LED_COUNT`, `MODEL_FEATURE_USART_LOG` |
 | `STM32F4_*`          | STM32F4 platform         | `STM32F4_GPIO_Ops`, backend-private types                       |
 | Driver-specific      | MCU Driver               | Existing register-level driver API, refactored per module       |
 
@@ -153,8 +172,8 @@ include directories will be scoped:
 framework_headers     INTERFACE Framework/Inc (public headers only)
 framework_core        PUBLIC   framework_headers (implementation)
 platform_stm32f4      PUBLIC   framework_headers
-                      PRIVATE  Platform/STM32/STM32F4/Driver/Inc
-                      PRIVATE  Platform/STM32/STM32F4/HAL
+                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/Driver/Inc
+                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/HAL
 bsp_nucleo_f446re     PRIVATE  platform + BSP
 app_nucleo_f446re     PRIVATE  framework_core + project + BSP + platform
                                (composition root only)
@@ -164,6 +183,11 @@ Platform links `framework_headers`, not the `framework_core` implementation.
 Because framework targets never receive platform include directories, a framework
 include of a platform header fails to compile. This is the primary mechanical
 enforcement.
+
+For model configuration, only the framework/test targets that consume the
+headers receive the selected `Projects/<PRODUCT>/Src` include directory; platform
+and BSP targets must not receive it. CMake validates `EF_PROJECT` and the
+presence of both model headers at configure time.
 
 ### 5.2 CI checks (planned)
 
@@ -193,10 +217,12 @@ There are no standing exceptions. A temporary exception requires:
 2. An entry in [07-decision-log.md](07-decision-log.md).
 3. A rule-compliant alternative if one exists.
 
-Legacy driver code imported during M1 is exempt from **style** standards until
-its module is refactored, but it is never exempt from the architecture boundary:
+All project-owned driver code follows the coding standard and is never exempt
+from the architecture boundary. Third-party vendor files recorded in
+`Platform/THIRD_PARTY.md` may keep their upstream style; they may not leak MCU
+headers into `Framework/`.
 
-> Legacy code may be ugly; it may not leak MCU headers into `Framework/`.
+> Third-party code may keep its upstream style; it may not leak MCU headers into `Framework/`.
 
 ## 7. Common violations and fixes
 

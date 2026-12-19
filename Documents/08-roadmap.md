@@ -80,31 +80,38 @@ before refactoring.
 
 **Scope:**
 
-- Receive the CubeIDE project, `.ioc`, startup file, linker script, and
-  examples.
+- Receive the driver source set, startup, linker scripts, runtime, and examples.
 - Inventory every module: files, public API, dependencies, polling/IRQ/DMA
   mode, custom changes, known issues, and exercising example.
-- Move drivers, CMSIS, startup, and system files into `Platform/STM32/STM32F4/`
-  with behavior unchanged.
+- Move drivers, device header, startup, linker, and system files into
+  `Platform/STM32/STM32F4/STM32F446RE/`, with GCC startup/linker under their
+  compiler subdirectories; move GCC/Newlib runtime to
+  `Platform/Common/Runtime/GCC/Newlib/`. Keep behavior unchanged.
 - Make the CubeIDE project reference the shared source tree, not a copy.
-- Build, flash, and exercise the delivered examples.
-- Tag `driver-baseline`.
+- Add the Keil project and toolchain-specific startup/scatter/retarget.
+- Add a dedicated baseline integration test under
+  `Tests/Integration/NUCLEO_F446RE/`.
+- Build, flash, and exercise the test and examples in both IDEs.
+- Tag `driver-baseline` on the merge commit with checksum evidence after
+  maintainer authorization.
 
 **Task branch:** `refactor/driver-intake`.
 
 **Exit criteria:**
 
-1. Inventory and baseline record are complete.
+1. Inventory, migration research, and baseline record are complete.
 2. Moves are behavior-preserving and reviewable with file diffs, content
-   comparison, and `git log --follow`.
+   comparison, and build evidence.
 3. CubeIDE builds the shared tree; no duplicate source.
-4. The examples flash and behave as before.
-5. Commit changes are grouped logically. Commits and tags are created only when
+4. Keil builds the shared C sources; no duplicate source.
+5. The baseline test and examples flash and behave as before in both IDEs.
+6. Commit changes are grouped logically. Commits and tags are created only when
    the maintainer authorizes them; otherwise the commit plan and pending state
    are recorded.
-6. `driver-baseline` is tagged only after authorization and a passed audit.
-7. No framework file includes a platform or vendor header.
-8. Audit passes.
+7. `driver-baseline` is an annotated tag on the merge commit, with checksum
+   evidence, created only after authorization and a passed audit.
+8. No framework file includes a platform or vendor header.
+9. Audit passes.
 
 ## 5. M2 — Common foundation and RCC baseline
 
@@ -200,10 +207,12 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 - Prepare the `Projects/NUCLEO_F446RE/Keil/` structure and document the
   transition; a complete Keil project is not required.
 
-**M4-B — Keil transition (later):**
+**M4-B — Keil environment (later):**
 
-- Add the Keil project as the target STM32 development environment.
+- M1 adds a Keil verification project for the imported baseline.
+- M4-B turns Keil into the maintained STM32 development environment.
 - Verify build, flash, and debug behavior on NUCLEO-F446RE.
+- Add Keil build verification to CI or the documented release procedure.
 - Keil becomes a maintained environment only after this verification.
 
 **M4-C — CMake STM32 target (later):**
@@ -225,7 +234,7 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 
 **Order:** USART → SPI → I2C.
 
-**Scope per module:** legacy driver review, HAL contract, STM32F4 backend, BSP
+**Scope per module:** existing driver review, HAL contract, STM32F4 backend, BSP
 update, target verification, host tests for protocol/device logic, docs, audit.
 
 **Exit criteria:** each module meets the per-module definition of done in this
@@ -285,16 +294,16 @@ cannot satisfy the checksum gates.
 
 **Depends on:** M4-C for firmware artifacts, M8 for stable application behavior.
 
-**Checksum principle (fixed):** two independent clean debug builds must produce
-the same canonical artifact checksum. The algorithm, canonical HEX
+**Checksum principle (fixed):** two independent clean builds must produce the
+same canonical artifact checksum. The algorithm, canonical HEX
 representation, and normalization rules are decided by OD-11; SHA-256 is the
 working candidate.
 
 **Pipeline scope (once a maintained firmware CI build exists):**
 
 1. Static checks, host tests, firmware cross build.
-2. Debug build pass 1; collect `.hex`, `.elf`, `.map`.
-3. Checksum pass 1 with a manifest (commit, board, config, toolchain).
+2. Build pass 1; collect `.hex`, `.elf`, `.map`.
+3. Checksum pass 1 with a manifest (commit, board, toolchain).
 4. Clean rebuild pass 2; recompute and compare; mismatch fails.
 5. Optional ARMClang parity.
 6. Bootloader path, when used.
@@ -320,7 +329,7 @@ and archive evidence.
 
 A module is done only when all applicable items are complete:
 
-1. Legacy code reviewed; reference manual and errata checked.
+1. Existing code reviewed; reference manual and errata checked.
 2. MCU-specific API behind the platform boundary; no MCU type leaks.
 3. HAL interface designed and reviewed before backend code (where portable).
 4. Backend implements required ops or returns `FW_STATUS_NOT_SUPPORTED`.

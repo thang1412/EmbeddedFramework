@@ -67,9 +67,14 @@ EmbeddedFramework/
 ├── Framework/              # Portable code: no MCU or platform headers
 │   ├── Inc/{app,dev,mng,hal,common}/
 │   └── Src/{app,dev,mng,common}/
-├── Platform/               # MCU-specific implementation
-│   ├── STM32/STM32F4/{CMSIS,Driver,HAL,Startup,System}/
-│   ├── STM32/STM32G4/{CMSIS,Driver,HAL,Startup,System}/
+├── Platform/               # Platform-specific implementation
+│   ├── THIRD_PARTY.md      # Vendor/CMSIS/startup/linker/runtime provenance
+│   ├── Common/Runtime/{GCC/Newlib,ARMClang/Retarget}/
+│   ├── CMSIS/Core/Include/
+│   ├── CMSIS/Device/ST/STM32F4xx/{Include,Source}/
+│   ├── STM32/STM32F4/Common/
+│   ├── STM32/STM32F4/STM32F446RE/{Driver,HAL,Startup/{GCC,ARMClang},System,Linker/{GCC,ARMClang}}/
+│   ├── STM32/STM32G4/Common/
 │   └── ESP32/ESP32S3/{HAL,System}/
 ├── BSP/                    # Board pin maps and board initialization
 ├── Projects/               # Entry point + build configuration per product
@@ -86,8 +91,11 @@ EmbeddedFramework/
 ```
 
 `Framework/Inc/hal/` is the MCU-agnostic interface. `Platform/**/HAL/` is the
-implementation. `Projects/` contains only the entry point and build
-configuration of a product; no framework logic.
+framework-owned backend that implements it on top of the MCU driver; it is not
+the vendor ST HAL. Imported vendor, CMSIS, startup, linker, and runtime files are
+recorded in [Platform/THIRD_PARTY.md](Platform/THIRD_PARTY.md). `Projects/`
+contains only the entry point and build configuration of a product; no
+framework logic.
 
 ## Build environments
 
@@ -113,6 +121,10 @@ on CubeIDE; it does not require CubeIDE/Keil/CMake parity. See
 - [plans/](plans/) — transient task plans; the active task plan owns execution
   status and evidence.
 - [Documents/08-roadmap.md](Documents/08-roadmap.md) — stable M0–M10 roadmap.
+- [Documents/09-project-creation-guide.md](Documents/09-project-creation-guide.md) —
+  creating CubeIDE/Keil project wrappers and platform ports.
+- [Documents/10-vendor-low-level-setup.md](Documents/10-vendor-low-level-setup.md) —
+  choosing and validating vendor startup, linker, CMSIS, and runtime files.
 - [Documents/README.md](Documents/README.md) — architecture and design docs.
 - [rules/README.md](rules/README.md) — mandatory project rules, including the
   team loop.

@@ -23,7 +23,7 @@ EmbeddedFramework/
 ├── Framework/                     # Portable; must not include Platform/, CMSIS, vendor SDK
 │   ├── Inc/
 │   │   ├── app/                   # App_* public API
-│   │   ├── common/                # FW_* types, status, compiler helpers, config
+│   │   ├── common/                # FW_* types, status, compiler helpers, model config base
 │   │   ├── dev/                   # Dev_* device APIs
 │   │   ├── hal/                   # HAL interface contracts (headers only)
 │   │   └── mng/                   # Mng_* manager APIs
@@ -33,22 +33,28 @@ EmbeddedFramework/
 │       ├── dev/                   # Device implementation
 │       └── mng/                   # Manager implementation
 │
-├── Platform/                      # Everything MCU-specific
+├── Platform/                      # Platform-specific implementation
+│   ├── THIRD_PARTY.md             # Vendor/CMSIS/startup/linker/runtime provenance
+│   ├── Common/
+│   │   └── Runtime/
+│   │       ├── GCC/Newlib/        # GCC syscalls + sysmem
+│   │       └── ARMClang/Retarget/ # ARMClang retarget (populated per decision)
+│   ├── CMSIS/
+│   │   ├── Core/Include/          # ARM CMSIS Core
+│   │   └── Device/ST/STM32F4xx/
+│   │       ├── Include/           # ST device/system headers
+│   │       └── Source/            # Optional ST system source
 │   ├── STM32/
 │   │   ├── STM32F4/
-│   │   │   ├── CMSIS/             # CMSIS device headers
-│   │   │   ├── Driver/
-│   │   │   │   ├── Inc/           # Register-level driver headers
-│   │   │   │   └── Src/           # Register-level driver sources
-│   │   │   ├── HAL/               # HAL backends + platform headers for binding
-│   │   │   ├── Startup/           # Startup assembly, vector table
-│   │   │   └── System/            # System clock/init support, linker scripts as needed
-│   │   └── STM32G4/                # Same layout as STM32F4 (future)
-│   │       ├── CMSIS/
-│   │       ├── Driver/{Inc,Src}/
-│   │       ├── HAL/
-│   │       ├── Startup/
-│   │       └── System/
+│   │   │   ├── Common/            # Only proven-shared F4 code
+│   │   │   └── STM32F446RE/       # One directory per MCU
+│   │   │       ├── Driver/{Inc,Src}/  # Driver + device header
+│   │   │       ├── HAL/           # Framework HAL backend, not vendor ST HAL
+│   │   │       ├── Startup/{GCC,ARMClang}/  # Startup + vector table per compiler
+│   │   │       ├── System/        # Clock/system init
+│   │   │       └── Linker/{GCC,ARMClang}/   # .ld / .sct per toolchain
+│   │   └── STM32G4/
+│   │       └── Common/            # Shared G4 support; MCU dirs added later
 │   └── ESP32/
 │       └── ESP32S3/
 │           ├── HAL/               # HAL backends implemented with ESP-IDF
@@ -61,10 +67,19 @@ EmbeddedFramework/
 │
 ├── Projects/                      # Entry point + build configuration per product
 │   ├── NUCLEO_F446RE/
-│   │   ├── main.c                 # Composition root
+│   │   ├── Src/                   # Product source and configuration
+│   │   │   ├── main.c             # Composition root
+│   │   │   ├── model_defines.h    # Project model values (validated)
+│   │   │   └── model_features.h   # Project feature flags (validated)
+│   │   ├── Examples/              # Hardware examples
 │   │   ├── CubeIDE/               # Transitional CubeIDE project files
-│   │   ├── Keil/                  # Optional Keil project files
+│   │   ├── Keil/                  # Target Keil project files
 │   │   └── CMake/                 # CMake project target (executable, linker script)
+│   ├── HOST_TEST/
+│   │   └── Src/
+│   │       ├── main.c             # Host-test entry placeholder
+│   │       ├── model_defines.h    # Host test model values
+│   │       └── model_features.h   # Host test feature flags
 │   └── ESP32S3_BOARD/
 │       └── ESP-IDF/               # ESP-IDF project configuration
 │
@@ -87,8 +102,9 @@ EmbeddedFramework/
 ```
 
 This is the **target layout**, not a snapshot of the bootstrap commit. Some
-planned files (for example `Projects/NUCLEO_F446RE/main.c`, BSP sources, and
-CMake target files) appear here before they exist. Directories created during
+planned files (for example BSP sources and CMake target files) appear here
+before they exist; project `Src/main.c` placeholders now exist for the active
+projects. Directories created during
 bootstrap contain `.gitkeep` so they survive in Git; remove a `.gitkeep` when
 the directory has real files and the placeholder is no longer needed.
 
@@ -115,19 +131,56 @@ modules.
 One directory per MCU family. Everything that knows register names, vendor
 headers, or vendor SDK calls belongs here.
 
-- `Driver/Inc` and `Driver/Src` — register-level drivers. Imported existing code
-  goes here during M1.
-- `HAL/` — HAL backend implementations plus any platform headers the BSP or
-  composition root needs to bind an ops table and context. Those headers are
-  never included by framework code. The backend includes the HAL interface and
-  the MCU driver; it never includes Device, Manager, Application, or BSP code.
-- `CMSIS/` — CMSIS device support.
-- `Startup/` — startup assembly and vector table.
-- `System/` — system initialization and, where conventional for the platform,
-  linker scripts.
+The platform has three levels:
 
-Adding a new MCU family means adding a sibling directory, not editing an
-existing one.
+- `Platform/Common/` — portable runtime/support proven across targets;
+- `Platform/CMSIS/` — CMSIS Core and ST device support, split by owner;
+- `Platform/<VENDOR>/<FAMILY>/<MCU>/` — actual MCU implementation.
+
+A family directory has:
+
+- `Common/` — only code proven compatible across that family.
+- `<MCU>/` — one directory per exact MCU. The first is `STM32F446RE`.
+
+An MCU directory owns:
+
+- `Driver/{Inc,Src}/` — register-level drivers and the device header.
+- `HAL/` — framework HAL backend implementations plus platform headers used for
+  binding.
+- `Startup/{GCC,ARMClang}/` — startup and vector table for this MCU, by
+  compiler.
+- `System/` — clock/system initialization for this MCU.
+- `Linker/{GCC,ARMClang}/` — memory layout for this MCU (`.ld` for GCC, `.sct`
+  for ARMClang/Keil).
+
+`HAL/` is framework-owned adaptation code that implements the contracts in
+`Framework/Inc/hal/` using the MCU driver. It is **not** a copy of the vendor ST
+STM32 HAL. If vendor ST HAL is ever introduced, it is third-party code recorded
+in `Platform/THIRD_PARTY.md` and kept in its own directory; it does not replace
+the framework backend.
+
+`Platform/CMSIS/Core/Include/` holds ARM CMSIS Core. `Platform/CMSIS/Device/ST/`
+holds ST device/system support, with include and source files separated. The two
+are separate because their owner, version, and license differ. The current
+F446RE baseline uses its own device header under `Driver/Inc/`; no CMSIS Core
+or ST CMSIS Device file is imported.
+
+`Platform/Common/Runtime/GCC/Newlib/` holds GCC/Newlib `syscalls.c` and
+`sysmem.c`. `Platform/Common/Runtime/ARMClang/Retarget/` is reserved for a
+portable ARMClang retarget if P4 proves one; otherwise the retarget stays in the
+Keil project. Runtime is shared only while its heap and retarget behavior is
+proven compatible; a per-MCU override is allowed. Keil runtime is a separate
+decision and must not reuse the newlib files automatically. GCC/Newlib never
+implies ARMClang/Keil compatibility.
+
+Every imported vendor, CMSIS, startup, linker, or runtime file is recorded in
+`Platform/THIRD_PARTY.md` in the same change, with source, version, and
+modifications.
+
+Do not share a startup, linker, device header, or system file between two MCUs
+by accident. Promote code to `Common/` only when compatibility is proven, not
+merely because the MCUs share a CPU core or product family (AR-15). Adding a
+new MCU adds a sibling directory; it does not edit the first MCU.
 
 ### 2.3 `BSP/`
 
@@ -143,14 +196,19 @@ gets a new BSP directory.
 
 ### 2.4 `Projects/`
 
-A project is a product build: entry point, composition, and build files. It may
-contain:
+A project is a product build: entry point, composition, and build files. Its
+`Src/` directory owns product source and configuration:
 
-- `main.c` — composition root.
-- Product-specific `config.h` / configuration headers.
-- `CubeIDE/`, `Keil/`, `CMake/`, or `ESP-IDF/` build projects.
+- `Src/main.c` — composition root.
+- `Src/model_defines.h` and `Src/model_features.h` — complete compile-time
+  model configuration validated by `Framework/Inc/common/model_*_base.h`
+  (D-016).
+- Other product-specific `.c`, `.h`, and configuration files in `Src/`.
+- `CubeIDE/`, `Keil/`, `CMake/`, or `ESP-IDF/` build projects as siblings of
+  `Src/`, not parents of source files.
 - A linker script that is specific to the product (if not owned by the
   platform).
+- `Examples/` — optional hardware examples, kept outside `Src/`.
 
 It must not contain:
 
@@ -207,10 +265,21 @@ to the toolchain file.
 | Portable device (LED, button, sensor)     | `Framework/Inc/dev/dev_<x>.h`, `Framework/Src/dev/dev_<x>.c` |
 | Device logic test                         | `Tests/Unit/test_dev_<x>.c`                                 |
 | New HAL contract                          | `Framework/Inc/hal/hal_<periph>.h`                          |
-| STM32F4 HAL backend                       | `Platform/STM32/STM32F4/HAL/stm32f4_hal_<periph>.c`         |
-| STM32F4 register-level driver             | `Platform/STM32/STM32F4/Driver/{Inc,Src}/`                  |
+| STM32F4 HAL backend                       | `Platform/STM32/STM32F4/<MCU>/HAL/<mcu>_hal_<periph>.c`     |
+| STM32F4 register-level driver             | `Platform/STM32/STM32F4/<MCU>/Driver/{Inc,Src}/`            |
+| GCC startup/linker                        | `Platform/STM32/STM32F4/<MCU>/{Startup,Linker}/GCC/`         |
+| GCC/Newlib runtime                        | `Platform/Common/Runtime/GCC/Newlib/`                        |
+| ARMClang startup/scatter                  | `Platform/STM32/STM32F4/<MCU>/{Startup,Linker}/ARMClang/`    |
+| ARMClang runtime/retarget                 | `Platform/Common/Runtime/ARMClang/Retarget/` or the Keil project |
+| CMSIS Core                                | `Platform/CMSIS/Core/Include/`                              |
+| CMSIS Device (ST)                         | `Platform/CMSIS/Device/ST/<family>/{Include,Source}/`       |
+| Vendor ST HAL (only if decided)           | A recorded third-party directory; never silently in `HAL/`   |
+| Board hardware example                    | `Projects/<PRODUCT>/Examples/`                              |
+| Target baseline test                      | `Tests/Integration/<BOARD>/`                                |
 | Board pin map                             | `BSP/<BOARD>/bsp_<board>.h`                                 |
-| Product entry point / backend binding     | `Projects/<PRODUCT>/main.c`                                 |
+| Product entry point / backend binding     | `Projects/<PRODUCT>/Src/main.c`                             |
+| Product model configuration               | `Projects/<PRODUCT>/Src/model_defines.h`, `model_features.h` |
+| Other product source/configuration        | `Projects/<PRODUCT>/Src/`                                   |
 | CMake executable target                   | `Projects/<PRODUCT>/CMake/CMakeLists.txt`                    |
 | Host fake                                 | `Tests/Unit/fakes/` (created when tests start)              |
 | Dependency-check script                   | `Tools/`                                                    |
@@ -230,6 +299,10 @@ to the toolchain file.
 | Common                      | `common_<topic>.{h,c}`                      | `common_status.h`                            |
 | STM32F4 HAL backend         | `stm32f4_hal_<peripheral>.c`                | `stm32f4_hal_gpio.c`                         |
 | Platform driver             | Preserve imported driver name               | `stm32f446xx_gpio_driver.c`                  |
+| Startup                     | `startup_<device>.s`                        | `startup_stm32f446retx.s`                    |
+| Linker / scatter            | `<device>_<region>.ld` / `<device>.sct`     | `STM32F446RETX_FLASH.ld`                     |
+| GCC/Newlib runtime          | Preserve `syscalls.c`, `sysmem.c`           | `Platform/Common/Runtime/GCC/Newlib/syscalls.c` |
+| ARMClang runtime/retarget   | Descriptive; decide in P4                   | `Platform/Common/Runtime/ARMClang/Retarget/` |
 | BSP                         | `bsp_<board>.{h,c}`                         | `bsp_nucleo_f446re.c`                        |
 | Test                        | `test_<unit>.c`                             | `test_dev_led.c`                             |
 | IDE/build project directory | Capitalized environment name                | `CubeIDE/`, `Keil/`, `CMake/`, `ESP-IDF/`    |
@@ -238,7 +311,10 @@ Directories use the existing capitalization:
 
 - Layers: `Framework/`, `Platform/`, `BSP/`, `Projects/`, `Tests/`, `Tools/`,
   `Documents/`, `rules/`, `standards/`, `plans/`.
+- Platform common: `Platform/Common/`, `Platform/CMSIS/Core/`,
+  `Platform/CMSIS/Device/`.
 - MCU family: `STM32F4`, `STM32G4`, `ESP32S3`.
+- Exact MCU: uppercase part number, e.g. `STM32F446RE`, `STM32G407VE`.
 - Board: uppercase with underscores, e.g. `NUCLEO_F446RE`, `ESP32S3_BOARD`.
 
 Do not rename imported driver files just to match a convention. Rename them
@@ -251,10 +327,10 @@ only when the module is refactored, and keep the rename in a separate commit.
 | Build output (`.elf`, `.hex`, `.bin`, `.o`, `.map`, listings) | Ignored; never committed                      |
 | Keil `.uvprojx`, CubeIDE `.project`/`.cproject` | Tracked when the project is maintained                |
 | Keil `.uvoptx`, `.uvguix.*`, J-Link logs | Ignored (user/environment-local)                             |
-| CubeIDE `.metadata/`, `.settings/`, `Debug/`, `Release/` | Ignored                              |
+| CubeIDE `.metadata/`, `.settings/`, `Debug/`, `Output/`  | Ignored                              |
 | ESP-IDF `sdkconfig`                     | Tracked                                                      |
 | ESP-IDF `sdkconfig.old`, `managed_components/`, `build/` | Ignored                            |
-| Vendor CMSIS/startup files              | Tracked deliberately under `Platform/`, with origin noted    |
+| Vendor CMSIS/startup/linker/runtime files | Tracked deliberately under `Platform/`, with origin recorded in `Platform/THIRD_PARTY.md` |
 | Generated code without a toolchain available in CI | Tracked only with a documented generation command     |
 | Local editor/workspace files             | Ignored                                                      |
 
@@ -264,6 +340,7 @@ The shared tree is the source of truth.
 ## 6. Related documents
 
 - [../rules/build-rules.md](../rules/build-rules.md)
+- [../Platform/THIRD_PARTY.md](../Platform/THIRD_PARTY.md)
 - [../standards/cmake-conventions.md](../standards/cmake-conventions.md)
 - [../standards/git-workflow.md](../standards/git-workflow.md)
 - [04-build-system.md](04-build-system.md)

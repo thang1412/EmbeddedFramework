@@ -1,8 +1,9 @@
 # Coding Rules
 
-Mandatory for new and refactored code. Imported legacy code is cleaned module by
-module; see [../Documents/06-development-workflow.md](../Documents/06-development-workflow.md).
-Detailed style is in [../standards/c-coding-standard.md](../standards/c-coding-standard.md).
+Mandatory for all project-owned C code. Third-party vendor files recorded in
+`Platform/THIRD_PARTY.md` keep their upstream style until adapted.
+Detailed style starts at [../standards/c-coding-standard.md](../standards/c-coding-standard.md),
+which links the focused topic files under `standards/c/`.
 
 ## CR-01 — C11, no unguarded compiler extensions
 
@@ -145,6 +146,8 @@ documented effects, and validation.
 
 ## Enforcement
 
-Review plus the build/test pipeline. Once CI exists, warnings, forbidden calls
+Review plus the build/test pipeline. The C style checker
+`Tools/standards/check_c_style.py` mechanically checks the subset defined in
+[../standards/c-coding-standard.md](../standards/c-coding-standard.md). Once CI exists, warnings, forbidden calls
 (for example `malloc` in framework code), and formatting are checked
 automatically. See [README.md](README.md#enforcement).

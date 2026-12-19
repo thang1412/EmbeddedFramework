@@ -1,30 +1,7 @@
 ---
-# Formatting source of truth for hand-written C code.
-# Run: clang-format -i <files>
-Language: Cpp
-BasedOnStyle: LLVM
-
-AccessModifierOffset: -4
-AlignAfterOpenBracket: Align
-AlignConsecutiveMacros: true
-AllowAllArgumentsOnNextLine: false
-AllowAllParametersOfDeclarationOnNextLine: false
-AllowShortBlocksOnASingleLine: Never
-AllowShortCaseLabelsOnASingleLine: false
-AllowShortFunctionsOnASingleLine: None
-AllowShortIfStatementsOnASingleLine: Never
-AllowShortLoopsOnASingleLine: false
-BinPackArguments: false
-BinPackParameters: false
-BreakBeforeBraces: Allman
-ColumnLimit: 100
-DerivePointerAlignment: false
-IndentCaseLabels: true
-IndentWidth: 4
-PointerAlignment: Right
-ReflowComments: true
-SortIncludes: Never
-SpaceAfterCStyleCast: false
-TabWidth: 4
-UseTab: Never
+# Formatting source of truth for hand-written C is Tools/standards/fmt_c_style.py:
+# TAB = 4 columns with the reference column formulas for macros, members, enums,
+# and trailing comments. Keep clang-format disabled so IDE formatting does not
+# rewrite TAB alignment into spaces.
+DisableFormat: true
 ...

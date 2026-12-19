@@ -46,7 +46,7 @@ Implementation is staged:
 ```text
 CMakeLists.txt                          # top level: project, options, subdirectories
 Framework/CMakeLists.txt                # framework_headers + framework_core
-Platform/STM32/STM32F4/CMakeLists.txt   # platform_stm32f4 (M4-C)
+Platform/STM32/STM32F4/STM32F446RE/CMakeLists.txt  # platform_stm32f4 (M4-C)
 BSP/NUCLEO_F446RE/CMakeLists.txt        # bsp_nucleo_f446re (M4-C)
 Projects/NUCLEO_F446RE/CMake/CMakeLists.txt  # app_nucleo_f446re (M4-C)
 Tests/Unit/CMakeLists.txt               # host tests
@@ -135,9 +135,10 @@ endfunction()
 Rules:
 
 - Apply `ef_enable_warnings()` to framework, platform, BSP, and project
-  targets. Legacy imported drivers may start without `-Werror`; that exception
-  is recorded per module and removed when the module is refactored.
-- Do not globally set `CMAKE_C_FLAGS`, `CMAKE_C_FLAGS_DEBUG`, or similar.
+  targets. Third-party vendor files may keep a documented exception until
+  adapted; project-owned drivers use the same warning profile as framework code.
+- Do not globally set `CMAKE_C_FLAGS`, per-configuration flag variables, or
+  similar.
 - Target-specific CPU, FPU, and ABI flags belong to the platform target:
 
 ```cmake
@@ -179,15 +180,15 @@ target_compile_options(platform_stm32f4 PUBLIC
 
 `CMakePresets.json` will define at least:
 
-| Preset          | Purpose                                   | Stage       |
-| --------------- | ----------------------------------------- | ----------- |
-| `host-debug`    | Host tests, debug, `EF_BUILD_TESTS=ON`     | M4          |
-| `host-release`  | Host tests, optimized                      | M4          |
-| `f446-debug`    | NUCLEO-F446RE cross build, debug            | M4-C later  |
-| `f446-release`  | NUCLEO-F446RE cross build, release          | M4-C later  |
+| Preset | Purpose                                   | Stage       |
+| ------ | ----------------------------------------- | ----------- |
+| `host` | Host tests, `EF_BUILD_TESTS=ON`           | M4          |
+| `f446` | NUCLEO-F446RE cross build                 | M4-C later  |
 
-M4 requires only the host presets. Cross presets are added when the CMake STM32
-target is completed; CubeIDE remains the STM32 build environment until then.
+There is one build configuration per target; releases are traced by tag rather
+than a separate build configuration. M4 requires only the host preset. The
+cross preset is added when the CMake STM32 target is completed; CubeIDE remains
+the STM32 build environment until then.
 
 - Build directories follow `build/<preset>/` and are ignored by Git.
 - Presets do not contain absolute machine paths.
@@ -219,7 +220,23 @@ by an ESP-IDF component under
 `Projects/ESP32S3_BOARD/ESP-IDF/`. The top-level CMake file must not attempt to
 configure or wrap ESP-IDF.
 
-## 11. Anti-patterns
+## 11. Project model configuration
+
+- The top-level `EF_PROJECT` cache string selects one directory under
+  `Projects/`; configure resolves `Projects/<PROJECT>/Src/` and fails when
+  `EF_PROJECT` is empty/unset by a consuming target, contains invalid
+  characters, or lacks `Src/model_defines.h` or `Src/model_features.h`.
+- Expose the selected `Projects/<PROJECT>/Src/` directory through an INTERFACE
+  config target or target-scoped `target_include_directories`; never use global
+  `include_directories()` and never give the directory to platform or BSP
+  targets.
+- Supply `EF_EXPECTED_PROJECT_ID` as a documented target compile definition
+  matching the project header's `MODEL_PROJECT_ID`.
+- Presets pass `EF_PROJECT=NUCLEO_F446RE` for the STM32F446RE cross build and
+  `EF_PROJECT=HOST_TEST` for host tests; each build directory holds one
+  selected project configuration.
+
+## 12. Anti-patterns
 
 | Anti-pattern                                     | Why                                                         |
 | ------------------------------------------------ | ----------------------------------------------------------- |
@@ -233,16 +250,20 @@ configure or wrap ESP-IDF.
 | Putting linker scripts in the toolchain file     | Toolchain is reusable; board layout is project-specific     |
 | Building tests in a cross build                  | Cannot execute; wrong compiler and runtime                  |
 | Duplicating source lists in IDE and CMake        | Drift; one copy is always stale                             |
+| Global project-config include path               | Leaks project configuration to platform/BSP targets         |
+| Multiple `Projects/<PRODUCT>/Src` directories on one include path | Ambiguous selection; wrong model config may compile |
 
-## 12. Review checklist
+## 13. Review checklist
 
 - [ ] New files are in the correct layer target.
 - [ ] Target include visibility matches the dependency matrix.
 - [ ] No global include/link/flag settings.
 - [ ] No globbed sources.
 - [ ] C11 with extensions off.
-- [ ] Warnings applied; legacy exceptions documented.
+- [ ] Warnings applied; third-party exceptions documented.
 - [ ] Platform settings are target-scoped.
 - [ ] Tests are host-only and registered with CTest.
 - [ ] Build works from a clean directory with a preset.
 - [ ] IDE projects list the same shared source files.
+- [ ] One `EF_PROJECT` config directory is scoped to model-config consumers;
+      platform/BSP do not receive it; `EF_EXPECTED_PROJECT_ID` matches.

@@ -23,6 +23,11 @@
 6. **No silent behavior changes.** If a refactor changes timing, defaults, or
    error behavior, that is a functional change and must be called out and
    tested.
+7. **Verify the baseline before editing.** Before modifying code or build
+   configuration under `Platform/`, `Framework/`, or `Projects/`, build the
+   affected maintained project(s) in each maintained toolchain on the unchanged
+   tree, confirm the baseline result and checksums, and record them (BR-19). A
+   failing baseline is a blocker, not a state to edit over.
 
 ### 1.1 Team loop (mandatory)
 
@@ -65,12 +70,11 @@ The first workflow is special: importing the existing STM32F446RE code.
 
 ### 3.1 Collect
 
-1. Receive the CubeIDE project: `Core/Inc`, `Core/Src`, `Drivers/`, `.ioc`,
-   startup file, linker script, and examples.
-2. Copy it into a scratch location. Do not work directly in the delivered
-   folder.
+1. Receive the source project: driver and device-header sources, startup files,
+   linker scripts, runtime files, project files, and examples.
+2. Copy it into a scratch location. Do not work directly in the source folder.
 3. Record the compiler/IDE version, board revision, and exact commit/archive
-   name of the delivered code.
+   name of the input code.
 
 ### 3.2 Inventory
 
@@ -89,8 +93,11 @@ module is refactored. Do not start rewriting before the inventory is complete.
 ### 3.3 Import
 
 1. Move register-level drivers into
-   `Platform/STM32/STM32F4/Driver/{Inc,Src}`.
-2. Move CMSIS and startup/system files into their platform directories.
+   `Platform/STM32/STM32F4/STM32F446RE/Driver/{Inc,Src}`.
+2. Move startup/linker files into the compiler/toolchain subdirectories of the
+   MCU, and runtime into the matching runtime directory. Import CMSIS into
+   `Platform/CMSIS/` only when it is actually required and recorded in
+   `Platform/THIRD_PARTY.md`.
 3. Keep file contents and behavior unchanged in the move commit. Fix only
    include paths that are required because of the new location.
 4. Make the CubeIDE project reference the shared tree rather than a copy.
@@ -104,7 +111,7 @@ module is refactored. Do not start rewriting before the inventory is complete.
 - After maintainer authorization and a passed audit, tag the commit
   `driver-baseline`. If commits or tags are not authorized, record the commit
   grouping and tag plan in the active task plan.
-- Record the exact build steps and baseline evidence in the active plan's
+- Record the build commands and baseline evidence in the active plan's
   baseline record.
 - Only now start the module workflow below.
 
@@ -113,7 +120,7 @@ module is refactored. Do not start rewriting before the inventory is complete.
 Every peripheral module follows the same eight steps. A step is complete only
 when its output exists.
 
-### Step 1 — Inspect the legacy code
+### Inspect the existing driver code
 
 - Map public API, call sites, and state.
 - Identify hidden dependencies on generated code or board pins.
@@ -121,7 +128,7 @@ when its output exists.
 
 Output: a short inventory entry and a list of behavior that must be preserved.
 
-### Step 2 — Check the reference manual and datasheet
+### Check the reference manual and datasheet
 
 - Confirm register semantics, clock requirements, errata, and reset values.
 - Do not trust old comments blindly; verify against the current silicon
@@ -130,7 +137,7 @@ Output: a short inventory entry and a list of behavior that must be preserved.
 
 Output: notes in the module README or the corresponding design document.
 
-### Step 3 — Refactor the driver API
+### Refactor the driver API
 
 - Keep register-level code in `Platform/`.
 - Remove framework types from the driver and vendor types from the framework.
@@ -141,7 +148,7 @@ Output: notes in the module README or the corresponding design document.
 Output: a driver that compiles under the platform build, with its public header
 free of framework dependencies.
 
-### Step 4 — Design the HAL interface
+### Design the HAL interface
 
 - Add `Framework/Inc/hal/hal_<periph>.h` only if the peripheral is portable.
 - Define ops, handle, status behavior, ownership, and ISR/blocking contract.
@@ -152,7 +159,7 @@ free of framework dependencies.
 
 Output: a reviewed interface and, if applicable, a fake ops table for tests.
 
-### Step 5 — Implement the backend
+### Implement the backend
 
 - Add `Platform/**/HAL/<mcu>_hal_<periph>.c`.
 - Translate portable requests into driver calls.
@@ -165,7 +172,7 @@ Output: a reviewed interface and, if applicable, a fake ops table for tests.
 Output: an ops table exported for the composition root and a backend that
 compiles with warnings enabled.
 
-### Step 6 — Target verification
+### Target verification
 
 - Build with the maintained target build (CubeIDE now; Keil during the target
   transition; CMake STM32 build at M4-C or later).
@@ -177,7 +184,7 @@ compiles with warnings enabled.
 
 Output: a hardware verification note in the commit message or module README.
 
-### Step 7 — Host unit tests and fakes
+### Host unit tests and fakes
 
 - Add a fake ops table for the HAL.
 - Test device logic and protocol logic without hardware.
@@ -190,7 +197,7 @@ Output: a hardware verification note in the commit message or module README.
 Output: tests under `Tests/Unit/`, runnable with CTest once the M4 host build
 lands.
 
-### Step 8 — Document, commit, review
+### Document, commit, review
 
 - Update the module documentation, HAL design notes, and the active plan's phase
   document.
@@ -257,7 +264,7 @@ active plan may add phase-specific acceptance items and evidence requirements.
 3. Import or implement the register-level drivers.
 4. Implement each supported HAL backend.
 5. Create `BSP/<BOARD>/` for the physical board.
-6. Create `Projects/<PRODUCT>/` with a composition root and build files.
+6. Create `Projects/<PRODUCT>/` with a `Src/` composition root and build files.
 7. Reuse Application, Manager, Device, and HAL interfaces unchanged.
 8. Record every framework change the port required; those changes are
    architecture feedback, not routine porting work.
@@ -266,7 +273,7 @@ active plan may add phase-specific acceptance items and evidence requirements.
 
 - Temporary debt is allowed only when it is explicit: record what, why, and
   when it will be removed.
-- A style exception for imported legacy code ends when that module is
+- A style exception for third-party code ends when that module is
   refactored.
 - Architecture exceptions require a decision-log entry and an end milestone.
 - Never let an exception become invisible by leaving it only in a chat or a

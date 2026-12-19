@@ -1,0 +1,205 @@
+/**
+ * @file    stm32f446xx_pwr_driver.c
+ * @brief   STM32F446RE PWR driver implementation.
+ * @ingroup platform_stm32f4
+ */
+
+#include "stm32f446xx_pwr_driver.h"
+
+/* One entry for PWR: hangs on APB1 */
+
+static const PeriClock_t PWR_ClockTable[] =
+{
+	{ PWR, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_PWR, RCC_APB1RSTR_PWRRST },
+};
+
+Status_t PWR_PeriClockControl(uint8_t EnorDi)
+{
+	// PWR hangs on APB1. PWREN is RCC_APB1ENR bit 28.
+	return PERIPH_CLOCK_CONTROL(PWR_ClockTable, PWR, EnorDi);
+}
+
+/* Regulator control */
+
+Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator)
+{
+	// LPDS is PWR_CR bit 0. Only Stop mode reads it, so the single bit is the whole setup and
+	// the neighboring fields keep their value
+	return PeriEnable(&PWR->CR, PWR_CR_LPDS,
+		(Regulator == PWR_REGULATOR_LOWPOWER) ? ENABLE : DISABLE);
+}
+
+/* PVD (Programmable Voltage Detector) */
+
+Status_t PWR_PVDConfig(uint8_t Level)
+{
+	if (Level > PWR_PVD_LEVEL_7)
+	{
+		return STATUS_ERROR;
+	}
+
+	// PLS is PWR_CR [7:5]. PVDE is left alone, so programming a new threshold does not switch a
+	// running detector off and on again
+	return ModifyField(&PWR->CR, PWR_CR_PLS, 3U, Level);
+}
+
+Status_t PWR_PVDCmd(uint8_t EnorDi)
+{
+	return PeriEnable(&PWR->CR, PWR_CR_PVDE, EnorDi);
+}
+
+uint8_t PWR_GetPVDOutputLevel(void)
+{
+	// PVDO is driven by the hardware comparison, so this reads CSR and writes nothing
+	return GetFlagStatus(&PWR->CSR, PWR_FLAG_PVDO);
+}
+
+/* Wakeup pin */
+
+Status_t PWR_WakeupPinCmd(uint8_t EnorDi)
+{
+	// EWUP1 is PWR_CSR bit 8: the WKUP1 pin on PA0 as a Standby wakeup source
+	return PeriEnable(&PWR->CSR, PWR_CSR_EWUP1, EnorDi);
+}
+
+/* Brown-out reset (BOR) */
+
+Status_t PWR_BORConfig(uint8_t EnorDi)
+{
+	// BRE is PWR_CSR bit 9. The threshold comes from the option bytes, this bit only decides
+	// whether a BOR event resets the MCU
+	return PeriEnable(&PWR->CSR, PWR_CSR_BRE, EnorDi);
+}
+
+/* Flag helpers */
+
+uint8_t PWR_GetFlagStatus(uint32_t Flag)
+{
+	// PWR is one fixed instance and CSR is read only, so only the flag mask reaches the primitive
+	return GetFlagStatus(&PWR->CSR, Flag);
+}
+
+Status_t PWR_ClearFlag(uint32_t Flag)
+{
+	Status_t ret;
+
+	// CWUF and CSBF are rc_w1: the flag clears on a write of 1, so the mask has to reach the
+	// register as a 1 instead of through a read-modify-write that writes 0 back
+	if ((Flag & PWR_FLAG_WUF) != 0U)
+	{
+		ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
+		if (ret != STATUS_OK)
+		{
+			return ret;
+		}
+	}
+
+	if ((Flag & PWR_FLAG_SBF) != 0U)
+	{
+		return InsertBits(&PWR->CR, (1U << PWR_CR_CSBF));
+	}
+
+	return STATUS_OK;
+}
+
+/* Low-power mode entry */
+
+Status_t PWR_EnterSleepMode(uint8_t Regulator)
+{
+	Status_t ret;
+
+	(void)Regulator;
+	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	ret = PWR_RegulatorLowPowerConfig(PWR_REGULATOR_ON);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// SLEEPDEEP = 0 keeps WFI in Sleep: the clocks stay on and any interrupt wakes the core
+	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, DISABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	__asm volatile ("wfi" : : : "memory");
+	return STATUS_OK;
+}
+
+Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT)
+{
+	Status_t ret;
+
+	//1. the regulator is the one thing Stop mode latches on entry
+	ret = PWR_RegulatorLowPowerConfig(Regulator);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	//2. PDDS = 0 selects Stop over Standby
+	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	//3. Clear a wakeup flag a previous wakeup left set, so the entry is not judged by stale state
+	ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	//4. SLEEPONEXIT decides whether the core sleeps again as soon as the wakeup handler returns
+	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPONEXIT, (SLEEPONEXIT != 0U) ? ENABLE : DISABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	//5. SLEEPDEEP = 1 is what turns WFI into Stop instead of Sleep
+	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	__asm volatile ("wfi" : : : "memory");
+	return STATUS_OK;
+}
+
+Status_t PWR_EnterStandbyMode(void)
+{
+	Status_t ret;
+
+	// Standby switches the regulator off, so there is no regulator choice to make here
+	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// CWUF is rc_w1 and a leftover wakeup flag would end the entry immediately
+	ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// waking from Standby restarts the MCU, so the return below is never observed
+	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	__asm volatile ("wfi" : : : "memory");
+	return STATUS_OK;
+}

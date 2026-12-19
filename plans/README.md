@@ -77,8 +77,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-No active task plan. M0 is formally closed; `master` is the stable trunk.
-The M1 task plan is created when M1 starts.
+| Plan      | Status     | Scope                                                        |
+| --------- | ---------- | ------------------------------------------------------------ |
+| _none_    | —          | The prior task plan is closed; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

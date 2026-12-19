@@ -1,0 +1,230 @@
+# NUCLEO-F446RE Baseline Integration Test
+
+Target verification for the imported STM32F446RE driver baseline.
+
+## 1. Purpose
+
+This test is separate from the hardware examples. It proves that the shared
+platform tree builds from one source set, runs on the board, and preserves the
+imported baseline behavior in both CubeIDE and Keil.
+
+The test is not a full peripheral regression. SPI, I2C, TIM, DMA, ADC, CRC, and
+PWR remain covered by the examples until their framework modules are refactored.
+
+## 2. Prerequisites
+
+- NUCLEO-F446RE board and its on-board ST-LINK. Record the board revision.
+- CubeIDE with GNU Arm Embedded, or Keil MDK with ARM Compiler 6 and the
+  STM32F446RETx device pack.
+- Optional USB-to-TTL adapter (3.3 V) for the USART1 check:
+  PA9 (USART1_TX) to adapter RX, PA10 (USART1_RX) to adapter TX, common GND.
+- Bench wiring limited to the LED, user button, and optional USART. Do not
+  connect external high voltage or motor hardware for this test.
+
+## 3. Build gate
+
+Run this gate once in CubeIDE and once in Keil.
+
+| Step | Action | Pass condition | Record |
+| ---- | ------ | -------------- | ------ |
+| B1 | Open the project under `Projects/NUCLEO_F446RE/` | Project opens without missing-source errors | IDE and project path |
+| B2 | Select the project configuration | Configuration exists and targets STM32F446RE | Configuration name |
+| B3 | Clean and rebuild the shared tree | 0 errors; 0 unresolved symbols | Build log |
+| B4 | Inspect the source list | Exact approved source set; one startup; matching runtime; no duplicate copy | Source-list screenshot or export |
+| B5 | Inspect artifacts | `.elf` (CubeIDE) or `.axf` (Keil) produced; `.hex` present when output conversion is configured | Artifact names, Flash/RAM usage |
+| B6 | Review warnings | Every warning is recorded against the accepted baseline; no new unaccepted warning | Warning summary |
+| B7 | Check includes | No framework code reaches a platform, CMSIS, or vendor header directly or transitively | Include-graph result |
+
+A build with errors, missing/extra sources, duplicate driver copies, a mismatched
+startup/runtime choice, or an unrecorded new warning does not pass the gate.
+
+### 3.1 Source-set check (B4)
+
+The source list must be compared line by line with the approved M1 inventory
+record in the active task plan, not only counted. Pass requires all of the
+following:
+
+- The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
+  I2C, TIM, DMA, ADC, CRC, and PWR.
+- Exactly one selected application source is compiled: `test_baseline.c` for the
+  baseline test, or one example when running an example check.
+- Exactly one startup implementation is compiled for the active toolchain.
+  GCC and ARMClang startup files are never compiled together.
+- Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
+  for Keil.
+- No second copy of driver sources exists under `Projects/` or any IDE project.
+- The device header is included from `Driver/Inc/`, not from a project-local
+  copy.
+
+### 3.2 Include check (B7)
+
+The check covers direct and transitive dependencies, not only a direct grep.
+Framework code must not reach `Platform/`, CMSIS, STM32, or vendor headers
+through any include chain, including public headers included transitively.
+
+```text
+Application / Device -> HAL interface -> ops table
+                                           |
+                                           v
+                              Platform HAL backend -> CMSIS / MCU driver
+```
+
+The HAL interface and every framework layer above it know only the contract.
+The platform HAL backend may include CMSIS, the device header, and the MCU
+driver; framework code may not.
+
+## 4. Flash gate
+
+1. Connect the board through the on-board ST-LINK USB port.
+2. Build and flash the baseline test from the IDE used for the build gate.
+3. Reset the board and observe it through the full prompt and result sequence.
+4. Confirm there is no hard fault, no repeated reset, and no hang in a bounded
+   wait.
+
+Record the IDE, flash tool, board revision, and observed startup behavior.
+
+## 5. Runtime checks
+
+The M1 baseline must not enable the PLL or change the clock tree. The test
+checks the reset clock configuration:
+
+| Item | Expected baseline |
+| ---- | ----------------- |
+| Clock source | HSI |
+| HSI frequency | 16 MHz |
+| PLL | Disabled |
+| AHB prescaler | /1 |
+| Expected SYSCLK | 16 MHz |
+| Expected HCLK | 16 MHz |
+
+If a later baseline changes the clock configuration, update this table and the
+T3 expected values in the same change; do not change the nature of the test.
+
+| ID | Check | Method | Expected pass result | Evidence |
+| -- | ----- | ------ | -------------------- | -------- |
+| T1 | Driver version | Read `Driver_GetVersion()` | Actual and expected `0x00010000` match | USART line or debugger value |
+| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 50% of `HCLK/10000` (polling overhead at 1 us resolution in the current build configuration); if DWT is unavailable, report it and pass on return | USART line or scope |
+| T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | Printed SYSCLK = 16 MHz and HCLK = 16 MHz match the table above | USART line or debugger values |
+| T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
+| T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
+| T6 | USART (optional) | USART1, 115200 8N1, PA9/PA10; host receives the report | Text is readable with no framing errors | Serial capture |
+
+T6 is optional for the bench run. The test emits T6 INFO only when USART1
+initializes and accepts the output; this does not prove that an adapter is
+connected. T6 is informational and is not counted in the mandatory summary.
+USART1 on PA9/PA10 is **not** the ST-LINK Virtual COM Port; the VCP uses
+USART2 on PA2/PA3. Use a separate USB-to-TTL adapter for T6, or skip T6.
+Without the adapter, T1-T4 still decide the mandatory baseline result and T5 is
+optional; note that T6 was not run.
+
+### 5.1 Button check procedure (T5)
+
+PC13 (B1) is active-low. The NUCLEO-F446RE has an external pull-up on the
+button circuit; internal pull-up is optional. Do not configure pull-down.
+
+1. Initialize PC13 as an input, using floating or internal pull-up.
+2. Read the released state and confirm it is 1.
+3. Before the prompt, PA5 stays off for 1 s to separate the T5 phase from the
+   T4 pattern. Then prompt for a button press and wait for an optional bounded
+   window (10 s). At the start of the prompt PA5 turns on and stays on while
+   waiting. No press in the window is `SKIP`, never a failure and never an
+   infinite wait; PA5 turns off on timeout.
+4. Debounce the signal and confirm a stable transition from 1 to 0.
+5. If pressed, PA5 stays on while held. Wait for release, confirm a stable
+   return to 1; a release timeout is `FAIL` because the button check was
+   attempted.
+6. The LED turns off after release, then the final PASS/FAIL pattern starts.
+7. Record the observed levels and any timeout.
+
+### 5.2 UART report format
+
+When USART1 is connected, the test prints one line per check, then a summary:
+
+```text
+NUCLEO-F446RE baseline test
+T1 version: actual=0x00010000 expected=0x00010000 [PASS]
+T2 systick: reload=15999 delay10ms_cycles=160000 delay100us_cycles=1600 [PASS]
+T3 clock: sysclk=16000000 hclk=16000000 [PASS]
+T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=32000000 [PASS]
+T5 button: idle=1 expected=1 (optional)
+T5 button (optional): press B1 within 10 s; skip otherwise
+T5 button: LED on while waiting
+T5 button: no press within 10 s [SKIP]
+T6 uart: info USART1 115200 8N1 (host log is the check)
+SUMMARY: 4/4 mandatory checks passed
+OPTIONAL: T5 button=SKIP
+RESULT: PASS
+```
+
+`RESULT: FAIL mask=0x...` identifies the failed mandatory T1–T4 bit or an
+attempted T5 failure (bit 4). T1–T4 are mandatory; T5 is optional when not
+pressed; T6 is observational.
+
+## 6. Pass/fail indication
+
+The baseline test must provide a visible result without a serial adapter.
+Frequencies below are complete on/off cycles, not edge rates:
+
+| State | ON | OFF | Cycle frequency |
+| ----- | -- | --- | --------------- |
+| PASS | 500 ms | 500 ms | 1 Hz |
+| FAIL | 100 ms | 100 ms | 5 Hz |
+
+The USART summary reports failed checks as a bit mask (`mask=0x...`: T1 bit 0
+through T5 bit 4). T5 skipped because no button was pressed does not affect the
+PASS pattern; an attempted T5 that never releases sets bit 4 and selects the
+FAIL pattern.
+
+## 7. Bench run and report
+
+The maintainer runs this checklist on the real board after both IDE builds pass
+and the task plan is ready for hardware verification.
+
+Report the following back to the task plan:
+
+```text
+Board revision:
+ST-LINK / probe:
+CubeIDE + compiler version:
+Keil + ARM Compiler 6 version:
+Device pack version:
+Build result (CubeIDE / Keil):
+Warnings (accepted baseline / new):
+Source-list check B4:
+Include check B7:
+Artifact names / Flash usage / RAM usage:
+Flash result:
+T1 version:
+T2 SysTick:
+T3 SYSCLK / HCLK:
+T4 PA5:
+T5 PC13 released / pressed / released:
+T6 USART:
+Overall: PASS / FAIL
+Notes:
+```
+
+## 8. Build environments
+
+- CubeIDE project under `Projects/NUCLEO_F446RE/CubeIDE/`.
+- Keil project under `Projects/NUCLEO_F446RE/Keil/`.
+- Test source: `Tests/Integration/NUCLEO_F446RE/test_baseline.c`.
+- Both wrappers always list the baseline test, all examples under
+  `Projects/NUCLEO_F446RE/Examples/`, and the product `Src/main.c`
+  composition-root file, and include exactly one of them in the build. The
+  baseline test is the default included source.
+- CubeIDE selects the included source with the `excluding` attribute of the
+  `Tests/Integration/NUCLEO_F446RE`, `Examples`, and `Src` source entries
+  (right-click a file > Resource Configurations > Exclude from Build).
+- Keil selects the included source with per-file **Include in Target Build** in
+  Options for File > Properties (`<IncludeInBuild>0</IncludeInBuild>` for every
+  file that is not the active one).
+- Switch examples one at a time: exclude the previous source, include the
+  selected one, clean rebuild, and check the build log lists only that
+  application source.
+- Same test source; no forked driver code.
+
+## 9. Evidence
+
+Record board revision, tool versions, build logs, flash result, observed
+pass/fail output, and the completed report above in the active M1 plan.

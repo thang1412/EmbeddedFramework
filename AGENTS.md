@@ -52,7 +52,7 @@ English. Conversation may be Vietnamese; durable repo content is English
   vendor headers.
 - No MCU-specific type, register, pin enum, IRQ number, or vendor status may
   appear in a framework public header.
-- Only the composition root (`Projects/<PRODUCT>/main.c`) binds a concrete
+- Only the composition root (`Projects/<PRODUCT>/Src/main.c`) binds a concrete
   backend to a HAL handle. Devices receive handles and resources as parameters.
 - BSP contains board wiring/configuration only. Projects contain composition and
   build files only.
@@ -71,9 +71,16 @@ English. Conversation may be Vietnamese; durable repo content is English
 - Validate parameters at the public boundary.
 - Document task/ISR context and blocking behavior.
 - No direct `printf`/stdio in framework code.
-- Use `.clang-format`; do not hand-format a file differently.
-- Follow [standards/c-coding-standard.md](standards/c-coding-standard.md) and
-  [standards/error-handling.md](standards/error-handling.md).
+- Use `Tools/standards/fmt_c_style.py` TAB layout rules (TAB = 4 columns) and
+  `Tools/standards/check_c_style.py`; do not hand-format a file differently.
+- Follow the C standard through its selector
+  [standards/c-coding-standard.md](standards/c-coding-standard.md) and load only
+  the topic under [standards/c/](standards/c/) that matches the work; also
+  follow [standards/error-handling.md](standards/error-handling.md).
+- Run `python Tools/standards/check_c_style.py --fix` (or
+  `fmt_c_style.py --write` then `check_c_style.py`) for changed project-owned C
+  code and paste the real output in the report (see
+  [Tools/standards/README.md](Tools/standards/README.md)).
 
 ## 5. Repository map
 
@@ -82,7 +89,7 @@ English. Conversation may be Vietnamese; durable repo content is English
 | `Framework/`          | Portable Application, Manager, Device, HAL interface, Common    |
 | `Platform/`           | MCU-specific drivers and HAL backends                          |
 | `BSP/`                | Board pin maps and board initialization                         |
-| `Projects/`           | Product entry point and build configuration                     |
+| `Projects/`           | Product source under `Src/`, wrappers and build configuration   |
 | `Tests/Unit/`         | Host tests with fake HAL ops                                    |
 | `Tests/Integration/`  | Target/hardware tests                                           |
 | `Tools/`              | Host-side scripts and CI helpers                                |
@@ -111,6 +118,11 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
   belongs to this task; do not edit another task's plan. If a task has no
   branch, record a documented exception in its plan.
 - Research before editing; cite sources for hardware behavior.
+- Before editing code or build configuration under `Platform/`, `Framework/`,
+  or `Projects/`, build the affected maintained project(s) from the unchanged
+  tree in every maintained toolchain and record the baseline result and
+  checksums (BR-19). If the baseline fails, stop and record the blocker instead
+  of editing over an unverified state.
 - Update phase status in the active plan only at phase boundaries. Keep scope,
   tests, risks, and acceptance criteria explicit.
 - Implement in small logical changes. Keep moves, refactors, behavior changes,
@@ -155,6 +167,125 @@ plan before claiming a build capability.
   [standards/cmake-conventions.md](standards/cmake-conventions.md) once they
   exist. CI must run the same commands as local development.
 
+### Current NUCLEO_F446RE local build procedure
+
+Before any edit under `Platform/`, `Framework/`, or `Projects/`, run the
+unchanged baseline build in both maintained toolchains and record the build log
+and `Output/` checksums (BR-19). If either baseline fails, stop and record the
+blocker before editing. After an edit, run two clean builds per toolchain; the
+second run must report `CHECKSUM MATCH (content)` in
+`Output/checksum-compare.txt`. Full shell and IDE-GUI instructions for agents
+and human users, including arbitrary project/workspace/config parameters, are
+in [Tools/build/README.md](Tools/build/README.md).
+
+For any project under `Projects/<PRODUCT>/`, discover the parameters from the
+project files instead of copying the NUCLEO example blindly:
+- `<PROJECT_DIR>` = `Projects/<PRODUCT>/CubeIDE`; `<PROJECT_NAME>` = `<name>` in
+  `.project`; `<CONFIG>` = the single `<configuration name="...">` read from
+  `.cproject` (do not record or assume a profile label); `<WORKSPACE>` = any
+  writable workspace directory.
+- CubeIDE generic clean build:
+  `stm32cubeidec.exe -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -cleanBuild "<PROJECT_NAME>/<CONFIG>"`.
+  For a new/empty workspace add `-import "<PROJECT_DIR>"` using a native Windows
+  path from cmd/PowerShell (or import once in the GUI); `-import D:/...` from
+  Git Bash fails. There is one build configuration: `Debug/` is the toolchain
+  intermediate/flash-load directory; `Output/` is the versioned distribution
+  directory; no build-profile label is recorded in artifacts or metadata.
+- Keil generic clean rebuild from `<KEIL_DIR>` in a Windows working directory:
+  `UV4.exe -r "<PROJECT_FILE>" -t "<TARGET_NAME>" -j0 -o "<BUILD_LOG>"` where
+  `<TARGET_NAME>` comes from `<TargetName>` in the `.uvprojx` (omit `-t` only
+  when one target). `Debug/` remains the debug/flash image directory and
+  `Output/` the versioned distribution directory; if another target is added
+  later, give it its own output directory.
+- The project batch `Projects/<PRODUCT>/Build_<MCU>.bat` takes
+  `<toolchain> <artifact_dir> <output_dir>` and passes `--model-header`
+  (`Src/model_defines.h`), `--artifact-base`, `--mcu`, `--board`, `--role`, and
+  the matching output directory; there is no configuration-profile argument. See
+  [Tools/build/README.md](Tools/build/README.md) for the complete Git Bash,
+  cmd.exe, PowerShell, and IDE-GUI matrix and troubleshooting.
+
+On the current Windows workstation:
+- CubeIDE build executable:
+  `C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe`;
+  pre-imported workspace:
+  `C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1`.
+- Keil MDK executable: `C:\Keil_v5\UV4\UV4.exe`.
+- `Build_STM32F446RE.bat` runs automatically as the post-build step.
+- `<CONFIG>` in the CubeIDE commands is the single `<configuration name="...">`
+  read from `.cproject`; do not record a profile label in documentation or
+  metadata.
+
+CubeIDE clean build — Git Bash:
+
+```sh
+"/c/ST/STM32CubeIDE_2.1.1/STM32CubeIDE/stm32cubeidec.exe" -nosplash \
+  -application org.eclipse.cdt.managedbuilder.core.headlessbuild \
+  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" \
+  -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+CubeIDE clean build — cmd.exe (one line):
+
+```bat
+"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_m1" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+CubeIDE clean build — PowerShell:
+
+```powershell
+& "C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash `
+  -application org.eclipse.cdt.managedbuilder.core.headlessbuild `
+  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" `
+  -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+- The workspace must already contain the imported `NUCLEO_F446RE` project. If
+  it is missing, import `Projects/NUCLEO_F446RE/CubeIDE` once in CubeIDE GUI
+  or a native Windows shell; do not pass `-import D:/...` from Git Bash
+  (Eclipse parses `D:` as a URI scheme and aborts with rc 13).
+- Do not run headless while the project is open in the CubeIDE GUI.
+- Bound the run with a timeout; a failed headless build can linger after
+  `Saving workspace`. Stop only the process you started.
+- From Git Bash calling `cmd.exe`, use `//c` (not `/c`) to avoid MSYS path
+  conversion; put commands with spaces/quotes in a `.bat`.
+
+Keil clean rebuild — cmd.exe:
+
+```bat
+cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil
+"C:\Keil_v5\UV4\UV4.exe" -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
+```
+
+Keil clean rebuild — Git Bash (bridge through `cmd.exe //c`; paths have no
+spaces in this form):
+
+```sh
+cmd.exe //c 'cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil && C:\Keil_v5\UV4\UV4.exe -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log'
+```
+
+For paths with spaces, write a temporary `.bat` with the two lines above and
+run `cmd.exe //c '<path-to-bat>'`.
+
+Keil clean rebuild — PowerShell:
+
+```powershell
+Set-Location 'D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil'
+& 'C:\Keil_v5\UV4\UV4.exe' -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
+```
+
+- Do not invoke `UV4.exe` directly from Git Bash: MSYS path conversion and
+  working-directory casing change AXF debug metadata/checksum.
+- Read `build.log`; `UV4` can return exit code 1 when warnings exist. Require 0
+  errors and the accepted warning baseline (currently 0 warnings).
+- There is one CubeIDE build configuration and one Keil target
+  (`NUCLEO_F446RE`); `Debug/` holds intermediates and the file loaded for
+  debugging/flashing, while `Output/` holds versioned artifacts for
+  distribution and tag-traceable release.
+- Verify `Projects/NUCLEO_F446RE/CubeIDE/Output/checksum-compare.txt` and
+  `Projects/NUCLEO_F446RE/Keil/Output/checksum-compare.txt`. For NUCLEO_F446RE,
+  Keil accepts `-t NUCLEO_F446RE`; fresh workspace import with a native Windows
+  `-import` path is verified.
+
 Never fabricate a tool result. If a toolchain is missing, report that and
 either install it with permission or leave the phase blocked.
 
@@ -168,13 +299,41 @@ Activation is staged:
 - **M10:** checksum and reproducibility gates activate once a maintained
   firmware CI build exists.
 
+Local transition rule (D-015):
+
+- A commit that changes code or maintained build configuration includes one
+  `Checksum:` trailer per maintained toolchain, generated by the per-MCU
+  `Build_<MCU>.bat` from the built artifact content. Documentation-only and
+  comment-only commits are exempt.
+- Do not fabricate a checksum. If the build cannot run, record the blocker and
+  leave the commit unverified.
+- Artifact names follow D-017: `<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>`
+  with the packed-BCD `MODEL_VERSION` from `Projects/<PRODUCT>/Src/model_defines.h`.
+  There is one build configuration; `Debug/` is the intermediate/flash-load
+  directory and `Output/` is the versioned distribution directory traced by
+  tags. `build-info.json` has no configuration-profile field; each toolchain's
+  `modelversion_checksum` is `<MODEL_VERSION>_<HEX_XOR16>`.
+- Checksum trailers omit configuration-profile labels:
+  `Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B`,
+  `Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B`.
+- Every merge into `master` creates an annotated checksum tag on the merge
+  commit after the merge, with the same checksum evidence. For each maintained
+  project whose Keil `modelversion_checksum` changed since its previous project
+  tag, also create one annotated project tag
+  `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` on the merge commit (for
+  example `NUCLEO_F446RE_26121700_064B`; D-017). Keil is the canonical tag
+  authority for the future Keil + Makefile workflow; CubeIDE does not create a
+  separate project tag. Tag creation still requires maintainer authorization.
+- The current local checksum is XOR-16; M10 still decides the SHA-256
+  reproducibility algorithm and gate.
+
 When the checksum pipeline is active:
 
-- The fixed principle is: two independent clean debug builds must produce the
-  same canonical artifact checksum. The algorithm, canonical HEX form, and
+- The fixed principle is: two independent clean builds must produce the same
+  canonical artifact checksum. The algorithm, canonical HEX form, and
   normalization are decided by OD-11; SHA-256 is the working candidate.
-- Build the debug configuration in a clean directory, record the checksum,
-  clean, rebuild independently, and compare checksums.
+- Build the maintained target in a clean directory, record the checksum, clean,
+  rebuild independently, and compare checksums.
 - Fail on mismatch; do not treat the check as informational.
 - When a bootloader is used, build and checksum the bootloader and the
   application **before** merge, then build, checksum, and verify the **merged**

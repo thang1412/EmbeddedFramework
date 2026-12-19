@@ -17,6 +17,8 @@ and changes are written.
 | [06-development-workflow.md](06-development-workflow.md)     | Module migration workflow, review and hardware verification         |
 | [07-decision-log.md](07-decision-log.md)                     | Accepted architecture decisions and their consequences              |
 | [08-roadmap.md](08-roadmap.md)                               | Stable M0–M10 milestone sequence, dependencies, exit criteria        |
+| [09-project-creation-guide.md](09-project-creation-guide.md) | Project wrappers for CubeIDE/Keil/CubeMX, new boards and MCUs       |
+| [10-vendor-low-level-setup.md](10-vendor-low-level-setup.md) | Vendor CMSIS/startup/linker/runtime selection and validation       |
 
 Milestone order lives in [08-roadmap.md](08-roadmap.md). Current execution
 status, task detail, and open questions live in the active task plan under
@@ -40,6 +42,8 @@ Platform bring-up / porting:
 2. [04-build-system.md](04-build-system.md)
 3. [05-repository-layout.md](05-repository-layout.md)
 4. [03-hal-design.md](03-hal-design.md)
+5. [09-project-creation-guide.md](09-project-creation-guide.md)
+6. [10-vendor-low-level-setup.md](10-vendor-low-level-setup.md)
 
 ## Conventions
 

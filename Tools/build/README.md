@@ -1,0 +1,453 @@
+# Build Artifact and Checksum Tools
+
+Host-side scripts that stage final firmware artifacts after a build and record
+their XOR-16 checksums. They do not run on target hardware.
+
+`Tools/build/` is source and is intentionally not ignored. Generated
+`Debug/` and `Output/` directories are ignored instead.
+
+## Entry point
+
+Each MCU/platform has one main post-build batch, named `Build_<MCU>.bat`. The
+current target uses:
+
+```text
+Projects/NUCLEO_F446RE/Build_STM32F446RE.bat
+```
+
+The main batch owns device-specific decisions: MCU/board identity, artifact
+naming, bootloader/merge policy, and future image rules. It calls common child
+tools:
+
+| Child | Responsibility |
+| ----- | -------------- |
+| `stage_artifacts.py` | Copy/rename artifacts, compute XOR-16, write manifest and JSON metadata |
+| `compare_checksums.bat` | Compare two manifests by artifact content checksum, ignoring filenames |
+
+The main batch is the only file the IDE should call. Do not attach the child
+scripts directly to CubeIDE or Keil.
+
+## Layout
+
+```text
+Projects/<PRODUCT>/
+├── Src/                         # product source/configuration (main.c, model headers)
+├── Build_<MCU>.bat              # one post-build entry per product/MCU
+├── CubeIDE/
+│   ├── Debug/                   # intermediates + debug/flash-loadable image
+│   └── Output/                  # versioned distribution artifacts
+└── Keil/
+    ├── Debug/                   # intermediates + debug/flash-loadable image
+    └── Output/                  # versioned distribution artifacts
+```
+
+`Debug/` and `Output/` are generated and ignored. There is **one build
+configuration** per project/toolchain: `Debug/` is the toolchain intermediate
+directory (the location of the ELF/AXF loaded for debugging and flashing),
+while `Output/` contains the versioned artifacts
+(`<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>`) for distribution and tag-traceable
+release. Artifact names carry the model version and checksum, not a
+configuration-profile label; `build-info.json` has no configuration field. If a
+project later adds another target, give that target its own output directory.
+
+## Run
+
+The IDE passes three arguments: toolchain, artifact directory, and output
+directory. From `Projects/NUCLEO_F446RE/`:
+
+```bat
+Build_STM32F446RE.bat cubeide CubeIDE\Debug CubeIDE\Output
+Build_STM32F446RE.bat keil Keil\Debug Keil\Output
+```
+
+CubeIDE runs the main batch as a post-build step. Keil runs it from
+After Build/Rebuild, so both environments produce the same `Output/` contract.
+
+## Local build instructions (agents and users)
+
+These instructions apply to any product project under `Projects/<PRODUCT>/`
+and any shell/workspace. The workflow is parameterized first, followed by the
+verified NUCLEO_F446RE reference example. Current maintained STM32
+verification environments are CubeIDE (transitional) and Keil (target IDE);
+the CMake/Makefile STM32 target is not active yet (M4-C). The future Keil +
+Makefile workflow keeps Keil as the canonical project-tag authority (D-017).
+
+### Rules that apply before and after every build
+
+- **Before editing** code or build configuration under `Platform/`,
+  `Framework/`, or `Projects/`, run the unchanged baseline in every maintained
+  toolchain for the affected project and record the build log and `Output/`
+  checksums (BR-19). If a baseline fails, stop and record the blocker before
+  editing.
+- **After an edit**, run two consecutive clean builds per maintained
+  toolchain. The second run must report `CHECKSUM MATCH (content)` in the
+  project's `Output/checksum-compare.txt`.
+- Keep `Debug/` (toolchain intermediate/debug-flash image) and `Output/`
+  (versioned distribution artifacts) separate. There is one build configuration
+  (release is tracked by tag, not by a profile label); if a project adds another
+  target later, give it its own output directory.
+- Never fabricate results. If a tool/workspace/project is missing, report the
+  blocker or fix the setup explicitly.
+
+### Parameters and how to discover them
+
+| Placeholder | Meaning | How to find it |
+| ----------- | ------- | -------------- |
+| `<PRODUCT>` | Product directory name | `Projects/<PRODUCT>/` |
+| `<PROJECT_DIR>` | CubeIDE project directory (contains `.project`/`.cproject`) | `Projects/<PRODUCT>/CubeIDE/` |
+| `<PROJECT_NAME>` | Eclipse project name (may differ from folder name) | `<name>` in `<PROJECT_DIR>/.project` |
+| `<CONFIG>` | CubeIDE build configuration name | The single `<configuration name="...">` in `<PROJECT_DIR>/.cproject`; read it from the file and do not record it as a profile label in artifacts, metadata, or docs |
+| `<TARGET_NAME>` | Keil target/build name | `<TargetName>` in the `.uvprojx`; the current NUCLEO wrapper has one target, `NUCLEO_F446RE`; use `-t` when multiple targets exist |
+| `<WORKSPACE>` | Any writable CubeIDE workspace directory | Choose a directory; keep a stable workspace outside the repository or use a temp path explicitly |
+| `<CUBEIDE_EXE>` | `stm32cubeidec.exe` executable | Known installation path, `where stm32cubeidec`; current workstation path below |
+| `<UV4_EXE>` | Keil `UV4.exe` executable | Known installation path, `where UV4`; current workstation path below |
+| `<KEIL_DIR>` | Keil project directory (contains `.uvprojx`) | `Projects/<PRODUCT>/Keil/` |
+| `<PROJECT_FILE>` | Keil `.uvprojx` file name or absolute path | `Projects/<PRODUCT>/Keil/<PRODUCT>.uvprojx` (verify actual name) |
+| `<BUILD_LOG>` | Keil build log file | e.g. `build.log` in the Keil project directory or an absolute path |
+| `<OUTPUT_DIR>` | Versioned distribution artifact directory | `Projects/<PRODUCT>/{CubeIDE,Keil}/Output` |
+| `<BUILD_BATCH>` | Project/MCU post-build batch | `Projects/<PRODUCT>/Build_<MCU>.bat` (current: `Projects/NUCLEO_F446RE/Build_STM32F446RE.bat`) |
+
+### CubeIDE headless — generic workflow
+
+Use `-cleanBuild "<PROJECT_NAME>/<CONFIG>"` for an existing workspace that
+already contains the imported project (or after importing once). Use a native
+Windows path for `-import`; passing `-import D:/...` directly from Git Bash
+makes Eclipse parse `D:` as a URI scheme and abort with rc 13.
+
+First-time/new workspace (cmd.exe or PowerShell, native Windows path for
+`-import`):
+
+```bat
+"<CUBEIDE_EXE>" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -import "<PROJECT_DIR>" -cleanBuild "<PROJECT_NAME>/<CONFIG>"
+```
+
+Existing workspace, any shell:
+
+```sh
+# Git Bash (Unix path to the executable is also valid)
+"<CUBEIDE_EXE>" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -cleanBuild "<PROJECT_NAME>/<CONFIG>"
+```
+
+```bat
+rem cmd.exe
+"<CUBEIDE_EXE>" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -cleanBuild "<PROJECT_NAME>/<CONFIG>"
+```
+
+```powershell
+# PowerShell
+& "<CUBEIDE_EXE>" -nosplash `
+  -application org.eclipse.cdt.managedbuilder.core.headlessbuild `
+  -data "<WORKSPACE>" `
+  -cleanBuild "<PROJECT_NAME>/<CONFIG>"
+```
+
+- Quote paths with spaces; use a `.bat` file for complex commands.
+- From Git Bash calling `cmd.exe`, use `cmd.exe //c` (not `/c`) to avoid MSYS
+  path conversion. Keep the Windows shell command free of nested quotes when
+  paths have no spaces, or put it in a `.bat`.
+- Do not run headless while the project is open in the CubeIDE GUI, and do not
+  run two commands concurrently on the same workspace.
+- Bound automated runs with a timeout; a failed headless build can linger after
+  `Saving workspace` — stop only the process you started.
+- Verify the build log says 0 errors/0 warnings/`Build Finished` and check
+  `Output/checksum-compare.txt`.
+- There is one build configuration: `Debug/` is the intermediate/flash-load
+  directory and `Output/` is the versioned distribution directory. Do not create
+  a separate release build configuration; release artifacts are traced by
+  merge/tag policy (D-017).
+
+### Keil headless — generic workflow
+
+Keil selects configuration by target (`-t "<TARGET_NAME>"`; omit `-t` only when
+the project has a single target). Run from the canonical Windows directory
+containing `.uvprojx`; do not invoke `UV4.exe` directly from Git Bash because
+MSYS path conversion and path-casing differences change debug metadata/AXF
+checksums.
+
+cmd.exe:
+
+```bat
+cd /d "<KEIL_DIR>"
+"<UV4_EXE>" -r "<PROJECT_FILE>" -t "<TARGET_NAME>" -j0 -o "<BUILD_LOG>"
+```
+
+PowerShell:
+
+```powershell
+Set-Location '<KEIL_DIR>'
+& '<UV4_EXE>' -r '<PROJECT_FILE>' -t '<TARGET_NAME>' -j0 -o '<BUILD_LOG>'
+```
+
+Git Bash bridge through `cmd.exe //c` (paths without spaces; for paths with
+spaces put the two command lines in a `.bat` and run
+`cmd.exe //c '<path-to-bat>'`):
+
+```sh
+cmd.exe //c 'cd /d <KEIL_DIR> && <UV4_EXE> -r <PROJECT_FILE> -t <TARGET_NAME> -j0 -o <BUILD_LOG>'
+```
+
+- Read `<BUILD_LOG>`; `UV4` can return exit code 1 when warnings exist. Require
+  0 errors and the accepted warning baseline (currently 0 warnings).
+- The project has a single Keil target; if another target is added later, give
+  it its own output directory. `Debug/` stays the intermediate/debug-flash
+  directory and `Output/` the versioned distribution directory.
+- Check `Output/checksum-compare.txt` after two clean rebuilds.
+
+### IDE GUI — human users
+
+CubeIDE:
+
+1. Open STM32CubeIDE and import `<PROJECT_DIR>` (or select the existing project
+   in the chosen workspace).
+2. Select the project's single configuration from `.cproject` and run
+   **Project > Clean...**, then **Build**. The post-build step stages versioned
+   files into `Output/`; `Debug/` holds the image loaded for debugging/flashing.
+3. Confirm 0 errors/0 warnings and check `Output/checksum-compare.txt`. Repeat
+   clean + build once more; the second run must show
+   `CHECKSUM MATCH (content)`.
+4. Close the project before an agent runs the headless command on the same
+   workspace.
+
+Keil:
+
+1. Open `<PROJECT_FILE>` and select target `<TARGET_NAME>`.
+2. Run **Project > Rebuild all target files**. The After Build step runs the
+   project batch and stages files into that target's output directory.
+3. Check `<BUILD_LOG>` for 0 errors/0 warnings and verify the target's
+   `Output/checksum-compare.txt` after a second rebuild shows
+   `CHECKSUM MATCH (content)`.
+
+### Switching the active application source
+
+Both wrappers always list every application source that has a `main()` — the
+integration test, each example, and the product `Src/main.c` slot — and include
+exactly one of them in the build:
+
+- CubeIDE: the source entries for `Tests/Integration/<BOARD>`, `Examples`, and
+  `Src` are always present. Unselected files are named in the entry `excluding`
+  attribute (`01_LedToggle.c|...`). To build `08_USART.c`, remove it from the
+  `Examples` exclusion list and add `test_baseline.c` to the test entry's
+  exclusion list; alternatively right-click a file and use
+  **Resource Configurations > Exclude from Build**.
+- Keil: group `Application` holds `test_baseline.c` (included) and the
+  `Src/main.c` slot (excluded); group `Examples` holds the nine examples, all
+  with **Include in Target Build** cleared (`<IncludeInBuild>0</IncludeInBuild>`
+  in each `FileOption`). Right-click a file > **Options for File...** >
+  **Properties** to tick or clear it.
+- `Src/main.c` is listed before the composition root exists; it stays excluded
+  until the file is created and selected.
+- Only one `main()` may be compiled at a time: two included application
+  sources fail at link time.
+
+### Post-build staging for another product/MCU
+
+Each product/MCU needs its own `Projects/<PRODUCT>/Build_<MCU>.bat` wrapper
+(see [Documents/09-project-creation-guide.md](../../Documents/09-project-creation-guide.md)
+and [Documents/04-build-system.md](../../Documents/04-build-system.md)). The
+IDE passes three arguments: `<toolchain> <artifact_dir> <output_dir>`. The
+wrapper must pass `--model-header` pointing to
+`Projects/<PRODUCT>/Src/model_defines.h`, the correct `--mcu`, `--board`,
+`--artifact-base`, and the matching `<output_dir>`. `stage_artifacts.py` is
+generic; it fails if the model header is missing or its version fields are not
+valid packed BCD. Use the project creation guide when adding a new product or
+MCU; keep `Debug/` intermediates separate from `Output/` distribution artifacts
+and give any future added target its own output directory.
+
+### Verified NUCLEO_F446RE reference example
+
+On the current Windows workstation:
+
+- `<CUBEIDE_EXE>` = `C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe`
+- Existing imported `<WORKSPACE>` =
+  `C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1`
+- `<UV4_EXE>` = `C:\Keil_v5\UV4\UV4.exe`
+- `<PROJECT_DIR>` = `Projects/NUCLEO_F446RE/CubeIDE`; `<PROJECT_NAME>` =
+  `NUCLEO_F446RE`; `<CONFIG>` = the single configuration name read from
+  `.cproject`; `<TARGET_NAME>` = `NUCLEO_F446RE`. `Debug/` holds intermediates
+  and the flash/debug image; `Output/` holds versioned distribution artifacts.
+- `.uvprojx` = `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx`;
+  `<BUILD_LOG>` = `build.log`.
+
+CubeIDE clean build from Git Bash:
+
+```sh
+"/c/ST/STM32CubeIDE_2.1.1/STM32CubeIDE/stm32cubeidec.exe" -nosplash \
+  -application org.eclipse.cdt.managedbuilder.core.headlessbuild \
+  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" \
+  -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+CubeIDE clean build from cmd.exe:
+
+```bat
+"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_m1" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+CubeIDE fresh workspace import from cmd.exe (native Windows `-import` path):
+
+```bat
+"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_generic" -import "D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\CubeIDE" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+```
+
+Keil clean rebuild from cmd.exe:
+
+```bat
+cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil
+"C:\Keil_v5\UV4\UV4.exe" -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
+```
+
+Keil from Git Bash via `cmd.exe //c`:
+
+```sh
+cmd.exe //c 'cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil && C:\Keil_v5\UV4\UV4.exe -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log'
+```
+
+Current verified outputs (single build configuration):
+
+- CubeIDE: `NUCLEO_F446RE_26121700_340B.hex` (`340B`),
+  `NUCLEO_F446RE_26121700_2EEE.elf` (`2EEE`), `CHECKSUM MATCH (content)`.
+- Keil: `NUCLEO_F446RE_26121700_064B.hex` (`064B`),
+  `NUCLEO_F446RE_26121700_3572.axf` (`3572`), `CHECKSUM MATCH (content)`.
+- Canonical D-017 project tag candidate (Keil HEX): `NUCLEO_F446RE_26121700_064B`.
+
+### Common build failures and fixes
+
+| Symptom | Cause / fix |
+| ------- | ----------- |
+| `No file system is defined for scheme: D` or rc 13 from CubeIDE | `-import D:/...` was parsed as a URI from Git Bash; use a native Windows path via cmd/PowerShell or an existing imported workspace |
+| CubeIDE headless hangs after `Saving workspace` | Failed headless run can linger; bound with timeout and stop only the process you started; inspect build log and project config |
+| CubeIDE still runs an old post-build command after `.cproject` edit | Existing workspace/window caches the project configuration; refresh/re-import the project or use a fresh workspace |
+| CubeIDE workspace lock / build rejected | Close the CubeIDE GUI using that workspace or use a separate workspace |
+| CubeIDE `cc1.exe: ... | : Invalid argument` | Two include directories were merged into one `.cproject` `listOptionValue`; each directory needs its own entry |
+| Keil exit code 1 but AXF exists | Read `build.log`; UV4 can return 1 on warnings; require 0 errors and accepted warning baseline |
+| Keil AXF checksum differs between shells | Run from the canonical Windows directory via cmd/PowerShell or a `.bat`; do not invoke `UV4.exe` directly from Git Bash |
+| `ERROR: model header not found` / `missing MODEL_VERSION_*` / non-BCD | Point `--model-header` at `Projects/<PRODUCT>/Src/model_defines.h`; define complete packed-BCD `MODEL_VERSION_*` fields |
+| No `NUCLEO_*_<checksum>.hex` in Output | Check the post-build hook/batch, the configuration's artifact directory, and that HEX conversion is enabled |
+
+## Checksum definition
+
+The local artifact checksum is:
+
+- **algorithm:** XOR-16 over raw file bytes;
+- **word order:** little-endian 16-bit words;
+- **padding:** a final partial word is zero-padded;
+- **format:** four uppercase hexadecimal digits;
+- **scope:** the file content, never its filename.
+
+The checksum is a simple bootloader-oriented integrity value, not a
+cryptographic digest. SHA-256 remains the working candidate for the later M10
+reproducibility gate; it is not used for the current artifact filename.
+
+## Artifact naming
+
+The compiled model version and the artifact content checksum are part of the
+filename:
+
+```text
+<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>
+```
+
+Example:
+
+```text
+NUCLEO_F446RE_26121700_A24F.hex
+NUCLEO_F446RE_26121700_B7C1.elf
+NUCLEO_F446RE_26121700_A24F.map
+```
+
+`MODEL_VERSION` is the eight packed-BCD digits `YYMMDDBB` read from
+`Projects/<PRODUCT>/Src/model_defines.h` (`MODEL_VERSION_YEAR`, `MONTH`, `DAY`,
+`BUILD`). There is one build profile: the filename carries model version and
+checksum (no configuration-profile label); `Debug/` is the
+intermediate/flash-load directory and `Output/` is the versioned distribution
+directory. The HEX and
+executable checksum their own content; the MAP uses the HEX checksum as a build
+identifier. Do not put the git commit or a timestamp in the filename. The full
+commit, dirty flag, toolchain, role, sizes, `model_version`, per-toolchain
+`modelversion_checksum` (`<MODEL_VERSION>_<HEX_XOR16>`), and checksums are
+recorded in `build-info.json`; there is no `config` field. The canonical
+per-project merge tag uses the Keil HEX checksum (D-017).
+
+Staging fails when `--model-header` is missing, not found, lacks a
+`MODEL_VERSION_*` field, or has a non-BCD version field; it never silently
+falls back to an unversioned filename.
+
+When a bootloader exists, use distinct roles such as `boot`, `app`, and
+`merged`. The per-MCU batch is the place to add the merge step; it must not be
+hidden in a generic script.
+
+## Output contract
+
+Each `Output/` contains:
+
+- canonical HEX, executable (`.elf`/`.axf`), and a map file when the toolchain
+  produces one;
+- artifact filenames carrying the XOR-16 content checksum;
+- `checksums.xor16` in `<checksum> *<filename>` form;
+- `build-info.json` with provenance and artifact records;
+- `checksums.previous.xor16` after the second build;
+- `checksum-compare.txt` with `MATCH`, `DIFF`, or `BASELINE_CREATED`.
+
+The comparison uses the checksum values of the file contents, not the artifact
+names. A `DIFF` after a source change is normal. A `DIFF` between two clean
+builds of the same commit and toolchain is a reproducibility failure and must
+be investigated. Because XOR-16 is weak, a match is evidence of identical
+local output, not a cryptographic guarantee.
+
+## Commit and tag evidence
+
+After building the maintained toolchains, print the trailers for a code-change
+commit or merge tag:
+
+```bat
+Tools\build\checksum_trailer.bat Projects\NUCLEO_F446RE\CubeIDE\Output Projects\NUCLEO_F446RE\Keil\Output
+```
+
+Example output (no configuration-profile field):
+
+```text
+Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+Checksum: cubeide NUCLEO_F446RE_26121700_2EEE.elf xor16=2EEE
+Checksum: keil NUCLEO_F446RE_26121700_3572.axf xor16=3572
+Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
+```
+
+Add these lines to the commit footer. The merge tag uses the same evidence for
+the merged source. For each maintained project whose Keil
+`modelversion_checksum` changed since its previous project tag, the merge commit
+gets one annotated project tag named
+`<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` (current example
+`NUCLEO_F446RE_26121700_064B`; D-017). Keil is the canonical tag authority;
+CubeIDE does not create a separate project tag. A code-change commit without a
+build checksum is incomplete; do not copy values from another build.
+
+## CI/CD direction
+
+This is local build evidence and a CI building block, not the M10
+reproducibility gate. M10 still requires two independent clean builds with the
+same canonical artifact checksum, plus recorded manifests and bootloader
+pre/post-merge images when a bootloader is used. SHA-256 remains the working
+candidate for M10; OD-11 defines the final canonical form.
+
+Research references used for the structure:
+
+- Arm Keil µVision User guide, After Build/Rebuild external tools:
+  https://support.arm.com/documentation/101407/0543/Dialogs/Project/Options/User
+- LinuxBoot/heads artifact naming with `git describe` and dirty markers:
+  https://github.com/linuxboot/heads/blob/master/doc/build-artifacts.md
+- ESP-Vision release manifests and `SHA256SUMS`:
+  https://docs.espressif.com/projects/esp-vision/en/latest/esp32s3/how-to/publish-firmware.html
+- Reproducible-builds guidance on timestamps and normalized comparison:
+  https://reproducible-builds.org/docs/
+- Nordic DevZone note that merged HEX images can differ because of timestamps
+  or generated signatures:
+  https://devzone.nordicsemi.com/f/nordic-q-a/106103/merged-hex-file-built-from-the-same-code-base-is-different
+
+## Tool self-tests
+
+`stage_artifacts.py` model-version parsing/staging behavior and
+`checksum_trailer.py` output are covered by:
+
+```sh
+python -m unittest discover -s Tools/build -p "test_*.py"
+```

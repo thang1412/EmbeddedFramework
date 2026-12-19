@@ -48,7 +48,8 @@ M1 uses a normal task branch (`refactor/driver-intake`) and merges into
 4. CubeIDE and Keil reference the shared tree; no duplicate driver source.
 5. The dedicated baseline test passes build gate B1-B7 in both IDEs and the
    maintainer's real-board run passes the T1-T6 checklist (T6 optional).
-6. Examples build, flash, and behave as delivered.
+6. Examples build, flash, and behave as delivered (maintainer waived hardware
+   example runs; build and source-toggle checks remain).
 7. No framework file includes a platform or vendor header.
 8. No IDE-local or build-output file is committed.
 9. `driver-baseline` is created as an annotated tag on the merge commit,

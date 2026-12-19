@@ -11,8 +11,8 @@ framework standards/tooling.
 - Branch: `master`, clean.
 - Custom driver set upstream version 3.0.0; the EmbeddedFramework baseline
   version is reset to 1.0.0. No CubeMX `.ioc`.
-- CubeIDE Debug builds `08_USART.c`; other examples are excluded by the Debug
-  source entries.
+- CubeIDE builds `08_USART.c` in the delivered project; repository wrappers
+  select one application/test/example source at a time.
 - Examples live in `Src/`; startup and linker are GCC/CubeIDE artifacts.
 
 ## 2. Platform layout decision
@@ -79,7 +79,8 @@ The delivered project is GCC-based:
 - startup: GNU assembler syntax;
 - linker: GNU linker script;
 - runtime: newlib `syscalls.c` / `sysmem.c`;
-- debug configuration: Eclipse/CDT managed build with GNU Arm Embedded.
+- build configuration: Eclipse/CDT managed build with GNU Arm Embedded (one
+  build configuration; `Debug/` holds intermediates and the flash-load image).
 
 These files move to:
 
@@ -117,15 +118,15 @@ decision and may live under `Platform/Common/Runtime/ARMClang/Retarget/` if it
 is portable, or in the Keil project if it is not. The choice and the exact
 toolchain files are recorded in `Platform/THIRD_PARTY.md`.
 
-Research decisions still open:
+Research decisions resolved during P1–P4:
 
-1. Use a Keil-compatible startup generated from the GCC vector table or the
-   vendor device-pack startup.
-2. Define the Keil scatter file from the same memory map as the GCC linker
-   script.
-3. Decide whether Keil uses microlib and a minimal retarget, or a full C library
-   retarget.
-4. Record the exact Keil device pack and ARM Compiler 6 version.
+1. Keil uses the vendor device-pack ARMClang startup under
+   `Platform/STM32/STM32F4/STM32F446RE/Startup/ARMClang/`.
+2. The Keil scatter file matches the GCC linker memory map under
+   `Platform/STM32/STM32F4/STM32F446RE/Linker/ARMClang/`.
+3. Keil uses microlib with the minimal ARMClang retarget under
+   `Platform/Common/Runtime/ARMClang/Retarget/`.
+4. The verified Keil device pack is STM32F4xx DFP 2.14.0 with ARM Compiler 6.14.
 
 ## 5. Baseline test
 
@@ -153,12 +154,10 @@ replace the delivered examples; examples verify bus protocols and peer devices.
   refactoring.
 - Shared runtime is allowed only for proven-compatible compiler/runtime
   behavior (AR-15); GCC/Newlib never implies ARMClang/Keil compatibility.
-- Imported driver code keeps its upstream style until that module is
-  refactored; do not run the framework `clang-format` over it.
-- The delivered `standards/` and `standards/tools/` are reference material:
-  `check.py`, `fmt.py`, `test_host.py`, and the driver-specific layout rules.
-  They are not imported into the framework root because they would conflict
-  with the framework rules.
+- Driver code follows the repository C standard under `standards/c/` and
+  passes the TAB formatter/checker in `Tools/standards/` (P5C).
+- External reference standards/tools were used only as research input; the
+  repository owns its standard and tooling under `standards/` and `Tools/`.
 - CI/CD direction:
   - current: documentation checker and Git hygiene;
   - M1: CubeIDE and Keil manual build/flash evidence;

@@ -69,11 +69,16 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 
 ## Build configuration observations
 
-- CubeIDE has `Debug` and `Release` configurations.
-- `Debug` excludes all examples except `08_USART.c`; it builds the driver set,
-  `08_USART`, `syscalls`, and `sysmem`.
-- `Release` includes all `Src` examples; multiple `main` functions may collide.
-  Baseline verification uses `Debug` or one example at a time.
+- CubeIDE has one build configuration; there is no second build profile.
+- The project source entries always list `Examples`, `Src`, and
+  `Tests/Integration/NUCLEO_F446RE`; every application source except the
+  selected one is excluded in the entry `excluding` attribute (default
+  `test_baseline.c`; all nine examples and `Src/main.c` are excluded), so the
+  build compiles the driver set, one application source, `syscalls`, and
+  `sysmem`. Keil lists the same set (`Application` and `Examples` groups) with
+  per-file `IncludeInBuild` values.
+- Distribution artifacts are the versioned files staged in `Output/`; `Debug/`
+  remains the intermediate/flash-load directory.
 - The delivered project compiles with CubeIDE-managed GNU Arm Embedded.
 - No `.ioc` exists; clock/pin setup is written in examples.
 
@@ -120,19 +125,20 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | Drivers, startup, linker, runtime imported | PASS | `b76e10b` |
 | Examples imported | PASS | `b76e10b` |
 | Include paths changed during import | None required | No source edits; includes resolve from planned include paths |
-| CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless Debug build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
+| CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
 | Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |
-| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean Debug build; 15 objects; ELF/HEX; text 8900, data 0, bss 1568 |
+| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean build; 15 objects; ELF/HEX; text 8900, data 0, bss 1568 |
 | Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build from Windows shell; 15 objects; AXF/HEX; Code 16136, RO-data 1612, RW-data 0, ZI-data 1096 |
-| CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; canonical HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
-| Keil post-build artifact staging | PASS | After Build hook; canonical HEX/AXF in `Keil/Output`; `checksums.xor16`, XOR-16 in filenames, `build-info.json` |
-| CubeIDE two-clean-build checksums | PASS — content match | HEX `3748`, ELF `344F`; comparison ignores filenames |
-| Keil two-clean-build checksums | PASS — content match | HEX `4D78`, AXF `8D97`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
+| CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; versioned config-free HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
+| Keil post-build artifact staging | PASS | After Build hook; versioned config-free HEX/AXF in `Keil/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
+| CubeIDE two-clean-build checksums | PASS — content match | Current P5D: HEX `340B`, ELF `2EEE`, `NUCLEO_F446RE_26121700_*`; comparison ignores filenames |
+| Keil two-clean-build checksums | PASS — content match | Current P5D: HEX `064B`, AXF `3572`, `NUCLEO_F446RE_26121700_*`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
 | Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
 | Maintainer real-board T1-T4 + optional T5/T6 run | PASS — UART logic captures | Post-fix no-button run: T1-T4 PASS (T2 `10ms=160217`, `100us=2217` cycles), T5 SKIP, `RESULT: PASS`; button run: T5 `pressed=0 released=1 [PASS]`, optional T5 PASS, `RESULT: PASS`. Board revision and full bench report fields still to record with example runs |
-| `08_USART` flashes and runs | Pending | Hardware note |
-| Additional examples build/run one at a time | Pending | Hardware note |
+| `08_USART` flashes and runs | Waived | Maintainer confirmed example hardware runs are not required; builds recorded |
+| Additional examples build/run one at a time | Waived | Maintainer confirmed example hardware runs are not required; source-toggle/build checks recorded |
 | No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |
+| Wrappers list test, examples, and `Src/main.c` with one included source | PASS | CubeIDE `.cproject` entry `excluding` + clean build (15 objects, no example compiled) + toggle check to `01_LedToggle.c`; Keil `Application`/`Examples` `FileOption` `IncludeInBuild=0` + real-project rebuild after µVision reload (0 errors, 15 units, no example compiled, HEX `064B`, `CHECKSUM MATCH`) + toggle check to `08_USART.c` on a copy of the µVision-normalized project (0 errors, linked, Code 16852); `Src/main.c` composition-root placeholder exists in both NUCLEO_F446RE and HOST_TEST and remains excluded by default |
 | Baseline tagged `driver-baseline` | Pending | Tag record |
 
 ### Keil warning baseline
@@ -153,8 +159,11 @@ The 37-file import was initially byte-identical to the delivered base. Since
 then the source diff is limited to the warning fixes, the SysTick defect
 correction (`SYSTICK_VAL` added; `systick_start()` clears CTRL/CVR and
 COUNTFLAG before enabling; `SysTick_Init()` programs the documented reload
-directly), and the baseline test. The SysTick correction was required after
-the first hardware T2 run measured 18160 cycles for `SysTick_DelayUs(100)`
-(about 1.1 ms) instead of about 100 us; hardware re-verification is pending. A
-new warning in either toolchain must still be reviewed and fixed, not silently
-suppressed.
+directly), the baseline test, the repository C TAB/Doxygen formatting (P5C),
+and model-header moves into `Src/` with build-path updates (P5D); the HEX
+images remain byte-identical to the hardware-verified captures. The SysTick
+correction was required after the first hardware T2 run measured 18160 cycles
+for `SysTick_DelayUs(100)` (about 1.1 ms) instead of about 100 us; post-fix
+real-board captures pass T1-T4 (`delay10ms_cycles=160217`,
+`delay100us_cycles=2217`), T5 SKIP PASS, and button-run T5 PASS. A new warning
+in either toolchain must still be reviewed and fixed, not silently suppressed.

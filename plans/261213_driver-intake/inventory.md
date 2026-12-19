@@ -17,11 +17,11 @@ delivered CubeIDE project.
 | Keil environment         | Keil MDK Plus 5.31; ARM Compiler 6.14; STM32F4xx DFP 2.14.0 |
 | STM32 firmware package   | none; custom driver set, no `.ioc` |
 | Driver version           | Upstream 3.0.0; EmbeddedFramework baseline 1.0.0 |
-| Board                    | NUCLEO-F446RE (revision TBD) |
+| Board                    | NUCLEO-F446RE (board revision not recorded; not supplied in available evidence) |
 | Source checksum          | `b0c45dc472d6ded3c34b313d0f6ad153f2c66459d1544b203c9bc157ea14b244` over `Driver/Inc`, `Driver/Src`, `Startup`, `Src` |
 | Normalized import checksum | `e3529ffde620e5605ee42d9b966bef30941fee5a2f90859c16ca43bdf3577675` over 37 imported files, LF-normalized |
 | Baseline commit in repo  | `b76e10b` (consolidated platform/project/test baseline) |
-| Tag                      | `driver-baseline` (planned) |
+| Tag                      | `driver-baseline` (planned on merge commit; pending authorization) |
 
 The delivered project has no `.ioc` and no CubeMX-generated `Core/` tree. The
 custom SDK-style project owns its device header, startup, linker scripts, and
@@ -98,12 +98,17 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 
 ## Known issues / notes
 
-- No `System/` clock source file is delivered; `System/` remains a placeholder.
+- The delivered project had no `System/` clock source; P4 added the minimal
+  `SystemInit` in `System/system_stm32f446re.c` for the Keil startup, while the
+  GCC startup keeps its weak default.
 - Imported C sources used CRLF; repository policy normalizes them to LF. No
-  source content changed.
-- Exact CubeIDE product and compiler versions are TBD; record them during
-  baseline verification.
-- Board revision is TBD; record it during hardware verification.
+  source content changed during import.
+- CubeIDE 2.2.0 (buildId) and GNU Tools for STM32 14.3.rel1 (GCC 14.3.1),
+  Keil MDK Plus 5.31 / ARM Compiler 6.14, and STM32F4xx DFP 2.14.0 are recorded
+  in the baseline table and verified again at the P6 audit.
+- Board revision, ST-LINK probe firmware, and the exact flash tool were not
+  recorded in the available hardware evidence; they remain explicit
+  not-recorded bench fields in the M1 plan.
 - No dedicated examples for TIM, DMA, ADC, CRC, PWR, and RCC.
 - The driver set uses its own `Status_t` and `GPIO_Handle_t`-style API; M1 does
   not refactor it.
@@ -119,7 +124,7 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 
 | Check | Result | Evidence |
 | ----- | ------ | -------- |
-| Inventory reviewed against CubeIDE source list | Pending | This table |
+| Inventory reviewed against CubeIDE source list | PASS — P6 audit | Current CubeIDE build has 15 objects: 11 shared drivers, GCC startup, two Newlib runtime files, and `test_baseline.c`; Examples and `Src/main.c` are listed but excluded; delivered 37-file source set is fully mapped and no duplicate driver source exists |
 | Imported files match source byte-for-byte | PASS — 37/37 files | SHA-256 comparison before import |
 | Imported Git blobs match LF-normalized source | PASS — `e3529ffd...` | SHA-256 over `git show` content |
 | Drivers, startup, linker, runtime imported | PASS | `b76e10b` |
@@ -127,19 +132,19 @@ All modules are custom driver code, not stock STM32Cube HAL. They share
 | Include paths changed during import | None required | No source edits; includes resolve from planned include paths |
 | CubeIDE 08_USART example build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean headless build; 15 objects; ELF/HEX/MAP/LIST; text 9624, data 108, bss 2004 |
 | Keil 08_USART example build gate B1-B7 | PASS — 0 errors at P4; 28 warnings were fixed in P5 | Clean `UV4 -r` build; 15 objects; AXF/HEX/MAP; Code 16844, RO-data 1052, RW-data 20, ZI-data 1140 |
-| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Clean build; 15 objects; ELF/HEX; text 8900, data 0, bss 1568 |
-| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Clean `UV4 -r` build from Windows shell; 15 objects; AXF/HEX; Code 16136, RO-data 1612, RW-data 0, ZI-data 1096 |
-| CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; versioned config-free HEX/ELF/MAP in `CubeIDE/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
-| Keil post-build artifact staging | PASS | After Build hook; versioned config-free HEX/AXF in `Keil/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
+| CubeIDE baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings | Current P5D clean build (retained `cubeide_after_blink_1/2.log`): 15 objects; ELF/HEX; text 8880, data 0, bss 1568; HEX `340B`, ELF `2EEE`, `CHECKSUM MATCH (content)` |
+| Keil baseline-test build gate B1-B7 | PASS — 0 errors, 0 warnings after P5 fixes | Current P5D clean `UV4 -r` build from Windows shell (`Keil/build.log`): 15 units; AXF/HEX; Code 16116, RO-data 1612, RW-data 0, ZI-data 1096; HEX `064B`, AXF `3572`, `CHECKSUM MATCH (content)` |
+| CubeIDE post-build artifact staging | PASS | `Build_STM32F446RE.bat` post-build hook; versioned config-free `NUCLEO_F446RE_26121700_340B.hex`/`..._2EEE.elf`/map in `CubeIDE/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
+| Keil post-build artifact staging | PASS | After Build hook; versioned config-free `NUCLEO_F446RE_26121700_064B.hex`/`..._3572.axf` in `Keil/Output`; `checksums.xor16`, `build-info.json` with `model_version`/`modelversion_checksum` |
 | CubeIDE two-clean-build checksums | PASS — content match | Current P5D: HEX `340B`, ELF `2EEE`, `NUCLEO_F446RE_26121700_*`; comparison ignores filenames |
 | Keil two-clean-build checksums | PASS — content match | Current P5D: HEX `064B`, AXF `3572`, `NUCLEO_F446RE_26121700_*`; comparison ignores filenames; canonical Windows-shell invocation needed for startup debug-path case |
-| Framework include isolation B7 | PASS — no Framework implementation yet; no forbidden include found | Build include set; framework tree contains placeholders only |
-| Maintainer real-board T1-T4 + optional T5/T6 run | PASS — UART logic captures | Post-fix no-button run: T1-T4 PASS (T2 `10ms=160217`, `100us=2217` cycles), T5 SKIP, `RESULT: PASS`; button run: T5 `pressed=0 released=1 [PASS]`, optional T5 PASS, `RESULT: PASS`. Board revision and full bench report fields still to record with example runs |
+| Framework include isolation B7 | PASS — P6 audit re-check | `Framework/` contains only the portable model contract headers; the only include is `model_features_base.h` -> `common/model_defines_base.h`; no Platform, CMSIS, STM32, ESP-IDF, or vendor include; CubeIDE/Keil compile include sets match the layer contract |
+| Maintainer real-board T1-T4 + optional T5/T6 run | PASS — UART logic captures | Decoded `USART_new.sr` button capture: T1-T4 PASS (`actual=0x00010000`, T2 `10ms=160217`, `100us=2217` cycles, T3 `sysclk=16000000 hclk=16000000`, T4 `toggles=4 readback=ok elapsed_cycles=32001817`), T5 `idle=1 pressed=0 released=1 [PASS]`, optional T5 PASS, `SUMMARY: 4/4 mandatory checks passed`, `RESULT: PASS`; recorded no-button run: T1-T4 PASS, T5 SKIP, `RESULT: PASS`. Hardware captures used CubeIDE firmware HEX `3748`; current `340B`/`2EEE` and Keil `064B`/`3572` not reflashed; board revision/probe/flash tool not recorded; full bench report in M1 plan section 14 |
 | `08_USART` flashes and runs | Waived | Maintainer confirmed example hardware runs are not required; builds recorded |
 | Additional examples build/run one at a time | Waived | Maintainer confirmed example hardware runs are not required; source-toggle/build checks recorded |
 | No IDE-local or build-output files committed | PASS after wrapper commits | `Debug/`, `.settings/`, `Objects/`, `Listings/`, `DebugConfig/`, logs ignored |
 | Wrappers list test, examples, and `Src/main.c` with one included source | PASS | CubeIDE `.cproject` entry `excluding` + clean build (15 objects, no example compiled) + toggle check to `01_LedToggle.c`; Keil `Application`/`Examples` `FileOption` `IncludeInBuild=0` + real-project rebuild after µVision reload (0 errors, 15 units, no example compiled, HEX `064B`, `CHECKSUM MATCH`) + toggle check to `08_USART.c` on a copy of the µVision-normalized project (0 errors, linked, Code 16852); `Src/main.c` composition-root placeholder exists in both NUCLEO_F446RE and HOST_TEST and remains excluded by default |
-| Baseline tagged `driver-baseline` | Pending | Tag record |
+| Baseline tagged `driver-baseline` | Pending | Planned on merge commit after P6 audit PASS and maintainer authorization, together with D-017 project tag `NUCLEO_F446RE_26121700_064B`; no tag created yet |
 
 ### Keil warning baseline
 
@@ -155,15 +160,22 @@ shift operands, and a non-const clock-table instance pointer for de-init
 lookup. The resulting Keil and CubeIDE clean builds both report 0 errors and
 0 warnings.
 
-The 37-file import was initially byte-identical to the delivered base. Since
-then the source diff is limited to the warning fixes, the SysTick defect
-correction (`SYSTICK_VAL` added; `systick_start()` clears CTRL/CVR and
-COUNTFLAG before enabling; `SysTick_Init()` programs the documented reload
-directly), the baseline test, the repository C TAB/Doxygen formatting (P5C),
-and model-header moves into `Src/` with build-path updates (P5D); the HEX
-images remain byte-identical to the hardware-verified captures. The SysTick
-correction was required after the first hardware T2 run measured 18160 cycles
-for `SysTick_DelayUs(100)` (about 1.1 ms) instead of about 100 us; post-fix
+The 37-file import was verified byte-identical to the delivered base during
+P2 (LF-normalized SHA-256 `e3529ffd...`). The consolidated baseline commit
+`b76e10b` differs from the delivered source in the seven documented warning-fix/
+version files; later commits apply the SysTick defect correction (`SYSTICK_VAL`
+added; `systick_start()` clears CTRL/CVR and COUNTFLAG before enabling;
+`SysTick_Init()` programs the documented reload directly), the baseline test,
+the repository C TAB/Doxygen formatting (P5C), and model-header moves into
+`Src/` with build-path updates (P5D). P5C formatting is token-identical for
+all 27 driver/runtime/system C/H files and left the HEX images unchanged
+(`3748` CubeIDE, `4D78` Keil). P5D changed only the baseline-test indication
+helper, `Src/` layout, and build metadata, so the current clean builds are
+CubeIDE HEX `340B`/ELF `2EEE` and Keil HEX `064B`/AXF `3572`; no driver logic
+changed. The hardware captures were produced with CubeIDE firmware HEX `3748`;
+the current firmware was not reflashed. The SysTick correction was required
+after the first hardware T2 run measured 18160 cycles for
+`SysTick_DelayUs(100)` (about 1.1 ms) instead of about 100 us; post-fix
 real-board captures pass T1-T4 (`delay10ms_cycles=160217`,
-`delay100us_cycles=2217`), T5 SKIP PASS, and button-run T5 PASS. A new warning
+`delay100us_cycles=2217`), T5 SKIP/PASS, and button-run T5 PASS. A new warning
 in either toolchain must still be reviewed and fixed, not silently suppressed.

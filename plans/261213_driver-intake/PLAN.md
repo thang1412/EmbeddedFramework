@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261213_driver-intake`
 - **Task:** M1 — import and baseline the STM32F446RE driver code
-- **Status:** Active — P1–P4 done; P5 baseline test/hardware pass and example hardware runs waived by maintainer; P5B/P5C/P5D committed; bench report fields and P6 review/audit/merge/tag pending
+- **Status:** Active — P1–P5D done; P6 audit PASS (solo self-review); bench report recorded; merge, annotated tags, and plan cleanup pending maintainer execution/authorization
 - **Owner:** maintainer
 - **Task branch:** `refactor/driver-intake`
 - **Stable trunk:** `master`
@@ -104,11 +104,11 @@ Prerequisites:
 | P2 | Behavior-preserving import | Files moved and classified; no behavior change | Done |
 | P3 | CubeIDE integration | CubeIDE references the shared tree only | Done |
 | P4 | Keil integration | Keil builds the shared tree with its startup/scatter/retarget | Done |
-| P5 | Baseline test and hardware verification | Baseline test and examples pass in both IDEs | In progress |
-| P5B | Project model configuration improvement | Model headers, validation, build wiring, and evidence complete | In progress |
-| P5C | C coding standard and checker alignment | Standard, checker, self-tests, and evidence complete | In progress |
-| P5D | Project Src layout and build workflow rules | Src paths, model-versioned artifacts, trailers/tags, build instructions complete | In progress |
-| P6 | Review, audit, and close | Audit PASS, tag authorized, plan closed | Planned |
+| P5 | Baseline test and hardware verification | Baseline test and examples pass in both IDEs | Done |
+| P5B | Project model configuration improvement | Model headers, validation, build wiring, and evidence complete | Done |
+| P5C | C coding standard and checker alignment | Standard, checker, self-tests, and evidence complete | Done |
+| P5D | Project Src layout and build workflow rules | Src paths, model-versioned artifacts, trailers/tags, build instructions complete | Done |
+| P6 | Review, audit, and close | Audit PASS, tag authorized, plan closed | In progress — audit PASS; merge/tag/cleanup pending |
 
 ### Phase P0 — Task setup and research
 
@@ -290,10 +290,20 @@ Prerequisites:
         all examples, and the `Src/main.c` slot, with exactly one application
         source included in the build (CubeIDE source-entry `excluding`; Keil
         per-file `IncludeInBuild` in `FileOption`).
-  - [ ] Hand the completed bench checklist to the maintainer; the maintainer
-        runs T1-T6 on the real NUCLEO-F446RE and returns the report.
-  - [ ] Record board revision, tool versions, observations, and pass/fail.
-  - [ ] Compare behavior with the source baseline.
+  - [x] Hand the completed bench checklist to the maintainer; the maintainer
+        runs T1-T6 on the real NUCLEO-F446RE and returns the report. — Report
+        fields completed in section 14 from the recorded captures; board
+        revision, probe, and flash tool were not recorded in the evidence.
+  - [x] Record board revision, tool versions, observations, and pass/fail. —
+        Tool versions verified from installed toolchains and build logs;
+        observations and PASS recorded in section 14; board revision/probe/
+        flash tool explicitly marked not recorded (not supplied).
+  - [x] Compare behavior with the source baseline. — Imported files are
+        behavior-preserving; the only functional driver change is the
+        documented SysTick start fix; P5C formatting is token-identical and
+        kept HEX `3748`/`4D78` unchanged; P5D changed only the baseline-test
+        indication helper and build metadata; example hardware runs waived by
+        the maintainer.
   - [x] Add the local post-build artifact pipeline: one main
         `Build_STM32F446RE.bat`, separate `Debug/` intermediates from `Output/`
         artifacts, copy HEX/AXF/ELF/MAP, put the XOR-16 content checksum in
@@ -324,8 +334,10 @@ Prerequisites:
   `delay100us_cycles=2217`; T4 `elapsed_cycles=32001817`), reported T5 SKIP
   and `RESULT: PASS`; the button run reported `T5 button: pressed=0
   released=1 [PASS]`, `OPTIONAL: T5 button=PASS`, `SUMMARY: 4/4 mandatory
-  checks passed`, and `RESULT: PASS`. Board revision and the full bench report
-  fields remain to be recorded with the example runs. P5 wrapper update: both
+  checks passed`, and `RESULT: PASS`. Bench report fields are completed in
+  section 14 at the P6 audit; board revision, probe, and flash tool were not
+  recorded in the available evidence, and current firmware was not reflashed.
+  P5 wrapper update: both
   project wrappers now list the baseline test, all nine examples, and the
   `Src/main.c` slot (now populated with a composition-root placeholder), with
   only `test_baseline.c` included. The baseline test avoids `_Noreturn` for
@@ -348,8 +360,10 @@ Prerequisites:
   real-board run returns PASS for mandatory T1-T4, optional T5 when attempted,
   and T6 when available; examples show no unresolved regression (maintainer
   waived hardware example runs; build/source-toggle checks remain).
-- **Status:** In progress — build gates and baseline hardware T1-T4/T5 pass;
-  example hardware runs waived by maintainer; full bench report pending.
+- **Status:** Done — build gates pass in both IDEs; recorded real-board
+  baseline T1-T4/T5 pass (hardware capture used CubeIDE firmware HEX `3748`;
+  current firmware not reflashed); example hardware runs waived by maintainer;
+  bench report completed in section 14 with explicit not-recorded fields.
 
 ### Phase P5B — Project model configuration improvement
 
@@ -398,8 +412,8 @@ Prerequisites:
   58 Markdown files/249 links; `git diff --check` clean.
 - **Exit criteria:** contract validation, build wiring, and compile/build/CMake
   evidence complete; final review/audit recorded in P6.
-- **Status:** In progress — implementation/build verification complete; P5D
-  path finalization and P6 review/audit pending.
+- **Status:** Done — implementation/build verification complete; P5D path
+  finalization and P6 audit complete (PASS).
 
 ### Phase P5C — C coding standard, formatter, and checker
 
@@ -444,6 +458,9 @@ Prerequisites:
   - `python -m unittest discover -s Tools/standards -p "test_*.py"` -> 49 tests OK.
   - `python Tools/check_docs.py` -> 63 Markdown files/278 relative links, 0
     broken, 0 plan-policy violations; `git diff --check` clean.
+  - P6 audit re-run after P5D added the two `Src/main.c` placeholders:
+    `fmt_c_style.py` -> `Checked 43 files: 0 need formatting.`;
+    `check_c_style.py` -> `Checked 43 files: 0 violation(s).`; 49 tests OK.
   - Current P5D build values (after `Src` layout and warning-free baseline-test
     helper): CubeIDE 0 errors/0 warnings, text 8880/data 0/bss 1568, HEX `340B`,
     ELF `2EEE`, `CHECKSUM MATCH`; Keil 0 errors/0 warnings, Code 16116/RO 1612/
@@ -453,8 +470,9 @@ Prerequisites:
 - **Exit criteria:** standard and checker implemented, all project-owned C code
   clean under the checker, tests pass, docs checks pass, both IDE builds clean
   with matching clean-build checksums; final review/audit recorded in P6.
-- **Status:** In progress — implementation, formatting, checks, and rebuild
-  evidence complete (final values recorded in P5D); review/audit pending in P6.
+- **Status:** Done — implementation, formatting, checks, and rebuild evidence
+  complete (final values recorded in P5D); P6 audit complete (PASS; current
+  checker count is 43 files including the two `Src/main.c` placeholders).
 
 ### Phase P5D — Project Src layout and build workflow rules
 
@@ -538,7 +556,10 @@ Prerequisites:
     formatter -> 41 files/0 need formatting; `Tools/standards` 49 tests OK;
     `Tools/build` 7 tests OK; `Tools/check_docs.py` -> 63 Markdown/278 links
     0 broken/0 plan-policy; `.project`/`.cproject`/`.uvprojx` XML parse OK;
-    `git diff --cached --check` clean.
+    `git diff --cached --check` clean. P6 audit re-run (includes both new
+    `Src/main.c` placeholders): formatter and checker -> 43 files/0 issues;
+    `Tools/build` 7 tests OK; `Tools/check_docs.py` and `git diff --check`
+    clean.
   - Checksum trailer output without configuration-profile field:
     ```text
     Checksum: cubeide NUCLEO_F446RE_26121700_2EEE.elf xor16=2EEE
@@ -551,35 +572,48 @@ Prerequisites:
   artifacts, clean builds match checksums, trailer/tag/BR-19/build instructions
   complete and verified, P5D commits recorded with checksum trailers;
   review/audit in P6.
-- **Status:** In progress — implementation, docs, and build verification
-  complete; staged commit and P6 review/audit pending.
+- **Status:** Done — implementation, docs, build verification, and P5D commits
+  complete; P6 audit complete (PASS).
 
 ### Phase P6 — Review, audit, and close
 
 - **Objective:** review the import, record audit evidence, and close M1.
 - **Entry criteria:** P5 exit.
 - **Work breakdown:**
-  - [ ] Review the move diff, inventory, research, project references,
+  - [x] Review the move diff, inventory, research, project references,
         baseline test, model-configuration contract/build wiring (P5B), C
         coding standard/checker (P5C), P5D Src/build-workflow changes, and
-        hardware evidence.
-  - [ ] Record the baseline commit and tag plan, including both toolchain
+        hardware evidence. — Separate solo self-review pass recorded in
+        section 11 (agent-assisted delegated pass; not independent).
+  - [x] Record the baseline commit and tag plan, including both toolchain
         checksums and the D-017 canonical Keil project tag
-        (`NUCLEO_F446RE_26121700_064B` when authorized).
-  - [ ] Record one `Checksum:` trailer on every code-change commit from this
-        point forward (D-015).
+        (`NUCLEO_F446RE_26121700_064B` when authorized). — Section 11 records
+        branch HEAD `43d1bf5` and the planned tags on the future merge commit;
+        tags are not created yet.
+  - [x] Record one `Checksum:` trailer on every code-change commit from this
+        point forward (D-015). — P5D code commit `7f697f4` carries
+        config-free trailers for CubeIDE `340B`/`2EEE` and Keil
+        `064B`/`3572`; P6 changes plan files only; any future code-change
+        commit must follow D-015/D-017.
   - [ ] After audit PASS and merge, create the annotated `driver-baseline` tag
         on the merge commit with the checksum evidence, only with maintainer
-        authorization.
-  - [ ] Record audit result.
-  - [ ] Close the plan after merge; delete only this plan.
+        authorization. — Pending execution after audit PASS and maintainer
+        authorization; no tag exists yet.
+  - [x] Record audit result. — PASS recorded in section 11 (2026-12-19).
+  - [ ] Close the plan before merge; delete only this plan. — Pending
+        execution after audit PASS: per maintainer direction the main agent
+        deletes only `plans/261213_driver-intake/` in a separate cleanup commit
+        and updates `plans/README.md` before the merge; the branch is left
+        untouched for the user.
 - **Deliverables:** audit record, annotated checksum tag and D-017 project tag
   when authorized, closed M1.
-- **Evidence:** review evidence, dual-IDE build/flash logs, test record, commit
-  checksum trailers, tag annotations, BR-19 baseline records.
+- **Evidence:** review evidence in section 11, bench report in section 14,
+  dual-IDE build logs/flash capture, test record, commit checksum trailers,
+  BR-19 baseline records.
 - **Exit criteria:** audit PASS, merge complete, annotated `driver-baseline`
   tag and required D-017 Keil project tag created with checksums.
-- **Status:** Planned.
+- **Status:** In progress — audit PASS recorded (solo self-review); merge,
+  annotated tags, and plan cleanup pending maintainer execution/authorization.
 
 ## 5. Stage gates
 
@@ -716,31 +750,196 @@ Dependencies:
 
 ## 11. Audit record
 
-- Date: pending
-- Auditor: pending
-- Review type: solo self-review planned
-- Acceptance criteria: pending
-- CubeIDE build/flash evidence: build PASS after P5D (0 errors/0 warnings, text 8880/data 0/bss 1568, `NUCLEO_F446RE_26121700_340B.hex`/`..._2EEE.elf` MATCH); earlier hardware captures used firmware HEX 3748; current HEX 340B not reflashed; full bench fields pending
-- Keil build/flash evidence: build PASS after P5D (0 errors/0 warnings, Code 16116/RO 1612/RW 0/ZI 1096, `NUCLEO_F446RE_26121700_064B.hex`/`..._3572.axf` MATCH); earlier hardware captures used firmware HEX 4D78; current HEX 064B not reflashed; full bench fields pending
-- Baseline test evidence: PASS — UART captures T1-T4 PASS, T5 SKIP/PASS, RESULT PASS
-- Maintainer real-board report: captures recorded; board revision/tool versions/full report fields pending
-- Documentation updated: P5B/D-016, P5C standards, and P5D Src/build-workflow docs complete; D-017/BR-19 recorded; P6 audit pending
-- Commit/tag state: P5B/P5C/P5D committed (`133bdfe`, `94a241a`, `09564c6`, `14189ae`, `b66b7a4`, `7f697f4`, `bd251fe`, `9751340`, `a20fa1c`); branch based on `master` (`1567311`), clean and merge-ready; no tag/push yet; next is P6 review/audit, bench report fields, merge, and authorized tags
+- Date: 2026-12-19
+- Auditor: solo self-review (agent-assisted delegated pass)
+- Review type: solo self-review; not an independent review
+- Result: **PASS** — technical acceptance criteria are satisfied; merge,
+  annotated tags, and plan cleanup remain pending maintainer execution and
+  authorization
+
+### 11.1 Acceptance criteria
+
+1. **Inventory covers every delivered module and file — PASS.** The
+   [inventory](inventory.md) covers the 11 driver modules, device header,
+   GCC/ARMClang startup, GCC/ARMClang linker, Newlib/ARMClang runtime,
+   SystemInit, nine examples, wrappers, and baseline test. Cross-check: the
+   delivered source contains 37 files (35 under `Driver/Inc`, `Driver/Src`,
+   `Startup`, `Src`, plus two root GCC linker scripts), all mapped; P2 recorded
+   37/37 byte-identical files and normalized SHA-256 `e3529ffd...`. Against
+   `b76e10b`, 30/37 files are identical and the seven documented warning-fix/
+   version files differ; later deltas are documented below.
+2. **Moves are behavior-preserving and reviewable — PASS.** P2 content/diff
+   evidence stands. Subsequent driver changes are limited to the documented
+   warning fixes in `b76e10b`, the SysTick start correction in `279663b`, and
+   P5C formatting in `b66b7a4`. P5C is behavior-preserving: stripping comments
+   and whitespace gives identical token streams for all 27 driver/runtime/system
+   C/H files between `279663b` and `HEAD`, and both HEX files stayed unchanged
+   (`3748` CubeIDE, `4D78` Keil). P5D touches no `Platform/` file; it changes
+   only the baseline-test indication helper, `Src/` layout, wrappers, and build
+   tooling. String literals in driver/runtime sources are unchanged since
+   `279663b`.
+3. **CubeIDE builds the shared tree; no duplicate driver source — PASS.**
+   Retained clean-build logs `cubeide_after_blink_1.log`/`_2.log` (2026-12-19)
+   report 0 errors/0 warnings and 15 objects: 11 shared drivers, GCC startup,
+   `syscalls.c`, `sysmem.c`, and `test_baseline.c`. `.cproject` has one `Debug`
+   configuration; Examples and `Src/main.c` are listed but excluded; no second
+   driver copy is tracked (only ignored build intermediates under `Debug/` and
+   stale ignored `Release/`).
+4. **Keil builds the shared C sources; no duplicate driver source — PASS.**
+   `Projects/NUCLEO_F446RE/Keil/build.log` (2026-12-19, ARM Compiler V6.14)
+   reports 0 errors/0 warnings and 15 units: 14 C sources (11 drivers,
+   `system_stm32f446re.c`, `retarget.c`, `test_baseline.c`) plus ARMClang
+   startup. The `.uvprojx` XML parses, has one target `NUCLEO_F446RE`, all 25
+   file paths resolve, and Application keeps `test_baseline.c` included with
+   `main.c` excluded while all nine Examples are excluded.
+5. **Build gate B1-B7 and real-board checklist — PASS with documented
+   capture qualification.** Both builds pass the source-list, artifact, warning,
+   and include checks. The decoded post-fix capture `USART_new.sr` (button run)
+   reports T1-T4 PASS (`actual=0x00010000`, T2
+   `delay10ms_cycles=160217 delay100us_cycles=2217`, T3
+   `sysclk=16000000 hclk=16000000`, T4 `toggles=4 readback=ok timing=ok
+   elapsed_cycles=32001817`), T5 `pressed=0 released=1 [PASS]`, `SUMMARY: 4/4
+   mandatory checks passed`, `OPTIONAL: T5 button=PASS`, `RESULT: PASS`; the
+   recorded no-button run passed T1-T4, T5 SKIP, `RESULT: PASS`. Hardware
+   captures used CubeIDE firmware HEX `3748` (post-SysTick-fix state);
+   current clean builds are CubeIDE `340B`/`2EEE` and Keil `064B`/`3572`, and
+   neither current firmware was reflashed (the Keil binary was not flashed).
+   Basis for PASS: P5C formatting is token-identical and kept HEX `3748`/`4D78`
+   unchanged; P5D changed only the baseline-test indication helper (same T1-T5
+   decisions/output) and Src-path/build metadata; no driver logic changed.
+   T6 is informational: the 115200 8N1 USART1 report decoded without framing
+   errors from the logic capture; no USB-to-TTL adapter run was recorded.
+6. **Examples build/flash/behavior — PASS per maintainer waiver.** Hardware
+   example runs were waived by the maintainer; build/source-toggle checks are
+   recorded (CubeIDE `01_LedToggle.c` 0 errors/0 warnings, 15 objects; Keil
+   copy `08_USART.c` 0 errors, Code 16852, seven example-source warnings;
+   default baselines restored).
+7. **No framework file includes a platform or vendor header — PASS.**
+   `Framework/` contains only the two portable model contract headers; the
+   only include is `model_features_base.h` -> `common/model_defines_base.h`.
+   No `Platform/`, CMSIS, STM32, ESP-IDF, or vendor header is included.
+8. **No IDE-local or build-output file committed — PASS.** `git ls-files`
+   finds no `Debug/`, `Output/`, `Release/`, `.settings/`, `Objects/`,
+   `Listings/`, `.uvoptx`, `.uvguix`, log, object, ELF, HEX, AXF, or MAP file;
+   `.gitignore` covers those paths.
+9. **Tag and commit evidence follow maintainer authorization — PASS to date.**
+   All firmware/build-configuration commits carry D-015 `Checksum:` trailers;
+   P5D commit `7f697f4` uses the current config-free model-versioned format.
+   No tag, merge, or push exists; `driver-baseline` and the D-017 project tag
+   remain pending after audit PASS and maintainer authorization.
+10. **Audit record is complete — PASS.** This section and section 14 are
+    completed; `python Tools/check_docs.py` and `git diff --check` pass.
+11. **Project model configuration (P5B) — PASS.** Base headers implement
+    required-value, range, boolean, and `EF_EXPECTED_PROJECT_ID` `#error`
+    checks. Audit compile checks with `arm-none-eabi-gcc -std=c11
+    -fsyntax-only` pass for `NUCLEO_F446RE` and `HOST_TEST` and fail for a
+    mismatched project ID as expected. CubeIDE and Keil compile commands carry
+    `EF_EXPECTED_PROJECT_ID=0x00044601` and the `Projects/NUCLEO_F446RE/Src`
+    include directory; CMake 4.4.0 configure logs accept `NUCLEO_F446RE` and
+    `HOST_TEST` and reject `MISSING`; both builds have 0 warnings.
+12. **C standard, formatter, checker, and self-tests (P5C) — PASS.**
+    `python Tools/standards/fmt_c_style.py` -> `Checked 43 files: 0 need
+    formatting.`; `python Tools/standards/check_c_style.py` -> `Checked 43
+    files: 0 violation(s).` (the two `Src/main.c` placeholders added in P5D
+    raise the count from the 41 recorded during P5C); standards self-tests ->
+    49 tests OK.
+13. **`Src/` layout and matching clean-build checksums (P5D) — PASS.**
+    `model_defines.h`/`model_features.h` for both projects exist only under
+    `Projects/<PRODUCT>/Src/`; CubeIDE links `Src` and includes it, Keil
+    `IncludePath` `..\..\..\Projects\NUCLEO_F446RE\Src` resolves, and CMake
+    resolves `Projects/${EF_PROJECT}/Src`. Recomputed XOR-16 values match:
+    CubeIDE HEX `340B`, ELF `2EEE`; Keil HEX `064B`, AXF `3572`; both outputs
+    report `CHECKSUM MATCH (content)`.
+14. **Artifact naming, manifests, trailers, and D-017 tag (P5D) — PASS.**
+    Staged names follow `<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>`;
+    `build-info.json` schema 2 records `model_version` `26121700`,
+    `modelversion_checksum` `26121700_340B` (CubeIDE) / `26121700_064B`
+    (Keil), and has no `config` field. `Tools/build` tests pass (7 tests),
+    including missing header/field and non-BCD rejection and config-free
+    trailer output. The D-017 canonical tag candidate
+    `NUCLEO_F446RE_26121700_064B` matches the Keil token.
+15. **BR-19 and shell/GUI build instructions (P5D) — PASS.** BR-19 is in
+    `rules/build-rules.md` and D-017; `AGENTS.md` and `Tools/build/README.md`
+    contain parameterized Git Bash, cmd.exe, PowerShell, and IDE GUI
+    workflows with parameter discovery, baseline-before-edit, two clean
+    builds, checksum/tag evidence, and troubleshooting. Installed tool paths
+    and versions were verified at audit. Full clean builds were not re-run
+    during this audit; retained build logs and artifact checksum
+    recomputation were used.
+
+### 11.2 Evidence summary
+
+- CubeIDE build/flash evidence: build PASS after P5D — two clean builds in
+  `cubeide_after_blink_1.log`/`_2.log`: 0 errors/0 warnings, text 8880/
+  data 0/bss 1568, `NUCLEO_F446RE_26121700_340B.hex`/`..._2EEE.elf`, second
+  run `CHECKSUM MATCH (content)`; recomputed XOR-16 matches. Hardware captures
+  used CubeIDE firmware HEX `3748`; current `340B`/`2EEE` not reflashed; board
+  revision/probe/flash tool not recorded.
+- Keil build/flash evidence: build PASS after P5D — `Keil/build.log` clean
+  rebuild: 0 errors/0 warnings, Code 16116/RO-data 1612/RW-data 0/ZI-data
+  1096, `NUCLEO_F446RE_26121700_064B.hex`/`..._3572.axf`, `CHECKSUM MATCH
+  (content)`; recomputed XOR-16 matches. Earlier Keil builds produced HEX
+  `4D78` (P5B/P5C); current `064B`/`3572` not flashed; hardware captures used
+  CubeIDE firmware HEX `3748`.
+- Baseline test evidence: PASS — `USART_new.sr` decoded report T1-T4 PASS,
+  T5 PASS, 4/4 mandatory, RESULT PASS; recorded no-button run T1-T4 PASS,
+  T5 SKIP, RESULT PASS. The first real-board run failed T2 (`18160` cycles)
+  before the SysTick fix in `279663b`.
+- Maintainer real-board report: completed in section 14; board revision,
+  ST-LINK/probe firmware, and exact flash tool were not recorded in the
+  available evidence.
+- Documentation updated: audit edits are limited to this plan directory
+  (`PLAN.md`, `inventory.md`); D-016, D-017, BR-18/BR-19, and the C standard
+  are already in official docs; `python Tools/check_docs.py` -> 63 Markdown
+  files/280 relative links, 0 broken, 0 plan-policy violations;
+  `git diff --check` clean.
+- Commit/tag state: branch `refactor/driver-intake` is based on `master`
+  (`1567311` is an ancestor); commits through `43d1bf5`
+  (`e05cdef`, `b76e10b`, `e1a15dc`, `394e5b3`, `519d36b`, `942e928`,
+  `322bd88`, `598abdb`, `36cbaf2`, `279663b`, `8e90ea9`, `133bdfe`, `94a241a`,
+  `09564c6`, `14189ae`, `b66b7a4`, `d2bc966`, `7f697f4`, `bd251fe`, `9751340`,
+  `a20fa1c`, `43d1bf5`). P6 audit edits are uncommitted in the working tree;
+  no merge, tag, or push exists; planned merge commit tags are `driver-baseline`
+  and `NUCLEO_F446RE_26121700_064B`, pending maintainer authorization.
+- Review findings: low-severity documentation corrections applied in this
+  audit — inventory's stale TBD tool-version wording, `System/` placeholder
+  note, and claim that current HEX equals hardware capture; checker file-count
+  note (41 -> 43). Residual low observations: `build-info.json` records the
+  pre-commit `d2bc966` dirty state from the build before `7f697f4` (firmware/
+  build inputs unchanged through `7f697f4`; later commits are docs/plan-only);
+  ignored stale `CubeIDE/Release/` and old debug map remain on disk untracked;
+  tooling-only commits `322bd88`, `09564c6`, and `.gitattributes` commit
+  `942e928` carry no checksum trailer while every firmware/build-config commit
+  does; historical trailers before P5D use the old `debug`-prefixed names and
+  cannot be rewritten; historical Keil warning-count notes (21 vs 28) predate
+  the P5 fixes and current builds are 0/0.
 - Independent review: not performed
-- Result: **PENDING**
+- Tag decision and authorization: create annotated `driver-baseline` on the
+  merge commit with the checksum evidence, and D-017 project tag
+  `NUCLEO_F446RE_26121700_064B` (Keil token) after merge per the maintainer's
+  authorization to continue the P6 exit steps after audit PASS; not created
+  yet.
+- Formal close reference: per maintainer direction, plan cleanup precedes the
+  merge; audit record committed first, then merge and tags.
+- Plan cleanup reference: pending separate cleanup commit deleting only
+  `plans/261213_driver-intake/` and updating `plans/README.md`; branch left to
+  the user.
+- Branch disposition: left to the user.
 
 ## 12. Lifecycle and exit actions
 
 1. The plan is the first commit of `refactor/driver-intake`.
 2. Implementation commits follow the phase plan.
 3. Record audit PASS.
-4. Merge `refactor/driver-intake` into `master` with a merge commit.
-5. Create the annotated `driver-baseline` tag on the merge commit with the
+4. Delete only this plan in a separate cleanup commit and update
+   `plans/README.md` before the merge, per maintainer direction; leave branch
+   deletion to the user.
+5. Merge `refactor/driver-intake` into `master` with a merge commit.
+6. Create the annotated `driver-baseline` tag on the merge commit with the
    checksum evidence, when authorized.
-6. Create the D-017 canonical Keil project tag
+7. Create the D-017 canonical Keil project tag
    (`NUCLEO_F446RE_26121700_064B` for the current modelversion) on the merge
    commit when the Keil `modelversion_checksum` changed, when authorized.
-7. Delete only this plan after merge; leave branch deletion to the user.
 8. M2 starts only after M1 closes.
 
 ## 13. Commit record and P5C/P5D grouping
@@ -781,8 +980,42 @@ P5D was committed with maintainer authorization in four logical commits:
    M1 plan, inventory, research, stage gates, and plan index updates.
 
 Documentation-only commits are exempt from checksum trailers under D-015. The
-branch is based on `master` (`1567311` is an ancestor) and has no uncommitted
-changes; merge/tag remain pending maintainer audit authorization.
+branch is based on `master` (`1567311` is an ancestor). `43d1bf5` records the
+P5D commits and merge readiness; the P6 audit record edits in this plan
+directory are uncommitted. Merge, annotated tags, and plan cleanup remain
+pending maintainer execution and authorization.
 
-The M1 plan remains Active until the remaining P5 bench report fields are
-resolved and P6 review/audit/merge/tag completes.
+The M1 plan remains Active until merge, annotated tag creation, and plan
+cleanup complete.
+
+## 14. Bench report
+
+Completed at the P6 audit on 2026-12-19 from the maintainer's recorded
+real-board captures and retained build logs. Fields with no captured value are
+explicitly marked not recorded rather than inferred. Hardware captures were
+produced with CubeIDE firmware HEX `3748` (after the SysTick fix); the current
+clean builds `340B`/`2EEE` (CubeIDE) and `064B`/`3572` (Keil) were not
+reflashed. See [Tests/Integration/NUCLEO_F446RE/README.md](../../Tests/Integration/NUCLEO_F446RE/README.md)
+section 7 for the report template.
+
+```text
+Board revision: not recorded (not supplied in available evidence)
+ST-LINK / probe: not recorded (on-board ST-LINK is the documented NUCLEO-F446RE probe; probe firmware version not supplied)
+CubeIDE + compiler version: STM32CubeIDE 2.2.0 (buildId; installed under STM32CubeIDE_2.1.1); GNU Tools for STM32 14.3.rel1 (arm-none-eabi-gcc 14.3.1 20250623)
+Keil + ARM Compiler 6 version: Keil MDK Plus 5.31 (µVision V5.31.0.0); ARM Compiler 6.14 (armclang V6.14)
+Device pack version: Keil.STM32F4xx_DFP 2.14.0
+Build result (CubeIDE / Keil): PASS / PASS — 0 errors, 0 warnings in both; two clean builds per toolchain with CHECKSUM MATCH (content)
+Warnings (accepted baseline / new): 0 accepted baseline / 0 new in both (earlier AC6 warnings were fixed in P5)
+Source-list check B4: PASS — CubeIDE 15 objects: 11 shared drivers + GCC startup + syscalls/sysmem + test_baseline (Examples and Src/main.c excluded); Keil 15 units: 11 shared drivers + ARMClang startup + system_stm32f446re.c + retarget.c + test_baseline (Examples and Src/main.c excluded); one startup, matching runtime, no duplicate copies, device header from Driver/Inc
+Include check B7: PASS — no Framework file includes Platform/CMSIS/STM32/vendor headers; Framework/Inc/common holds only the portable model contract headers; platform/vendor headers are reached only by platform/project code
+Artifact names / Flash usage / RAM usage: CubeIDE NUCLEO_F446RE_26121700_340B.hex, NUCLEO_F446RE_26121700_2EEE.elf, NUCLEO_F446RE_26121700_340B.map — text 8880, data 0, bss 1568; Keil NUCLEO_F446RE_26121700_064B.hex, NUCLEO_F446RE_26121700_3572.axf — Code 16116, RO-data 1612, RW-data 0, ZI-data 1096
+Flash result: PASS on recorded capture — flashed with CubeIDE firmware HEX 3748 (post-SysTick fix); current HEX 340B (CubeIDE) and 064B (Keil) not reflashed; exact flash tool not recorded; full prompt/result sequence captured without reported fault or reset
+T1 version: PASS — actual=0x00010000 expected=0x00010000
+T2 SysTick: PASS — reload=15999 delay10ms_cycles=160217 delay100us_cycles=2217 (10 ms within 10% and 100 us within 50% of HCLK/100 and HCLK/10000)
+T3 SYSCLK / HCLK: PASS — sysclk=16000000 hclk=16000000 (16 MHz HSI, PLL off)
+T4 PA5: PASS — toggles=4 readback=ok timing=ok elapsed_cycles=32001817 (within 10% of 4 x 500 ms at 16 MHz)
+T5 PC13 released / pressed / released: PASS (attempted) — idle=1, pressed=0, released=1; OPTIONAL T5 PASS; no-button capture: no press within 10 s, SKIP
+T6 USART: INFO — USART1 115200 8N1 report decoded cleanly from the logic capture (no framing errors); no USB-to-TTL adapter run recorded (informational, not counted)
+Overall: PASS
+Notes: Button capture is USART_new.sr; the no-button run is recorded in this plan's P5 evidence. Hardware captures used CubeIDE firmware HEX 3748, while current clean builds are 340B/2EEE (CubeIDE) and 064B/3572 (Keil). Basis for accepting the capture for the current baseline: the driver/runtime sources have identical token streams and string literals since 279663b; P5C kept HEX 3748/4D78 unchanged; P5D changed only the baseline-test indication helper, Src layout, and build metadata, with no driver logic change. The first real-board run failed T2 (18160 cycles) before the SysTick fix in 279663b. Example hardware runs were waived by the maintainer; build/toggle checks passed. Board revision, probe firmware, and exact flash tool were not recorded in the available evidence.
+```

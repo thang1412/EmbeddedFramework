@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261219_common-rcc`
 - **Task:** M2 — define the Common foundation and establish the NUCLEO-F446RE RCC clock baseline
-- **Status:** Active — P0 research and open-decision approval in progress
+- **Status:** Active — P0/P1 done; P2 implementation and dual-toolchain builds complete; target hardware verification and P3 audit pending
 - **Owner:** maintainer
 - **Task branch:** `feature/common-rcc-baseline`
 - **Stable trunk:** `master`
@@ -99,9 +99,9 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, decisions, and clock/test research | OD-02/OD-04 direction approved; clock and test approach recorded | In progress |
-| P1 | M2-A Common foundation | Common compiles host/target; host tests pass; status contract ready | Planned |
-| P2 | M2-B RCC clock baseline and target verification | Clock API, failure behavior, target boot evidence, and tests complete | Planned |
+| P0 | Task setup, decisions, and clock/test research | OD-02/OD-04 direction approved; clock and test approach recorded | Done |
+| P1 | M2-A Common foundation | Common compiles host/target; host tests pass; status contract ready | Done |
+| P2 | M2-B RCC clock baseline and target verification | Clock API, failure behavior, target boot evidence, and tests complete | In progress — implementation/build complete; hardware capture pending |
 | P3 | Review, audit, and close | Audit PASS, merge and authorized tags complete, plan closed | Planned |
 
 ### Phase P0 — Task setup, decisions, and research
@@ -115,31 +115,47 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
   - [x] Create the M2 task branch and commit this plan first.
   - [x] Record the BR-19 baseline build from merged `master` in both
         maintained toolchains with checksums (section 11).
-  - [ ] Read the rules, architecture/dependency documents, HAL design,
+  - [x] Read the rules, architecture/dependency documents, HAL design,
         error-handling standard, C standard, build rules, and imported RCC
         and common driver interfaces.
-  - [ ] Propose OD-02 for maintainer approval: framework status type name and
+  - [x] Propose OD-02 for maintainer approval: framework status type name and
         enumerator set in `common_status.h` (working direction `FW_Status_t`
-        with the existing error-handling status meanings).
-  - [ ] Propose the OD-04 assertion/panic/timebase hook boundary for M2-A for
+        with the existing error-handling status meanings). — Approved
+        2026-12-19; D-018 recorded.
+  - [x] Propose the OD-04 assertion/panic/timebase hook boundary for M2-A for
         maintainer approval: small Common hooks, explicit configuration, no
         direct `printf` in framework code, assertion compile-out rule, and
-        platform/project ownership of `FW_Panic`.
-  - [ ] Research the STM32F446RE/NUCLEO-F446RE clock tree from the reference
+        platform/project ownership of `FW_Panic`. — Approved 2026-12-19;
+        D-019 recorded; timebase/logging remain open for M3.
+  - [x] Research the STM32F446RE/NUCLEO-F446RE clock tree from the reference
         manual, datasheet, and board documentation: HSE value, PLL source and
         factors, VCO limits, target SYSCLK, flash wait states, AHB/APB
         prescalers, timeout behavior, and failure states. Record citations.
-  - [ ] Decide the host compile/test method for M2-A that is consistent with
+        — UM1724: MB1136 C-02+ supplies 8 MHz HSE from ST-LINK MCO in bypass
+        mode (no crystal populated by default); RM0390: PLLM 2..63, PLLN
+        50..432, PLLP 2/4/6/8, PLLQ 2..15, VCO input 1..2 MHz, VCO output
+        100..432 MHz, 168 MHz max without overdrive, flash 5 WS for
+        150..180 MHz at VDD 2.7-3.6 V, PCLK1 <= 45 MHz, PCLK2 <= 90 MHz.
+        Selected 168 MHz: M=4, N=168, P=2, Q=7, AHB /1, APB1 /4 = 42 MHz,
+        APB2 /2 = 84 MHz; D-020 recorded.
+  - [x] Decide the host compile/test method for M2-A that is consistent with
         the future M4 CMake harness and does not add a competing build system.
-  - [ ] Define the Common file/API checklist and the platform clock API
+        — Standalone C tests under `Tests/Unit/` compiled by
+        `Tools/run_host_tests.py` with host GCC C11 strict flags; CMake/CTest
+        take over in M4.
+  - [x] Define the Common file/API checklist and the platform clock API
         boundary (platform-specific RCC-side API, not a HAL interface).
+        — Common headers are header-only; platform clock API is
+        `STM32F4_ClockInit(const STM32F4_ClockConfig_t *)` in
+        `Platform/STM32/STM32F4/STM32F446RE/HAL/`; NUCLEO board values live
+        in `BSP/NUCLEO_F446RE/`.
 - **Deliverables:** approved decisions, clock research note with sources,
   host test approach, and concrete API/file definitions for P1 and P2.
-- **Evidence:** decision-log entries, section 11 baseline record, research
-  notes with document section references.
+- **Evidence:** D-018/D-019/D-020 in `Documents/07-decision-log.md`;
+  section 11 baseline record; research note above.
 - **Exit criteria:** OD-02 and assertion/hook direction approved; clock
   baseline and verification method documented; no blocking unknown remains.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — M2-A Common foundation
 
@@ -148,40 +164,50 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
 - **Entry criteria:** P0 exit; OD-02 and OD-04 direction approved; BR-19
   baseline recorded.
 - **Work breakdown:**
-  - [ ] Implement `Framework/Inc/common/common_status.h` with the approved
+  - [x] Implement `Framework/Inc/common/common_status.h` with the approved
         single status type and enumerators.
-  - [ ] Implement `Framework/Inc/common/common_types.h` and
+  - [x] Implement `Framework/Inc/common/common_types.h` and
         `common_compiler.h` with portable C11 helpers, guarded compiler
         abstractions, and explicit fallbacks; no unguarded extensions.
-  - [ ] Implement `Framework/Inc/common/common_assert.h` with `FW_ASSERT` and
+  - [x] Implement `Framework/Inc/common/common_assert.h` with `FW_ASSERT` and
         the approved panic/hook behavior; assertions must be compilable out
         without changing public parameter validation.
-  - [ ] Implement the explicit configuration mechanism approved in P0; no
-        incidental build-system macros.
-  - [ ] Add minimal Common implementation files only where a header cannot
+  - [x] Implement the explicit configuration mechanism approved in P0; no
+        incidental build-system macros. — D-016 remains the project model
+        configuration contract; `FW_ASSERT_ENABLED` is the explicit
+        assertion compile switch (default 1, validated 0/1).
+  - [x] Add minimal Common implementation files only where a header cannot
         provide the required behavior; keep private symbols `static`.
-  - [ ] Add host unit tests under `Tests/Unit/` for status values/helpers,
+        — Common is header-only; no Common `.c` file was needed.
+  - [x] Add host unit tests under `Tests/Unit/` for status values/helpers,
         assert/hook behavior, and compiler/type helpers.
-  - [ ] Wire new Common sources into the maintained CubeIDE and Keil targets
+  - [x] Wire new Common sources into the maintained CubeIDE and Keil targets
         when needed; update `.project`/`.cproject`/`.uvprojx` source lists
-        explicitly.
-  - [ ] Record D-015 checksums after clean builds in both maintained
+        explicitly. — Header-only Common is included by `test_baseline.c` and
+        the platform clock header; no Common source entry was required, while
+        the new HAL and BSP `.c` files are wired into both wrappers.
+  - [x] Record D-015 checksums after clean builds in both maintained
         toolchains; keep 0 errors/0 warnings.
-  - [ ] Update `Documents/07-decision-log.md`, error-handling/HAL standards,
+  - [x] Update `Documents/07-decision-log.md`, error-handling/HAL standards,
         and architecture/build docs for the resolved decisions; official docs
         must not link plan files.
-  - [ ] Run formatter, C style checker, host tests, docs checks, and both
+  - [x] Run formatter, C style checker, host tests, docs checks, and both
         target builds; record evidence.
 - **Deliverables:** Common headers/sources, host tests, target build wiring,
   decision-log entries, and updated standards/docs.
-- **Evidence:** host compile/test output; CubeIDE/Keil clean build logs with
-  0 errors/0 warnings and checksums; style/checker/docs checks.
+- **Evidence:** host GCC 15.2.0 strict C11 compile and 2/2 host tests pass;
+  CubeIDE and Keil clean builds 0 errors/0 warnings including all Common
+  headers; `check_c_style.py` 53 files/0 violations; `fmt_c_style.py` 53
+  files/0 need formatting; `Tools/check_docs.py` 61 files/273 links; strict
+  `arm-none-eabi-gcc -std=c11` syntax checks pass for `main.c` and the new
+  HAL/BSP/RCC sources.
 - **Exit criteria (M2-A):** OD-02 resolved and one framework status type
   exists; Common compiles on host and target; host tests pass for
   status/assert/helper behavior; no HAL interface defines a private status
   enum; the status contract is ready for the first HAL slice (HAL integration
   is verified in M3, not M2).
-- **Status:** Planned.
+- **Status:** Done — implementation and checks complete; final review/audit
+  in P3.
 
 ### Phase P2 — M2-B RCC clock baseline and target verification
 
@@ -191,43 +217,59 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
 - **Entry criteria:** P0 research complete; P1 M2-A status contract available;
   maintainer-approved clock tree design and failure policy.
 - **Work breakdown:**
-  - [ ] Define the platform clock API (header/source location, init function,
+  - [x] Define the platform clock API (header/source location, init function,
         clock read-back/reporting, error statuses, blocking/context rules) under
         `Platform/STM32/STM32F4/STM32F446RE/`; it remains platform-specific
-        and does not depend on HAL GPIO or upper layers.
-  - [ ] Implement NUCLEO-F446RE clock initialization using the imported RCC
+        and does not depend on HAL GPIO or upper layers. — Implemented in
+        `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_clock.{h,c}`.
+  - [x] Implement NUCLEO-F446RE clock initialization using the imported RCC
         driver: HSE start, PLL configuration, flash latency, bus prescalers,
         SYSCLK switch and read-back, with bounded lock/switch timeouts.
-  - [ ] Handle PLL/oscillator/switch timeouts explicitly; never silently fall
+  - [x] Handle PLL/oscillator/switch timeouts explicitly; never silently fall
         back to HSI. Document the failure behavior:
         - which clock the CPU runs on after failure,
         - which peripheral clocks may have been enabled,
         - whether re-initialization/retry is allowed,
         - what safe state the system remains in.
-  - [ ] Integrate the clock baseline with `BSP/NUCLEO_F446RE/` and/or the
+        — Documented in the header and D-020; rollback restores HSI 16 MHz,
+        PLL/HSE off, HSE bypass cleared, prescalers /1, flash latency 0,
+        caches/prefetch off, and leaves peripheral clock enables untouched;
+        no automatic retry.
+  - [x] Integrate the clock baseline with `BSP/NUCLEO_F446RE/` and/or the
         project composition root as appropriate; keep BSP board wiring only.
+        — `BSP/NUCLEO_F446RE` owns the 168 MHz config; `main.c` and
+        `test_baseline.c` call the platform clock API explicitly before any
+        peripheral clock; `SystemInit` stays reset-clock-only.
   - [ ] Add the target verification path for the documented system frequency
         and clock read-back; record maintainer real-board evidence (UART or
-        equivalent) without fabricating hardware observations.
-  - [ ] Add host unit tests for any extracted pure clock-validation logic;
-        keep HAL/register access out of host tests.
-  - [ ] Build clean in CubeIDE and Keil with 0 errors/0 warnings; record
-        D-015 checksums.
-  - [ ] Update the affected architecture, layout, build, and project docs and
+        equivalent) without fabricating hardware observations. — Verification
+        path is implemented (updated T3 checks init status, SYSCLK, HCLK,
+        PCLK1, PCLK2 and README table); maintainer real-board flash/UART
+        capture for firmware `0071` (CubeIDE) / `0C41` (Keil) is pending.
+  - [x] Add host unit tests for any extracted pure clock-validation logic;
+        keep HAL/register access out of host tests. — No pure clock logic was
+        extracted; validation stays in the platform HAL and is exercised by
+        target builds; host tests cover Common.
+  - [x] Build clean in CubeIDE and Keil with 0 errors/0 warnings; record
+        D-015 checksums. — CubeIDE HEX `0071`/ELF `E7A7` MATCH; Keil HEX
+        `0C41`/AXF `438C` MATCH (collected before implementation commit
+        `6c8e4da`; clean commit-state rebuild remains a P3 audit check).
+  - [x] Update the affected architecture, layout, build, and project docs and
         decision log as needed.
 - **Deliverables:** platform clock API and implementation, BSP/project
   integration, failure-behavior documentation, target verification evidence,
   tests, and updated docs.
-- **Evidence:** clock-tree research citations, clean build logs/checksums,
-  target boot report at the documented frequency, failure-path evidence,
-  style/docs checks.
+- **Evidence:** clock-tree research citations (P0 and D-020); clean build
+  logs/checksums; style/docs checks; target boot report still pending.
 - **Exit criteria (M2-B):** clock initialization is explicit, documented, and
   returns a framework status; PLL lock/timeout is handled with no silent HSI
   fallback; failure behavior is documented for CPU clock, peripheral clocks,
   retry, and safe state; the board boots at the documented system frequency and
   is verified on target; RCC remains platform-specific and does not depend on
   HAL GPIO or upper layers.
-- **Status:** Planned.
+- **Status:** In progress — implementation, build, and documentation complete;
+  maintainer real-board flash/UART verification pending (no hardware
+  observation has been claimed).
 
 ### Phase P3 — Review, audit, and close
 
@@ -334,15 +376,22 @@ What must not happen:
 
 Risks:
 
-- OD-02/OD-04 approval is pending and blocks P1 implementation.
+- OD-02/OD-04 approval was pending and blocked P1 implementation; resolved
+  2026-12-19 (D-018/D-019).
 - Wrong PLL factors, flash wait states, or bus prescalers could produce an
   unstable or out-of-specification clock.
 - Timeout behavior may depend on clock state; failure semantics must be
-  verified and documented, not assumed.
+  verified and documented, not assumed. Failure recovery is implemented and
+  documented; no hardware failure injection has been run yet.
+- The NUCLEO-F446RE HSE path depends on MB1136 C-02+ solder bridges and the
+  ST-LINK MCO 8 MHz clock; the M1 bench report did not record the board
+  revision, so the real-board run must confirm the board revision and HSE
+  bypass path.
 - Host test tooling could drift from the future M4 CMake harness.
 - Target hardware availability may delay M2-B verification.
 - Scope creep into GPIO/HAL work belonging to M3.
-- GCC and ARMClang differences in warnings or startup behavior.
+- GCC and ARMClang differences in warnings or startup behavior; both
+  maintained toolchains currently build with 0 errors/0 warnings.
 
 Rollback:
 
@@ -354,17 +403,20 @@ Rollback:
 
 Dependencies:
 
-- Maintainer approval of OD-02 and the OD-04 assertion/hook boundary.
+- Maintainer approval of OD-02 and the OD-04 assertion/hook boundary —
+  approved 2026-12-19 (D-018/D-019).
 - NUCLEO-F446RE board and probe for M2-B target verification.
 - CubeIDE and Keil maintained toolchains plus host C compiler.
 - M1 baseline tag and checksums.
 
 Decisions required before implementation:
 
-- OD-02 framework status type name and enumerator set.
-- OD-04 assertion/panic/timebase hook boundary for M2-A.
+- OD-02 framework status type name and enumerator set — resolved as
+  `FW_Status_t` (D-018).
+- OD-04 assertion/panic/timebase hook boundary for M2-A — resolved for
+  assertion/panic (D-019); timebase/logging remain open for M3.
 - Documented NUCLEO-F446RE clock frequency, PLL/flash/bus settings, and
-  failure policy (resolved during P0 research and approved before P2 coding).
+  failure policy — resolved as 168 MHz HSE bypass (D-020).
 
 ## 9. Plan maintenance and lifecycle
 
@@ -405,16 +457,54 @@ Before any edit under `Framework/`, `Platform/`, or `Projects/`, the merged
 - Both `build-info.json` files record the clean merge commit and model version
   `26121700`; no configuration-profile field is present.
 
+### 11.1 M2 implementation build evidence (implementation commit `6c8e4da`)
+
+- Implementation commit: `6c8e4da` on `feature/common-rcc-baseline`; docs
+  commit `845fd49`; this plan update follows. Both `build-info.json` files
+  recorded `dirty: true` when collected before the commit; a clean
+  commit-state rebuild remains a P3 audit check.
+- CubeIDE clean build twice (fresh workspace): 0 errors, 0 warnings; text
+  13332, data 0, bss 1568; `NUCLEO_F446RE_26121700_0071.hex` (`0071`),
+  `NUCLEO_F446RE_26121700_E7A7.elf` (`E7A7`), `CHECKSUM MATCH (content)`.
+- Keil clean rebuild twice: 0 errors, 0 warnings; Code 19632, RO-data 1680,
+  RW-data 0, ZI-data 1096; `NUCLEO_F446RE_26121700_0C41.hex` (`0C41`),
+  `NUCLEO_F446RE_26121700_438C.axf` (`438C`), `CHECKSUM MATCH (content)`.
+- Source list: CubeIDE and Keil include the new
+  `Platform/.../HAL/stm32f4_hal_clock.c` and `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.c`;
+  Common headers are header-only and included by `test_baseline.c`.
+- Static/host checks: `check_c_style.py` 53 files/0 violations;
+  `fmt_c_style.py` 53 files/0 need formatting; host tests `common` and
+  `common_assert_disabled` pass with host GCC 15.2.0
+  (`-std=c11 -Wall -Wextra -Werror -pedantic`); `Tools/standards` 49 tests
+  OK; `Tools/build` 7 tests OK; `Tools/check_docs.py` 61 Markdown files/273
+  relative links, 0 broken/0 plan-policy; XML parse OK for `.project`,
+  `.cproject`, `.uvprojx`; strict `arm-none-eabi-gcc -std=c11` syntax checks
+  pass for `main.c` and new HAL/BSP/RCC sources.
+- Target hardware: NOT YET RUN for the new clock firmware. The maintainer
+  must flash the board and capture the updated T1-T6 report; T3 must show
+  `init=ok sysclk=168000000 hclk=168000000 pclk1=42000000 pclk2=84000000`.
+
 ## 12. Audit record
 
-- Date: pending
+- Date: pending (P3)
 - Auditor: pending
 - Review type: solo self-review planned; independent review not performed
-- M2-A exit criteria: pending
-- M2-B exit criteria: pending
-- CubeIDE build/target evidence: pending
-- Keil build/target evidence: pending
-- Target clock/boot evidence: pending
-- Documentation updated: pending
-- Commit/tag state: pending
-- Result: **PENDING**
+- M2-A exit criteria: implementation/build/host-test evidence complete; P3
+  audit pending
+- M2-B exit criteria: implementation/build/README evidence complete; target
+  real-board clock/boot capture pending
+- CubeIDE build evidence: build PASS (0 errors/0 warnings, text 13332/data 0/
+  bss 1568, `0071`/`E7A7` `CHECKSUM MATCH`, working tree dirty); target flash/
+  run pending
+- Keil build evidence: build PASS (0 errors/0 warnings, Code 19632/RO 1680/
+  RW 0/ZI 1096, `0C41`/`438C` `CHECKSUM MATCH`, working tree dirty); target
+  flash/run pending
+- Target clock/boot evidence: pending maintainer real-board run
+- Documentation updated: D-018/D-019/D-020, standards/error-handling,
+  HAL design, C language standard, architecture, roadmap, baseline test
+  README, Tools README updated; docs check PASS
+- Commit/tag state: M2 implementation committed in `6c8e4da` (D-015 checksum
+  trailers recorded); docs committed in `845fd49`; this plan commit follows;
+  branch `feature/common-rcc-baseline` based on `master` `b01ba14`; no
+  tag/merge/push yet; P2 hardware verification and P3 audit pending
+- Result: **PENDING** (P3 review/audit not started)

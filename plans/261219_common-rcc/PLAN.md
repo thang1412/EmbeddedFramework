@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261219_common-rcc`
 - **Task:** M2 — define the Common foundation and establish the NUCLEO-F446RE RCC clock baseline
-- **Status:** Active — P0/P1 done; P2 implementation and dual-toolchain builds complete; target hardware verification and P3 audit pending
+- **Status:** Active — P0/P1/P2 done; solo self-review/audit PASS; merge, annotated tags, and plan cleanup pending maintainer authorization
 - **Owner:** maintainer
 - **Task branch:** `feature/common-rcc-baseline`
 - **Stable trunk:** `master`
@@ -101,8 +101,8 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, decisions, and clock/test research | OD-02/OD-04 direction approved; clock and test approach recorded | Done |
 | P1 | M2-A Common foundation | Common compiles host/target; host tests pass; status contract ready | Done |
-| P2 | M2-B RCC clock baseline and target verification | Clock API, failure behavior, target boot evidence, and tests complete | In progress — implementation/build complete; hardware capture pending |
-| P3 | Review, audit, and close | Audit PASS, merge and authorized tags complete, plan closed | Planned |
+| P2 | M2-B RCC clock baseline and target verification | Clock API, failure behavior, target boot evidence, and tests complete | Done — hardware capture PASS (success path) |
+| P3 | Review, audit, and close | Audit PASS, merge and authorized tags complete, plan closed | In progress — audit PASS; merge/tag/cleanup pending maintainer authorization |
 
 ### Phase P0 — Task setup, decisions, and research
 
@@ -240,12 +240,18 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
         — `BSP/NUCLEO_F446RE` owns the 168 MHz config; `main.c` and
         `test_baseline.c` call the platform clock API explicitly before any
         peripheral clock; `SystemInit` stays reset-clock-only.
-  - [ ] Add the target verification path for the documented system frequency
+  - [x] Add the target verification path for the documented system frequency
         and clock read-back; record maintainer real-board evidence (UART or
         equivalent) without fabricating hardware observations. — Verification
-        path is implemented (updated T3 checks init status, SYSCLK, HCLK,
-        PCLK1, PCLK2 and README table); maintainer real-board flash/UART
-        capture for firmware `0071` (CubeIDE) / `0C41` (Keil) is pending.
+        path updated (T3 checks init status, SYSCLK, HCLK, PCLK1, PCLK2 and
+        README table); maintainer real-board capture
+        `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/USART.sr` decoded:
+        T1–T5 PASS, T3 `init=ok sysclk=168000000 hclk=168000000
+        pclk1=42000000 pclk2=84000000 [PASS]`, `SUMMARY: 4/4 mandatory checks
+        passed`, `OPTIONAL: T5 button=PASS`, `RESULT: PASS`. T2/T4 timing is
+        within tolerance. Board revision is not recorded in the capture; the
+        clock failure path was not hardware-injected (documented/code-reviewed
+        only).
   - [x] Add host unit tests for any extracted pure clock-validation logic;
         keep HAL/register access out of host tests. — No pure clock logic was
         extracted; validation stays in the platform HAL and is exercised by
@@ -260,16 +266,17 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
   integration, failure-behavior documentation, target verification evidence,
   tests, and updated docs.
 - **Evidence:** clock-tree research citations (P0 and D-020); clean build
-  logs/checksums; style/docs checks; target boot report still pending.
+  logs/checksums; style/docs checks; real-board `USART.sr` capture decoded via
+  fixed `Tools/logic_sr` parser with T1–T5 PASS and T3 168 MHz read-back.
 - **Exit criteria (M2-B):** clock initialization is explicit, documented, and
   returns a framework status; PLL lock/timeout is handled with no silent HSI
   fallback; failure behavior is documented for CPU clock, peripheral clocks,
   retry, and safe state; the board boots at the documented system frequency and
   is verified on target; RCC remains platform-specific and does not depend on
   HAL GPIO or upper layers.
-- **Status:** In progress — implementation, build, and documentation complete;
-  maintainer real-board flash/UART verification pending (no hardware
-  observation has been claimed).
+- **Status:** Done — implementation, build, documentation, and real-board
+  success-path verification complete; hardware failure injection and board
+  revision capture remain noted limitations.
 
 ### Phase P3 — Review, audit, and close
 
@@ -277,26 +284,32 @@ ELF `2EEE`; Keil HEX `064B` / AXF `3572`, `CHECKSUM MATCH (content)` in both.
   criteria with evidence, merge, tag, and close the task.
 - **Entry criteria:** P1 and P2 exit criteria met.
 - **Work breakdown:**
-  - [ ] Review the diff against layer rules, status handling, context/
-        blocking rules, ownership, tests, and docs.
-  - [ ] Perform a separate solo self-review pass if no independent reviewer is
+  - [x] Review the diff against layer rules, status handling, context/
+        blocking rules, ownership, tests, and docs. — Solo review pass found
+        no blocking defects; tooling follow-up on `Tools/logic_sr` was fixed
+        and committed separately (`75d8b20`).
+  - [x] Perform a separate solo self-review pass if no independent reviewer is
         available; record it as `solo self-review`, never independent.
-  - [ ] Audit M2-A and M2-B exit criteria and the acceptance criteria in
-        section 6 with concrete evidence.
-  - [ ] Record D-015 checksum trailers on code/build-config commits.
+  - [x] Audit M2-A and M2-B exit criteria and the acceptance criteria in
+        section 6 with concrete evidence. — PASS; see section 12.
+  - [x] Record D-015 checksum trailers on code/build-config commits. —
+        `6c8e4da` carries CubeIDE `0071`/`E7A7` and Keil `0C41`/`438C`
+        trailers; tool commit `75d8b20` records the unchanged firmware tree.
   - [ ] Merge the task branch into `master` with `--no-ff` after audit PASS
         and maintainer authorization; create the annotated merge tag and the
         D-017 project tag if the Keil `modelversion_checksum` changed, with
-        maintainer authorization.
+        maintainer authorization. — Pending; candidate project tag is
+        `NUCLEO_F446RE_26121700_0C41`.
   - [ ] Delete only this plan after merge confirmation, in a separate cleanup
-        commit; leave the branch to the user.
+        commit; leave the branch to the user. — Pending merge confirmation.
 - **Deliverables:** review/audit record, merged M2, authorized annotated tags,
   and closed M2.
 - **Evidence:** review findings, dual-toolchain build evidence, target clock
   evidence, checksum trailers, merge/tag record.
 - **Exit criteria:** audit PASS, merge complete, required tags created when
   authorized, plan cleaned up after merge confirmation.
-- **Status:** Planned.
+- **Status:** In progress — solo self-review/audit PASS recorded; merge,
+  annotated tags, and plan cleanup pending maintainer authorization.
 
 ## 5. Stage gates
 
@@ -460,9 +473,11 @@ Before any edit under `Framework/`, `Platform/`, or `Projects/`, the merged
 ### 11.1 M2 implementation build evidence (implementation commit `6c8e4da`)
 
 - Implementation commit: `6c8e4da` on `feature/common-rcc-baseline`; docs
-  commit `845fd49`; this plan update follows. Both `build-info.json` files
-  recorded `dirty: true` when collected before the commit; a clean
-  commit-state rebuild remains a P3 audit check.
+  commit `845fd49`; plan record `c9f0f77`; tooling commit `75d8b20`; this
+  audit record commit follows.
+- Post-commit clean rebuild at `c9f0f77` (firmware tree unchanged in
+  `75d8b20`): CubeIDE and Keil 0 errors/0 warnings, checksums matched below,
+  and both `build-info.json` files recorded `dirty: false`.
 - CubeIDE clean build twice (fresh workspace): 0 errors, 0 warnings; text
   13332, data 0, bss 1568; `NUCLEO_F446RE_26121700_0071.hex` (`0071`),
   `NUCLEO_F446RE_26121700_E7A7.elf` (`E7A7`), `CHECKSUM MATCH (content)`.
@@ -480,31 +495,85 @@ Before any edit under `Framework/`, `Platform/`, or `Projects/`, the merged
   relative links, 0 broken/0 plan-policy; XML parse OK for `.project`,
   `.cproject`, `.uvprojx`; strict `arm-none-eabi-gcc -std=c11` syntax checks
   pass for `main.c` and new HAL/BSP/RCC sources.
-- Target hardware: NOT YET RUN for the new clock firmware. The maintainer
-  must flash the board and capture the updated T1-T6 report; T3 must show
-  `init=ok sysclk=168000000 hclk=168000000 pclk1=42000000 pclk2=84000000`.
+- Target hardware: PASS (success path). Maintainer real-board capture
+  `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/USART.sr` (sigrok srzip
+  v2, 24 MHz, 8 probes, unitsize=1, 84 segments) decoded by the fixed
+  `Tools/logic_sr` parser (641 clean frames):
+  - `T1 version: actual=0x00010000 expected=0x00010000 [PASS]`
+  - `T2 systick: reload=167999 delay10ms_cycles=1680377
+    delay100us_cycles=17139 [PASS]` (within tolerance)
+  - `T3 clock: init=ok sysclk=168000000 hclk=168000000 pclk1=42000000
+    pclk2=84000000 [PASS]`
+  - `T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=336002257 [PASS]`
+  - `T5 button: pressed=0 released=1 [PASS]`, `OPTIONAL: T5 button=PASS`
+  - `T6 uart: info USART1 115200 8N1`, `SUMMARY: 4/4 mandatory checks passed`,
+    `RESULT: PASS`
+  - The capture contained an initial short low glitch (~0.66 bit) that the
+    parser previously decoded as a false `0xFF` frame; the parser now validates
+    the full start bit and the hardware report itself is clean. Board revision
+    is not recorded in this capture; the clock failure path was not
+    hardware-injected (documented and code-reviewed only).
 
 ## 12. Audit record
 
-- Date: pending (P3)
-- Auditor: pending
-- Review type: solo self-review planned; independent review not performed
-- M2-A exit criteria: implementation/build/host-test evidence complete; P3
-  audit pending
-- M2-B exit criteria: implementation/build/README evidence complete; target
-  real-board clock/boot capture pending
-- CubeIDE build evidence: build PASS (0 errors/0 warnings, text 13332/data 0/
-  bss 1568, `0071`/`E7A7` `CHECKSUM MATCH`, working tree dirty); target flash/
-  run pending
-- Keil build evidence: build PASS (0 errors/0 warnings, Code 19632/RO 1680/
-  RW 0/ZI 1096, `0C41`/`438C` `CHECKSUM MATCH`, working tree dirty); target
-  flash/run pending
-- Target clock/boot evidence: pending maintainer real-board run
-- Documentation updated: D-018/D-019/D-020, standards/error-handling,
-  HAL design, C language standard, architecture, roadmap, baseline test
-  README, Tools README updated; docs check PASS
-- Commit/tag state: M2 implementation committed in `6c8e4da` (D-015 checksum
-  trailers recorded); docs committed in `845fd49`; this plan commit follows;
-  branch `feature/common-rcc-baseline` based on `master` `b01ba14`; no
-  tag/merge/push yet; P2 hardware verification and P3 audit pending
-- Result: **PENDING** (P3 review/audit not started)
+- Date: 2026-12-19
+- Auditor: solo self-review pass (reviewer; not independent)
+- Review type: solo self-review; independent review not performed
+- Acceptance criteria (section 6): PASS 1–12, with noted limitations below
+  1. OD-02 resolved; single `FW_Status_t` in `common_status.h` (D-018).
+  2. Assertion/panic/config direction resolved and documented (D-019).
+  3. Common compiles as C11 on host and STM32 target with 0 errors/0 warnings.
+  4. Host tests `common` and `common_assert_disabled` pass (2/2).
+  5. No HAL interface defines a private status enum; status contract ready.
+  6. Platform clock API is explicit, returns `FW_Status_t`, uses RCC driver,
+     and keeps vendor types out of Framework headers.
+  7. PLL lock/timeout/switch failures handled with no silent HSI fallback;
+     failure behavior documented and rollback implemented.
+  8. Board boots at documented 168 MHz target frequency; real-board capture
+     confirms T3 `init=ok`, 168/42/84 MHz and T1–T5 PASS.
+  9. RCC remains platform-specific; Framework includes only portable Common
+     headers (no platform/vendor includes).
+  10. Docs/decisions updated; style checker/formatter (53/0), host tests,
+      tool tests (49 standards + 7 build + 12 logic_sr), docs check (61
+      files/273 links), and both toolchain builds pass.
+  11. D-015 trailers on code commit `6c8e4da` and tool commit `75d8b20`;
+      merge/D-017 tags remain pending authorization.
+  12. Audit record complete (this section).
+- Review findings: no blocking code/layer/status/clock defects. Tooling
+  follow-up on `Tools/logic_sr` (sigrok srzip raw samples, start-bit glitch
+  rejection, RLE cross-segment state, unitsize validation, tests) fixed and
+  committed in `75d8b20`. Low limitations: board revision not recorded in the
+  capture; clock failure path not hardware-injected; board revision/solder
+  bridge confirmation should be supplied by maintainer for the bench record.
+- M2-A exit criteria: PASS — evidence above; no HAL interface exists yet and
+  the status contract is ready for M3.
+- M2-B exit criteria: PASS — explicit platform clock API, documented failure
+  behavior, real-board 168 MHz boot verification; RCC remains
+  platform-specific and independent of HAL GPIO/upper layers.
+- CubeIDE build evidence: clean post-commit rebuild at `c9f0f77`: 0 errors,
+  0 warnings; text 13332, data 0, bss 1568; `NUCLEO_F446RE_26121700_0071.hex`
+  (`0071`), `NUCLEO_F446RE_26121700_E7A7.elf` (`E7A7`), `CHECKSUM MATCH
+  (content)`, `dirty: false`. Real-board capture path is under
+  `CubeIDE/Debug/LogicAnalyze/USART.sr`; exact flashed artifact is not stated
+  in the log.
+- Keil build evidence: clean post-commit rebuild at `c9f0f77`: 0 errors, 0
+  warnings; Code 19632, RO-data 1680, RW-data 0, ZI-data 1096;
+  `NUCLEO_F446RE_26121700_0C41.hex` (`0C41`),
+  `NUCLEO_F446RE_26121700_438C.axf` (`438C`), `CHECKSUM MATCH (content)`,
+  `dirty: false`. Keil image not separately hardware-verified.
+- Target clock/boot evidence: PASS — decoded `USART.sr`: T1–T4 mandatory PASS,
+  T3 `init=ok sysclk=168000000 hclk=168000000 pclk1=42000000 pclk2=84000000`,
+  T5 optional PASS, T6 info, `SUMMARY: 4/4`, `RESULT: PASS`; timing within
+  tolerance. Failure-path rollback not hardware-injected.
+- Documentation updated: D-018/D-019/D-020, standards/error-handling, HAL
+  design, C language standard, architecture, roadmap, baseline test README,
+  Tools README, and logic_sr parse documentation updated; `Tools/check_docs.py`
+  passes.
+- Commit/tag state: M2 implementation `6c8e4da`; docs `845fd49`; plan record
+  `c9f0f77`; tooling `75d8b20`; this audit commit follows. Branch
+  `feature/common-rcc-baseline` is based on `master` `b01ba14`; no
+  tag/merge/push yet. Merge candidate tags (after authorization): annotated
+  merge tag and D-017 project tag `NUCLEO_F446RE_26121700_0C41` because the
+  Keil modelversion checksum changed from `064B` to `0C41`.
+- Result: **PASS** (solo self-review/audit; merge, annotated tags, and plan
+  cleanup pending maintainer authorization)

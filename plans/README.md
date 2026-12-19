@@ -79,7 +79,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                              | Status                                              | Scope                                  |
 | ------------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
-| [261219_common-rcc](261219_common-rcc/PLAN.md)   | Active — P0/P1 done; P2 implementation committed in `6c8e4da`; target hardware verification and P3 audit pending | M2 Common foundation and RCC baseline |
+| [261219_common-rcc](261219_common-rcc/PLAN.md)   | Active — P0–P2 done; solo self-review/audit PASS; merge, tags, and plan cleanup pending maintainer authorization | M2 Common foundation and RCC baseline |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

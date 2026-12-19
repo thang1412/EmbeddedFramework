@@ -15,14 +15,15 @@ milestone sequence, each milestone's goal, dependencies, and exit criteria.
 It is **not** a task plan:
 
 - A task plan is created under `plans/` when the task starts, records execution
-  detail and evidence, and is deleted after the task is merged or formally
-  closed.
+  detail and evidence, and is deleted in a cleanup commit on the task branch
+  before merge, or at formal close.
 - This roadmap is retained. It must remain valid when any task plan is deleted.
 - Current execution status belongs in the active task plan, not in this file.
 
 A milestone is usually delivered by one or more tasks. Each task gets its own
 branch and detailed phase-based task plan at task start. The plan is the first
-commit; it is deleted after merge or formal close.
+commit; it is deleted in a cleanup commit on the task branch before merge, or
+at formal close.
 
 ## 2. Milestone summary
 

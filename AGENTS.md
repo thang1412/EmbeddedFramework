@@ -106,8 +106,8 @@ Every non-trivial task follows:
 
 ```text
 Task start -> Research -> Planning -> Implement -> Review -> Audit
-                                                         -> Merge or formal close
-                                                            -> Plan cleanup
+                                                         -> Plan cleanup
+                                                            -> Merge or formal close
 ```
 
 - **Task start:** create or confirm the task branch (or document a no-branch
@@ -133,11 +133,12 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
   self-review", never as "independent review".
 - Audit acceptance criteria with evidence. Do not mark a task or phase `Done`
   without the audit record.
-- **Post-merge / formal close:** for a normal task, wait for user confirmation
-  that it is merged. For a task with a documented no-branch exception, wait
-  until the audit has PASSED and the maintainer approves formal close. Then
-  delete only the plan directory created for this task, in a separate cleanup
-  commit when commits are authorized. Never delete another task's plan.
+- **Plan cleanup before merge / formal close:** after the audit has PASSED and
+  before merging the task branch, delete only the plan directory created for
+  this task in a separate cleanup commit on the task branch; the plan must not
+  enter `master`. For a task with a documented no-branch exception, wait until
+  the audit has PASSED and the maintainer approves formal close, then delete
+  only this plan in a separate cleanup commit. Never delete another task's plan.
 - **Branches:** never delete a branch. Branch deletion is the user's decision.
 - Fast path is allowed only for trivial docs/formatting changes; never for
   architecture, HAL, bootloader, or CI changes. Task start and plan cleanup
@@ -147,8 +148,9 @@ Do not create commits, tags, pushes, or history rewrites unless the user
 explicitly asks. When asked, follow
 [standards/git-workflow.md](standards/git-workflow.md). If commits are not
 authorized, record the planned commit grouping and pending state; delete the
-task plan in the working tree only after merge confirmation or formal close
-approval, and report the pending cleanup commit. The M1 `driver-baseline` tag
+task plan in the working tree only after audit PASS and maintainer approval of
+the merge or formal close, before the merge commit, and report the pending
+cleanup commit. The M1 `driver-baseline` tag
 requires explicit authorization and a passed audit.
 
 ## 7. Build and test expectations
@@ -353,8 +355,10 @@ evidence.
 - Open questions go in the active plan, not silently into code.
 - Plans live under `plans/<YYMMDD>_<short-name>/`. The plan area owns its own
   index. Do not recreate a root plan file.
-- Each task creates its own plan. After merge or formal close, delete only that
-  task's plan; never another task's plan. Promote durable decisions first.
+- Each task creates its own plan. Delete only that task's plan in a separate
+  cleanup commit on the task branch before merge (or at formal close); never
+  another task's plan. Promote durable decisions first. The plan must not enter
+  `master`.
 - Official files must not link to specific plan files; see
   [rules/plan-rules.md](rules/plan-rules.md).
 - Use relative Markdown links and keep them valid.
@@ -369,8 +373,9 @@ evidence.
 - Respect `.gitignore`, `.gitattributes`, and `.editorconfig`.
 - Do not edit `.git/` or rewrite shared history.
 - Do not delete branches. Only the user decides branch cleanup.
-- Delete a task plan only after its merge is confirmed or its formal close is
-  approved, and only the plan created for that task.
+- Delete a task plan only after audit PASS and maintainer approval of the merge
+  or formal close, before the merge commit, and only the plan created for that
+  task; the plan must not enter `master`.
 - Do not delete or overwrite user changes to resolve a conflict; ask first.
 - Do not run destructive commands against the repository or connected hardware
   without explicit authorization.
@@ -400,7 +405,7 @@ This applies to documentation-only changes as well.
 - [ ] Docs and decision log updated.
 - [ ] Hardware evidence recorded when the change affects target behavior.
 - [ ] Phase checkboxes/status updated; audit record completed when closing.
-- [ ] After merge or formal close: only this task's plan deleted; branch
-      untouched.
+- [ ] Before merge or at formal close: only this task's plan deleted in a
+      separate cleanup commit; branch untouched.
 - [ ] No commit/push/tag unless requested.
 - [ ] Final report states what was verified and what was not.

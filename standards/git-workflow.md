@@ -23,9 +23,10 @@
 - Commit the plan first. Implementation commits follow it. A flat checklist or
   roadmap is not a valid task plan; use the plan template under `plans/`.
 - Use lowercase, hyphenated topics: `feature/gpio-hal`, `fix/uart-timeout`.
-- After the task's work is merged or formally closed, delete only that task's
-  plan. Branch deletion is the user's decision; automation must not delete
-  branches.
+- After audit PASS and before merging the task branch into the trunk (or when
+  formally closed without a merge), delete only that task's plan in a separate
+  cleanup commit on the task branch. The plan must not enter the trunk. Branch
+  deletion is the user's decision; automation must not delete branches.
 - Long-running divergence from the trunk is a defect; rebase or merge the trunk
   regularly.
 
@@ -35,8 +36,8 @@
   task branch into the trunk.
 - Merge subject: `chore(repo): merge <source> into <target>`.
 - Merge body states the task, audit/close status, and any conflict resolution.
-- The merge commit is the integration record; the task plan is closed before
-  the merge and removed in that close commit.
+- The merge commit is the integration record; the task plan is closed and
+  removed in a separate cleanup commit on the task branch before the merge.
 
 ## 2. Commit messages
 
@@ -197,15 +198,16 @@ maintainer-approved tag is not a completed milestone.
 - CI must be green before merge. If CI does not exist yet, the local build and
   hardware verification replace it and are noted in the PR.
 
-### Post-merge / formal close cleanup
+### Pre-merge / formal close cleanup
 
-After the merge is confirmed or maintainer-approved formal close is recorded:
+Before merging the task branch (or after maintainer-approved formal close is
+recorded when no merge is used):
 
 1. Promote durable decisions and requirements to official docs or the decision
    log.
-2. Delete only the plan directory created for this task. Commit the cleanup
-   separately when commits are authorized; otherwise record the pending
-   cleanup.
+2. Delete only the plan directory created for this task in a separate cleanup
+   commit on the task branch; the plan must not enter the trunk. If commits are
+   not authorized, record the pending cleanup commit.
 3. Do not delete another task's plan.
 4. Do not delete the branch. The user decides whether and when to remove it.
 
@@ -227,7 +229,7 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] Team-loop research, planning, review, and audit evidence recorded.
 - [ ] Docs and decision log updated.
 - [ ] Checksum/manifest evidence recorded when firmware artifacts change.
-- [ ] Post-merge/formal-close plan deletion is recorded or explicitly deferred
+- [ ] Pre-merge/formal-close plan deletion is recorded or explicitly deferred
       by the user.
 - [ ] No secrets, binaries, or local paths.
 - [ ] Commit messages accurate and atomic.

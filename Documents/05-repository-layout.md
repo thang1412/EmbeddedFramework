@@ -246,7 +246,8 @@ know the repository layout; firmware may not depend on tools at runtime.
 - `plans/` contains a plan template and dated task-plan directories. A task
   plan is detailed phase by phase, includes stage gates and evidence, and is the
   first commit of the task. Plans schedule work; they do not override
-  architecture or rules. They are deleted after merge/formal close. Official
+  architecture or rules. They are deleted in a separate cleanup commit on the
+  task branch before merge, or at formal close. Official
   files must not link to or name specific plan files; see
   [../rules/plan-rules.md](../rules/plan-rules.md).
 

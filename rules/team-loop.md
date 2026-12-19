@@ -1,10 +1,11 @@
 # Team Loop Rules
 
 Mandatory workflow for every non-trivial task: **task start → research →
-planning → implement → review → audit → merge → plan cleanup**. The loop exists
+planning → implement → review → audit → plan cleanup → merge**. The loop exists
 so that a task is understood, planned, verified, and traceable — not merely
-"code that compiles". Only the task owner's plan is deleted after merge or
-formal close; the branch is left to the user.
+"code that compiles". Only the task owner's plan is deleted in a separate
+cleanup commit on the task branch before merge (or at formal close); the plan
+must not enter the trunk, and the branch is left to the user.
 
 A plan may add phase-specific gates in its own documents. Those gates may be
 stricter, never looser than these rules; they must not be the only place a
@@ -161,14 +162,17 @@ Before starting work:
   plan.
 - Research and planning fill in the plan; they do not replace it.
 
-### TL-07 — Post-merge / formal close cleanup
+### TL-07 — Pre-merge / formal close cleanup
 
-After the task's work is merged or formally closed:
+After audit PASS and before merging the task branch into the trunk (or after a
+maintainer-approved formal close when no merge is used):
 
-- Confirm the merge or maintainer-approved formal close; preserve the evidence.
-- Delete only the plan directory created for this task. Make it a separate
-  cleanup commit when commits are authorized; otherwise delete the files and
-  record the pending cleanup.
+- Confirm audit PASS and the maintainer's merge or formal-close approval;
+  preserve the evidence.
+- Delete only the plan directory created for this task in a separate cleanup
+  commit on the task branch; the plan must not enter the trunk. If commits are
+  not authorized, record the pending cleanup commit and leave the plan in the
+  working tree until cleanup can be committed.
 - Never delete another task's plan.
 - Do not delete the branch. Branch deletion is the user's decision.
 - If the task is abandoned, ask the user; do not silently delete the plan.
@@ -186,7 +190,7 @@ says to keep it.
 | Implement  | Code/tests/docs complete; local build green                     |
 | Review     | Findings resolved or deferred; independent or labeled solo review|
 | Audit      | Acceptance criteria verified with evidence; plan/docs updated    |
-| Post-merge / formal close | Only this task's plan is deleted; branch is left to the user |
+| Pre-merge / formal close | Only this task's plan is deleted before merge or at formal close; branch is left to the user |
 
 ## 3. Roles
 
@@ -231,7 +235,7 @@ Conditions:
 - No production behavior, interface, build configuration, hardware access,
   bootloader, or CI behavior changes.
 - The fast path is stated in the task/PR.
-- Task start and post-merge cleanup still apply; the task plan may be brief.
+- Task start and pre-merge cleanup still apply; the task plan may be brief.
 - Architecture, HAL, bootloader, and CI changes are never fast-path.
 
 ## 6. Exceptions

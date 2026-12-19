@@ -232,24 +232,25 @@ English in the repository.
 ## D-012 — Task plans are ephemeral; official docs are plan-agnostic
 
 **Context.** Plans are working documents that change as a task progresses and
-are discarded when the work is merged or formally closed. Linking to them from
-architecture docs, rules, or standards creates stale references and mismatches.
+are discarded before the branch is merged into the trunk (or at formal close).
+Linking to them from architecture docs, rules, or standards creates stale
+references and mismatches.
 
 **Decision.** Each task creates its branch and its own detailed, phase-based
 plan under `plans/` before work starts. The plan is the first commit of the task
 branch; implementation commits follow. The plan is scoped to that task and is
-deleted after the task's work is merged or formally closed, in a separate
-cleanup commit. Only the plan created for that task is deleted; another task's
-plan is never touched. Branch deletion is left to the user. Official files must
-not link to or name specific plan files; durable outcomes are promoted to
-official docs or this decision log.
+deleted in a separate cleanup commit on the task branch before merge (or at
+formal close); the plan must not enter the trunk. Only the plan created for
+that task is deleted; another task's plan is never touched. Branch deletion is
+left to the user. Official files must not link to or name specific plan files;
+durable outcomes are promoted to official docs or this decision log.
 
 **Consequences.**
 
 - Official docs remain valid when plans are renamed or deleted.
 - Every task has a traceable plan and audit record while it is active.
-- Plan deletion is part of task closure and requires merge or formal-close
-  evidence.
+- Plan deletion is part of task closure and requires audit PASS plus merge or
+  formal-close approval; it happens on the task branch before the merge commit.
 - Workflow rules live in
   [../rules/plan-rules.md](../rules/plan-rules.md) and
   [../rules/team-loop.md](../rules/team-loop.md).

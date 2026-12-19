@@ -111,8 +111,8 @@ A commit that changes code or maintained build configuration adds one checksum
 trailer per maintained toolchain:
 
 ```text
-Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
-Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
+Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
 ```
 
 Generate the values from the `Output/checksums.xor16` and `build-info.json`
@@ -159,6 +159,7 @@ Rules:
 | ------------------ | ----------------------------------------------------------- |
 | `driver-baseline`  | Last behavior-preserving STM32F446RE driver import          |
 | `v0.x.y`           | Framework milestone/release tag after M4 and later          |
+| `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` | Per-project modelversion checksum tag on a merge commit (D-017) |
 | `hw/<board>-<date>`| Optional hardware verification snapshot (avoid if possible) |
 
 Tags are annotated (`git tag -a`) and include a one-line reason. Do not move or
@@ -166,12 +167,18 @@ reuse a published tag.
 
 Every merge into `master` creates its tag on the merge commit after the merge
 completes. The tag message contains the same content-checksum evidence required
-for code commits, generated from the merged source:
+for code commits, generated from the merged source. For each maintained project
+whose Keil `modelversion_checksum` (`<MODEL_VERSION>_<KEIL_HEX_XOR16>`)
+changed since its previous project tag, that merge also creates one annotated
+project tag `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` (current
+example `NUCLEO_F446RE_26121700_064B`) on the merge commit (D-017). Keil is the
+canonical tag authority; CubeIDE is verification evidence only and does not
+create a separate project tag:
 
 ```text
 Baseline: <merge-commit-sha>
-Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
-Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
+Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
 ```
 
 Tag creation still requires maintainer authorization. A merge without a
@@ -211,6 +218,8 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] Summary states what changed and why.
 - [ ] Layer boundaries respected; no forbidden include or type leak.
 - [ ] Builds in every maintained environment.
+- [ ] Baseline build was verified before any edit under `Platform/`,
+      `Framework/`, or `Projects/` (BR-19).
 - [ ] Host tests pass; target behavior verified on hardware when relevant.
 - [ ] Tests added or updated.
 - [ ] Rules and standards followed; no unexplained exception.

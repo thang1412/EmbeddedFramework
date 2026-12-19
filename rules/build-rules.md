@@ -43,8 +43,9 @@ Framework behavior MUST NOT be selected by incidental macros such as `DEBUG`,
 `USE_HAL_DRIVER`, or IDE-defined symbols. Configuration is explicit in a named
 configuration header or a documented target option that reaches the code
 through a controlled interface. Project model configuration is the named
-`model_defines.h`/`model_features.h` contract (D-016); `EF_EXPECTED_PROJECT_ID`
-is the documented target option that validates the selected project identity.
+`Projects/<PRODUCT>/Src/model_defines.h`/`model_features.h` contract (D-016);
+`EF_EXPECTED_PROJECT_ID` is the documented target option that validates the
+selected project identity.
 
 ## BR-06 — Platform settings belong to platform/project targets
 
@@ -95,9 +96,10 @@ CMake MUST use target-based dependencies. Global `include_directories`,
 include visibility MUST reflect the layer boundaries; framework targets MUST
 NOT receive platform include directories.
 
-The selected project model configuration include directory is given only to
-targets that compile or consume framework model configuration; platform and
-BSP targets MUST NOT receive it (D-016).
+The selected project model configuration include directory
+(`Projects/<PROJECT>/Src/`) is given only to targets that compile or consume
+framework model configuration; platform and BSP targets MUST NOT receive it
+(D-016).
 
 ## BR-13 — CI runs the same commands as local builds
 
@@ -113,7 +115,7 @@ known differences in warnings, code size, and linking are recorded.
 
 ## BR-15 — Firmware checksums and reproducible rebuilds
 
-The fixed principle is: two independent clean debug builds MUST produce the same
+The fixed principle is: two independent clean builds MUST produce the same
 canonical artifact checksum. The checksum algorithm, canonical HEX
 representation, and any normalization rules are fixed by OD-11; SHA-256 is the
 working candidate.
@@ -158,34 +160,66 @@ Do not conflate:
 ## BR-18 — Code commits and merge tags carry checksum evidence
 
 A commit that changes code or maintained build configuration MUST record the
-checksum of each maintained debug artifact built from that commit. A
+checksum of each maintained artifact built from that commit. A
 documentation-only or comment-only commit is exempt.
 
-- Build the maintained debug configuration(s) at the commit state.
+- Build the maintained target(s) at the commit state.
+- Artifact names follow D-017:
+  `<ARTIFACT_BASE>_<MODEL_VERSION>_<XOR16>.<ext>`, where `MODEL_VERSION` is
+  the packed-BCD `YYMMDDBB` from `Projects/<PRODUCT>/Src/model_defines.h`.
+  There is one build configuration; `Debug/` holds the intermediate/flash-load
+  image and `Output/` holds versioned distribution artifacts. `build-info.json`
+  has no configuration-profile field; `modelversion_checksum` is
+  `<MODEL_VERSION>_<HEX_XOR16>`.
 - Record one `Checksum:` trailer per maintained toolchain in the commit message.
   Example:
 
   ```text
-  Checksum: cubeide debug NUCLEO_F446RE_debug_3748.hex xor16=3748
-  Checksum: keil debug NUCLEO_F446RE_debug_4D78.hex xor16=4D78
+  Checksum: cubeide NUCLEO_F446RE_26121700_340B.hex xor16=340B
+  Checksum: keil NUCLEO_F446RE_26121700_064B.hex xor16=064B
   ```
 
-- Identify the toolchain, configuration, artifact, algorithm, and value. The
-  current local algorithm is XOR-16 over raw file content; M10 still decides the
-  canonical reproducibility checksum.
+- Identify the toolchain, artifact, algorithm, and value. Do not record a
+  configuration-profile label in artifact names, build-info, or checksum
+  trailers. The current local algorithm is XOR-16 over raw file content; M10
+  still decides the canonical reproducibility checksum.
 - If a maintained build cannot be run, do not fabricate a checksum. Record the
   blocker in the active plan and do not present the commit as a verified
   baseline.
 - Every merge into `master` MUST create an annotated tag on the merge commit
   after the merge. The tag message MUST contain the checksum evidence that was
-  built from the merged source. Tag creation still requires maintainer
-  authorization.
+  built from the merged source. For every maintained project whose Keil
+  `modelversion_checksum` changed since its previous project tag, the merge
+  commit MUST also carry one annotated project tag named
+  `<ARTIFACT_BASE>_<MODEL_VERSION>_<KEIL_HEX_XOR16>` (current example
+  `NUCLEO_F446RE_26121700_064B`). Keil is the canonical tag authority for the
+  future Keil + Makefile workflow; CubeIDE remains a transitional verification
+  build and does not create a separate project tag. Tag creation still
+  requires maintainer authorization.
 - Do not commit firmware binaries to carry checksums. The evidence is text in
   the commit or tag, backed by the generated `Output/` manifest and
   `build-info.json`.
 
-**Check:** commit trailers, tag annotation, `Output/checksums.xor16`, and the
-maintainer's review.
+**Check:** commit trailers, tag annotations, `Output/checksums.xor16`,
+`Output/build-info.json`, and the maintainer's review.
+
+## BR-19 — Verify the baseline build before modifying code
+
+Before changing code or maintained build configuration under `Platform/`,
+`Framework/`, or `Projects/`, the affected maintained project(s) MUST be built
+from the unchanged working tree in every maintained toolchain for that project.
+Confirm the baseline result (zero errors and the accepted warning baseline),
+capture the artifact checksums, and record the result before editing.
+
+- If the baseline fails, stop and record the blocker. Do not edit code on top
+  of an unverified or failing baseline.
+- The baseline verification is part of the task evidence; a code change is not
+  ready for review without it.
+- For the current NUCLEO_F446RE target, both CubeIDE and Keil are maintained
+  verification environments.
+
+**Check:** baseline build logs and checksums recorded in the task evidence
+before the first source edit.
 
 ## Enforcement
 

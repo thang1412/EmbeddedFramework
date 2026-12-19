@@ -78,8 +78,8 @@ runtime, for example:
 - A pointer that must have been set by initialization is NULL.
 
 Assertions are not a substitute for public parameter validation. An assertion
-in a public API path must be supported by an explicit return path, because
-release builds may compile the assert out.
+in a public API path must be supported by an explicit return path, because a
+build may compile assertions out.
 
 ### 3.3 Fatal conditions
 
@@ -172,8 +172,8 @@ The deferred path must be bounded and must not lose errors silently.
 ## 9. Diagnostics
 
 - Framework code does not call `printf` (CR-13).
-- A logging/assertion abstraction may expose status names in debug builds, but
-  production behavior must not depend on string formatting.
+- A logging/assertion abstraction may expose status names when diagnostics are
+  enabled, but production behavior must not depend on string formatting.
 - Error strings are owned by the tooling/debug layer, not by the status enum.
 - When adding a new status becomes necessary, change the Common module and
   update every switch/handler intentionally. Do not bolt on a private enum.

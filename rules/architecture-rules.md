@@ -66,11 +66,13 @@ A BSP may know the board and MCU; it must not know the product.
 
 ## AR-07 — Projects contain composition, not reusable logic
 
-`Projects/<PRODUCT>/main.c` is the composition root. It may order
+`Projects/<PRODUCT>/Src/main.c` is the composition root. It may order
 initialization, bind backends, inject dependencies, and run the main loop. It
 MUST NOT contain reusable drivers, protocol parsers, or business logic.
-`Projects/<PRODUCT>/model_defines.h` and `model_features.h` are compile-time
-configuration values, not reusable logic; they follow AR-17.
+`Projects/<PRODUCT>/Src/model_defines.h` and `model_features.h` are compile-time
+configuration values, not reusable logic; they follow AR-17. Product source and
+configuration `.c`/`.h` files other than examples live under
+`Projects/<PRODUCT>/Src/`; `Examples/` stays outside `Src/`.
 
 ## AR-08 — Public headers are self-contained
 
@@ -161,9 +163,9 @@ mistaken for code owned by this project.
 Compile-time product configuration uses two project-owned headers selected by
 the build target:
 
-- `Projects/<PRODUCT>/model_defines.h` defines the required `MODEL_*` values
-  and includes `common/model_defines_base.h` after its values.
-- `Projects/<PRODUCT>/model_features.h` defines the required
+- `Projects/<PRODUCT>/Src/model_defines.h` defines the required `MODEL_*`
+  values and includes `common/model_defines_base.h` after its values.
+- `Projects/<PRODUCT>/Src/model_features.h` defines the required
   `MODEL_FEATURE_*` boolean flags and includes `model_defines.h` and
   `common/model_features_base.h`.
 
@@ -178,11 +180,11 @@ Rules:
   `"model_features.h"`; it MUST NOT `#if` on a project name or board name.
 - Platform, HAL backend, and BSP targets MUST NOT include project model
   configuration headers or receive the project configuration include path.
-- Each build target selects exactly one `Projects/<PRODUCT>/` include
+- Each build target selects exactly one `Projects/<PRODUCT>/Src/` include
   directory and defines `EF_EXPECTED_PROJECT_ID`; the base header requires
   `MODEL_PROJECT_ID` to match it.
 - Host tests use an explicit host configuration (for example
-  `Projects/HOST_TEST/`) through the same contract.
+  `Projects/HOST_TEST/Src/`) through the same contract.
 
 **Check:** build target include paths, header contract validation, review.
 

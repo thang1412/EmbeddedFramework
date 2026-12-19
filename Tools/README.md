@@ -46,6 +46,7 @@ See [standards/README.md](standards/README.md) for the rule list and scope.
 ## Build artifact and checksum tools
 
 See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`
-entry point, `Tools/build` child scripts, artifact naming, and the `Debug/` +
-`Output/` layout. These scripts are local build tooling; the formal
-reproducibility gate remains an M10 decision.
+entry point, `Tools/build` child scripts, model-versioned artifact naming, the
+`Debug/` intermediate + versioned `Output/` layout, and the verified local CubeIDE/Keil build commands
+for agents. These scripts are local build tooling; the formal reproducibility
+gate remains an M10 decision.

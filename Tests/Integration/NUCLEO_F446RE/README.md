@@ -28,7 +28,7 @@ Run this gate once in CubeIDE and once in Keil.
 | Step | Action | Pass condition | Record |
 | ---- | ------ | -------------- | ------ |
 | B1 | Open the project under `Projects/NUCLEO_F446RE/` | Project opens without missing-source errors | IDE and project path |
-| B2 | Select the baseline/debug configuration | Configuration exists and targets STM32F446RE | Configuration name |
+| B2 | Select the project configuration | Configuration exists and targets STM32F446RE | Configuration name |
 | B3 | Clean and rebuild the shared tree | 0 errors; 0 unresolved symbols | Build log |
 | B4 | Inspect the source list | Exact approved source set; one startup; matching runtime; no duplicate copy | Source-list screenshot or export |
 | B5 | Inspect artifacts | `.elf` (CubeIDE) or `.axf` (Keil) produced; `.hex` present when output conversion is configured | Artifact names, Flash/RAM usage |
@@ -103,7 +103,7 @@ T3 expected values in the same change; do not change the nature of the test.
 | ID | Check | Method | Expected pass result | Evidence |
 | -- | ----- | ------ | -------------------- | -------- |
 | T1 | Driver version | Read `Driver_GetVersion()` | Actual and expected `0x00010000` match | USART line or debugger value |
-| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 50% of `HCLK/10000` (polling overhead at 1 us resolution in debug builds); if DWT is unavailable, report it and pass on return | USART line or scope |
+| T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 50% of `HCLK/10000` (polling overhead at 1 us resolution in the current build configuration); if DWT is unavailable, report it and pass on return | USART line or scope |
 | T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | Printed SYSCLK = 16 MHz and HCLK = 16 MHz match the table above | USART line or debugger values |
 | T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
 | T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
@@ -209,8 +209,19 @@ Notes:
 - CubeIDE project under `Projects/NUCLEO_F446RE/CubeIDE/`.
 - Keil project under `Projects/NUCLEO_F446RE/Keil/`.
 - Test source: `Tests/Integration/NUCLEO_F446RE/test_baseline.c`.
-- The project wrappers select the test as the application source; examples are
-  selected one at a time for example checks.
+- Both wrappers always list the baseline test, all examples under
+  `Projects/NUCLEO_F446RE/Examples/`, and the product `Src/main.c`
+  composition-root file, and include exactly one of them in the build. The
+  baseline test is the default included source.
+- CubeIDE selects the included source with the `excluding` attribute of the
+  `Tests/Integration/NUCLEO_F446RE`, `Examples`, and `Src` source entries
+  (right-click a file > Resource Configurations > Exclude from Build).
+- Keil selects the included source with per-file **Include in Target Build** in
+  Options for File > Properties (`<IncludeInBuild>0</IncludeInBuild>` for every
+  file that is not the active one).
+- Switch examples one at a time: exclude the previous source, include the
+  selected one, clean rebuild, and check the build log lists only that
+  application source.
 - Same test source; no forked driver code.
 
 ## 9. Evidence

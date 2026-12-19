@@ -137,7 +137,8 @@ Rules:
 - Apply `ef_enable_warnings()` to framework, platform, BSP, and project
   targets. Third-party vendor files may keep a documented exception until
   adapted; project-owned drivers use the same warning profile as framework code.
-- Do not globally set `CMAKE_C_FLAGS`, `CMAKE_C_FLAGS_DEBUG`, or similar.
+- Do not globally set `CMAKE_C_FLAGS`, per-configuration flag variables, or
+  similar.
 - Target-specific CPU, FPU, and ABI flags belong to the platform target:
 
 ```cmake
@@ -179,15 +180,15 @@ target_compile_options(platform_stm32f4 PUBLIC
 
 `CMakePresets.json` will define at least:
 
-| Preset          | Purpose                                   | Stage       |
-| --------------- | ----------------------------------------- | ----------- |
-| `host-debug`    | Host tests, debug, `EF_BUILD_TESTS=ON`     | M4          |
-| `host-release`  | Host tests, optimized                      | M4          |
-| `f446-debug`    | NUCLEO-F446RE cross build, debug            | M4-C later  |
-| `f446-release`  | NUCLEO-F446RE cross build, release          | M4-C later  |
+| Preset | Purpose                                   | Stage       |
+| ------ | ----------------------------------------- | ----------- |
+| `host` | Host tests, `EF_BUILD_TESTS=ON`           | M4          |
+| `f446` | NUCLEO-F446RE cross build                 | M4-C later  |
 
-M4 requires only the host presets. Cross presets are added when the CMake STM32
-target is completed; CubeIDE remains the STM32 build environment until then.
+There is one build configuration per target; releases are traced by tag rather
+than a separate build configuration. M4 requires only the host preset. The
+cross preset is added when the CMake STM32 target is completed; CubeIDE remains
+the STM32 build environment until then.
 
 - Build directories follow `build/<preset>/` and are ignored by Git.
 - Presets do not contain absolute machine paths.
@@ -222,11 +223,11 @@ configure or wrap ESP-IDF.
 ## 11. Project model configuration
 
 - The top-level `EF_PROJECT` cache string selects one directory under
-  `Projects/`; configure fails when it is empty/unset by a consuming target,
-  contains invalid characters, or lacks `model_defines.h` or
-  `model_features.h`.
-- Expose the selected project directory through an INTERFACE config target or
-  target-scoped `target_include_directories`; never use global
+  `Projects/`; configure resolves `Projects/<PROJECT>/Src/` and fails when
+  `EF_PROJECT` is empty/unset by a consuming target, contains invalid
+  characters, or lacks `Src/model_defines.h` or `Src/model_features.h`.
+- Expose the selected `Projects/<PROJECT>/Src/` directory through an INTERFACE
+  config target or target-scoped `target_include_directories`; never use global
   `include_directories()` and never give the directory to platform or BSP
   targets.
 - Supply `EF_EXPECTED_PROJECT_ID` as a documented target compile definition
@@ -250,7 +251,7 @@ configure or wrap ESP-IDF.
 | Building tests in a cross build                  | Cannot execute; wrong compiler and runtime                  |
 | Duplicating source lists in IDE and CMake        | Drift; one copy is always stale                             |
 | Global project-config include path               | Leaks project configuration to platform/BSP targets         |
-| Multiple `Projects/<PRODUCT>` directories on one include path | Ambiguous selection; wrong model config may compile |
+| Multiple `Projects/<PRODUCT>/Src` directories on one include path | Ambiguous selection; wrong model config may compile |
 
 ## 13. Review checklist
 

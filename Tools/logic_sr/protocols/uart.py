@@ -34,6 +34,7 @@ import bisect
 import csv
 import io
 import json
+from collections import Counter
 from typing import List, Tuple, Optional
 
 
@@ -71,7 +72,7 @@ def _count_uart_frames(transitions, bit_time_samples: float) -> Tuple[int, int]:
     considered valid if:
 
     1. A falling edge (start bit) is found.
-    2. The line is still low at 0.5 bit times (valid start bit).
+    2. The line is still low at both 0.5 and 0.9 bit times (valid start bit).
     3. All 8 data bits sample correctly.
     4. The stop bit at 9.5 bit times is high.
 
@@ -101,6 +102,8 @@ def _count_uart_frames(transitions, bit_time_samples: float) -> Tuple[int, int]:
         st = ts[i]
         if level_at(ts, ls, int(st + 0.5 * bit_time_samples)) != 0:
             continue
+        if level_at(ts, ls, int(st + 0.9 * bit_time_samples)) != 0:
+            continue
         byte_val = 0
         for b in range(8):
             sp = int(st + (b + 1.5) * bit_time_samples)
@@ -123,9 +126,9 @@ def estimate_bit_time(transitions, samplerate: float) -> Optional[float]:
     1. Collects all inter-transition pulse widths (positive only).
     2. UART pulses are integer multiples of the bit time:
        start bit = 1 bit, data bits grouped = 1–8 bits, stop bit = 1 bit.
-    3. The shortest recurring pulse width is therefore approximately 1 bit
-       time. Candidates are derived from measured widths in
-       ``[min_width, min_width * 3]``.
+    3. Candidate bit times are the pulse widths that recur often enough to be
+       a real symbol time; isolated one-off widths (capture startup glitches)
+       are ignored so a single anomaly cannot skew the estimate.
     4. Each candidate is verified by decoding 8N1 frames via
        :func:`_count_uart_frames`; the candidate yielding the most printable
        ASCII bytes is selected.
@@ -160,59 +163,37 @@ def estimate_bit_time(transitions, samplerate: float) -> Optional[float]:
             widths.append(width)
     if not widths:
         return None
-    widths.sort()
 
-    # Shortest pulse width is the lower bound for 1 bit time.
-    min_w = widths[0]
-    if min_w < 10:
-        return float(min_w)
+    # Keep only pulse widths that recur often enough to be a real symbol time.
+    # A one-off glitch width (for example a startup transient) appears once and
+    # is dropped; a true 1-bit pulse appears many times in UART traffic.
+    counts = Counter(widths)
+    total = len(widths)
+    min_occ = max(2, total // 200)
+    frequent = sorted(w for w, n in counts.items() if n >= min_occ)
+    if not frequent:
+        frequent = sorted(counts)
 
-    # Upper bound: 3x min_w covers 1-bit start plus up to 2-bit noise gaps.
-    # If the data has longer idle gaps they appear as outliers and are ignored
-    # because we evaluate candidates derived from min_w itself.
-    max_w = min_w * 3
-
-    # Candidate bit times: every distinct width in [min_w, max_w] is a
-    # possible bit time (a width of N*min_w could itself be 1 bit if the
-    # transmitter is slower than we assume, or it could be N bits).
-    candidates = sorted(set(w for w in widths if min_w <= w <= max_w))
-    if not candidates:
-        candidates = [min_w]
-
-    best_bt = float(candidates[0])
+    best_bt = float(frequent[0])
     best_key = None
-    for bt in candidates:
+    for bt in frequent:
         n_frames, n_printable = _count_uart_frames(transitions, float(bt))
         if n_frames == 0:
             continue
-        ratio = n_printable / n_frames if n_frames else 0.0
-        key = (ratio, n_frames, float(bt))
+        key = (n_printable, n_frames)
         if best_key is None or key > best_key:
             best_key = key
             best_bt = float(bt)
 
-    # Fallback: if no candidate decoded any frame, try the raw shortest width
-    # and its small multiples (1, 1.5, 2 bit times).
     if best_key is None:
-        for mult in (1.0, 1.5, 2.0):
-            bt = min_w * mult
-            n_frames, n_printable = _count_uart_frames(transitions, bt)
-            if n_frames > 0:
-                ratio = n_printable / n_frames
-                key = (ratio, n_frames, bt)
-                if best_key is None or key > best_key:
-                    best_key = key
-                    best_bt = bt
-        if best_key is None:
-            return float(min_w)
+        return float(frequent[0])
 
     # Refine around best with step 1 for precision.
     for bt in range(max(1, int(best_bt) - 3), int(best_bt) + 4):
         n_frames, n_printable = _count_uart_frames(transitions, float(bt))
         if n_frames == 0:
             continue
-        ratio = n_printable / n_frames if n_frames else 0.0
-        key = (ratio, n_frames, float(bt))
+        key = (n_printable, n_frames)
         if key > best_key:
             best_key = key
             best_bt = float(bt)
@@ -274,6 +255,10 @@ def decode_uart_frames(transitions, bit_time_samples: float) -> List[Tuple]:
             continue
         mid_start = int(start + 0.5 * bit_time_samples)
         if level_at(trans_samples, trans_levels, mid_start) != 0:
+            i += 1
+            continue
+        start_end = int(start + 0.9 * bit_time_samples)
+        if level_at(trans_samples, trans_levels, start_end) != 0:
             i += 1
             continue
         byte_val = 0

@@ -93,9 +93,11 @@ link is a violation, even if the target exists at review time.
 - The plan is the first commit of the task branch. Implementation commits follow
   it. The plan is scoped to that task; do not edit, move, or delete another
   task's plan.
-- After the task's work is merged or formally closed, delete only the plan
-  directory created for that task. Use a separate cleanup commit when commits
-  are authorized; otherwise delete the files and record the pending cleanup.
+- After audit PASS and before merging the task branch into the trunk (or upon
+  maintainer-approved formal close when no merge is used), delete only the plan
+  directory created for that task in a separate cleanup commit on the task
+  branch. The plan must not enter the trunk. If commits are not authorized,
+  record the pending cleanup commit.
 - Never delete the branch. Branch deletion is the user's decision.
 - If a task is abandoned or closed without a merge or formal close, ask the user
   before deleting its plan.
@@ -112,7 +114,7 @@ deletion must not remove the only record of a requirement.
 Milestone sequences, dependencies, and long-term exit criteria belong in
 [../Documents/08-roadmap.md](../Documents/08-roadmap.md), not in `plans/`.
 
-- A task plan is scoped to one task and is deleted after merge or formal close.
+- A task plan is scoped to one task and is deleted in a cleanup commit on the task branch before merge or at formal close.
 - A roadmap is retained and must remain valid without any task plan.
 - Task plans may reference the roadmap; the roadmap must not reference a
   specific task plan file.

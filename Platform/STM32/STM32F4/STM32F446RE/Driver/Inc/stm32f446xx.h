@@ -451,6 +451,19 @@ typedef struct
 } FLASH_RegDef_t;
 
 /*
+ * @FLASH_ACR_BITS
+ * FLASH ACR field positions and encodings used for clock latency and cache
+ * configuration.
+ */
+
+#define FLASH_ACR_LATENCY			0
+#define FLASH_ACR_PRFTEN			8
+#define FLASH_ACR_ICEN				9
+#define FLASH_ACR_DCEN				10
+#define FLASH_ACR_LATENCY_MASK		0x07
+#define FLASH_ACR_LATENCY_5WS		0x05
+
+/*
  * @PERIPH_REGDEF_INSTANCES
  * Peripheral definitions (Peripheral base addresses typecast to xxx_RegDef_t)
  */
@@ -655,6 +668,7 @@ typedef struct
 #define RCC_CR_HSIRDY		1
 #define RCC_CR_HSEON		16
 #define RCC_CR_HSERDY		17
+#define RCC_CR_HSEBYP		18
 #define RCC_CR_CSSON		19
 #define RCC_CR_PLLON		24
 #define RCC_CR_PLLRDY		25
@@ -690,14 +704,35 @@ typedef struct
 #define RCC_CFGR_PPRE2		13
 
 /*
+ * @RCC_CFGR_PRESCALER_ENCODING
+ * RCC_CFGR field encodings for the AHB and APB prescalers.
+ */
+
+#define RCC_CFGR_HPRE_DIV1			0x00
+#define RCC_CFGR_HPRE_DIV2			0x08
+#define RCC_CFGR_HPRE_DIV4			0x09
+#define RCC_CFGR_HPRE_DIV8			0x0A
+#define RCC_CFGR_HPRE_DIV16			0x0B
+#define RCC_CFGR_HPRE_DIV64			0x0C
+#define RCC_CFGR_HPRE_DIV128		0x0D
+#define RCC_CFGR_HPRE_DIV256		0x0E
+#define RCC_CFGR_HPRE_DIV512		0x0F
+#define RCC_CFGR_PPRE_DIV1			0x00
+#define RCC_CFGR_PPRE_DIV2			0x04
+#define RCC_CFGR_PPRE_DIV4			0x05
+#define RCC_CFGR_PPRE_DIV8			0x06
+#define RCC_CFGR_PPRE_DIV16			0x07
+
+/*
  * @RCC_PLLCFGR_BITS
- * RCC PLLCFGR bit positions used by the clock tree read-back of the RCC driver
+ * RCC PLLCFGR bit positions used by the clock tree configuration and read-back.
  */
 
 #define RCC_PLLCFGR_PLLM		0
 #define RCC_PLLCFGR_PLLN		6
 #define RCC_PLLCFGR_PLLP		16
 #define RCC_PLLCFGR_PLLSRC		22
+#define RCC_PLLCFGR_PLLQ		24
 
 /*
  * @SYSCFG_PCLK_EN

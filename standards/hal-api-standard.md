@@ -27,7 +27,7 @@ Every HAL peripheral provides:
 #include <stddef.h>
 #include <stdint.h>
 
-#include "common_status.h"
+#include "common/common_status.h"
 
 /* Resource identity: portable, opaque to framework code. */
 typedef struct

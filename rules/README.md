@@ -16,7 +16,7 @@ style preference; detailed style lives in [../standards/](../standards/README.md
 
 | File                                             | Scope                                                                 |
 | ------------------------------------------------ | --------------------------------------------------------------------- |
-| [team-loop.md](team-loop.md)                     | Task start, research → planning → implement → review → audit, post-merge plan cleanup |
+| [team-loop.md](team-loop.md)                     | Task start, research → planning → implement → review → audit, pre-merge plan cleanup |
 | [plan-rules.md](plan-rules.md)                   | Detailed phase plans, official-doc separation, and cleanup lifecycle     |
 | [documentation-rules.md](documentation-rules.md) | Current/future documentation, no change logs, one source of truth        |
 | [architecture-rules.md](architecture-rules.md)   | Layers, dependency direction, platform isolation, composition         |
@@ -38,7 +38,7 @@ Related material:
 | Mechanism                          | Status                                                        |
 | ---------------------------------- | ------------------------------------------------------------- |
 | Team-loop stage gates              | Active; evidence recorded in plan phase files                  |
-| Task plan lifecycle                | Active; detailed plan first; delete only own plan after merge/formal close |
+| Task plan lifecycle                | Active; detailed plan first; delete only own plan before merge/at formal close |
 | Code review checklist              | Active from the first code change                             |
 | CMake target include scoping       | Planned, M4; mechanically blocks forbidden framework includes |
 | Forbidden-include / include-graph scan | Planned, M4, under `Tools/` and CI                        |

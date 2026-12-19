@@ -16,22 +16,34 @@
  * the hardware.
  */
 
-#define RCC_HSI_FREQUENCY_HZ		16000000
-#define RCC_HSE_FREQUENCY_HZ		8000000
+#define RCC_HSI_FREQUENCY_HZ		16000000U
+#define RCC_HSE_FREQUENCY_HZ		8000000U
 
 /*
- * @RCC_READY_TIMEOUT_MS
- * Bounded iteration budget for oscillator/PLL ready-state polling and for the system clock
- * switch. Each poll iteration is a register read, so the bound is a loop count rather than a
- * real time; it is large enough for HSE start-up (a few ms on a crystal) and PLL lock (tens
- * of microseconds) at any supported clock.
+ * @RCC_POLL_LIMIT
+ * Bounded poll-iteration limits for oscillator, PLL, and system-clock switch
+ * waits. Each iteration is a register read in a loop, so the bound is a loop
+ * count rather than a time in milliseconds; the limits are sized for the
+ * slowest clock used during startup (16 MHz HSI) and tolerate bypass or
+ * crystal HSE start-up and PLL lock within their published ranges.
  */
 
-#define RCC_HSE_READY_TIMEOUT_MS		100U
-#define RCC_LSE_READY_TIMEOUT_MS		100U
-#define RCC_LSI_READY_TIMEOUT_MS		100U
-#define RCC_PLL_READY_TIMEOUT_MS		100U
-#define RCC_CLOCK_SWITCH_TIMEOUT_MS		100U
+#define RCC_HSE_READY_POLL_LIMIT		100000U
+#define RCC_LSE_READY_POLL_LIMIT		100000U
+#define RCC_LSI_READY_POLL_LIMIT		100000U
+#define RCC_PLL_READY_POLL_LIMIT		100000U
+#define RCC_CLOCK_SWITCH_POLL_LIMIT		100000U
+
+/*
+ * @RCC_PLL_LIMITS
+ * STM32F446 main PLL electrical and frequency limits (RM0390 RCC chapter).
+ */
+
+#define RCC_PLL_VCO_INPUT_MIN_HZ		1000000U
+#define RCC_PLL_VCO_INPUT_MAX_HZ		2000000U
+#define RCC_PLL_VCO_OUTPUT_MIN_HZ		100000000U
+#define RCC_PLL_VCO_OUTPUT_MAX_HZ		432000000U
+#define RCC_PLL_SYSCLK_MAX_HZ			180000000U
 
 /*
  * @RCC_SYSCLK_SOURCE
@@ -53,16 +65,35 @@
  * @fn                RCC_HSEConfig
  *
  * @brief             Enables or disables the HSE oscillator. When enabling, polls HSERDY
- *                    with a bounded timeout and returns STATUS_TIMEOUT if the oscillator
- *                    does not become ready. When disabling, turns HSE off and returns
- *                    STATUS_OK immediately.
+ *                    with a bounded poll limit and returns STATUS_TIMEOUT if the oscillator
+ *                    does not become ready. When disabling, clears HSEON and waits for
+ *                    HSERDY to clear within the same bound.
  *
  * @param[in]         EnorDi: ENABLE starts HSE, DISABLE stops it
  *
- * @return            STATUS_OK on success, STATUS_TIMEOUT if HSERDY does not assert
- *                    within RCC_HSE_READY_TIMEOUT_MS poll iterations.
+ * @return            STATUS_OK on success, STATUS_TIMEOUT if HSERDY does not assert or
+ *                    clear within RCC_HSE_READY_POLL_LIMIT poll iterations.
+ *
+ * @Note              Blocking, task context. HSEBYP must be configured before enabling HSE
+ *                    when an external clock drives OSC_IN.
  */
 Status_t RCC_HSEConfig(uint8_t EnorDi);
+
+/*********************************************************************
+ * @fn                RCC_HSEBypassConfig
+ *
+ * @brief             Selects HSE bypass mode. Bypass feeds an external clock on OSC_IN
+ *                    instead of starting the crystal oscillator. HSEBYP is writable only
+ *                    while the HSE oscillator is disabled.
+ *
+ * @param[in]         EnorDi: ENABLE selects bypass mode, DISABLE selects oscillator mode
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if EnorDi is invalid or HSE is
+ *                    still enabled.
+ *
+ * @Note              Blocking, task context. Call before RCC_HSEConfig(ENABLE).
+ */
+Status_t RCC_HSEBypassConfig(uint8_t EnorDi);
 
 /*********************************************************************
  * @fn                RCC_LSEConfig
@@ -129,37 +160,56 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  * @fn                RCC_PLLConfig
  *
  * @brief             Configures the PLL: source (HSI/HSE), PLLM, PLLN, PLLP.
- *                    Every input is range-checked first; on an invalid argument nothing is
- *                    programmed and STATUS_ERROR is returned. Each field is
- *                    written on its own, so PLLQ, PLLR and the I2S fields of RCC_PLLCFGR
- *                    keep the value they already hold. Does not enable the PLL; call
- *                    RCC_PLLCmd afterwards.
+ *                    Every input is range-checked first, including the VCO input,
+ *                    VCO output, and SYSCLK limits; on an invalid argument nothing is
+ *                    programmed and STATUS_ERROR is returned. Each field is written on
+ *                    its own, so PLLQ, PLLR, and the I2S fields of RCC_PLLCFGR keep the
+ *                    value they already hold. Does not enable the PLL; call RCC_PLLCmd
+ *                    afterwards.
  *
  * @param[in]         PLLSRC: 0 = HSI, 1 = HSE
  * @param[in]         PLLM: division factor 2..63
  * @param[in]         PLLN: multiplication factor 50..432
  * @param[in]         PLLP: division factor 2, 4, 6, 8
  *
- * @return            STATUS_OK on success, STATUS_ERROR if any argument is
- *                    out of range.
+ * @return            STATUS_OK on success, STATUS_ERROR if any argument is out of
+ *                    range, the PLL is running, or the resulting VCO/SYSCLK
+ *                    frequencies are outside the STM32F446 limits.
  *
  * @Note              PLLCFGR is not writable while the PLL runs, so the PLL has to be off
- *                    (RCC_PLLCmd(DISABLE)) before this call; otherwise the hardware ignores the
- *                    write and the old factors stay in place.
+ *                    (RCC_PLLCmd(DISABLE)) before this call; the driver rejects the call
+ *                    while PLLON is set.
  */
 Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PLLP);
+
+/*********************************************************************
+ * @fn                RCC_PLLQConfig
+ *
+ * @brief             Configures the PLLQ division factor used by the 48 MHz domain
+ *                    (USB OTG FS, SDIO, RNG). The PLL must be disabled while PLLCFGR is
+ *                    written.
+ *
+ * @param[in]         PLLQ: division factor 2..15
+ *
+ * @return            STATUS_OK on success, STATUS_ERROR if PLLQ is out of range or the
+ *                    PLL is running.
+ *
+ * @Note              Blocking, task context. Call with RCC_PLLConfig before RCC_PLLCmd.
+ */
+Status_t RCC_PLLQConfig(uint32_t PLLQ);
 
 /*********************************************************************
  * @fn                RCC_PLLCmd
  *
  * @brief             Enables or disables the PLL. When enabling, polls PLLRDY with a
- *                    bounded timeout and returns STATUS_TIMEOUT if the PLL does not
- *                    lock. When disabling, turns PLL off and returns STATUS_OK.
+ *                    bounded poll limit and returns STATUS_TIMEOUT if the PLL does not
+ *                    lock. When disabling, clears PLLON and waits for PLLRDY to clear
+ *                    within the same bound.
  *
  * @param[in]         EnorDi: ENABLE starts PLL, DISABLE stops it
  *
- * @return            STATUS_OK on success, STATUS_TIMEOUT if PLLRDY does not assert
- *                    within RCC_PLL_READY_TIMEOUT_MS poll iterations.
+ * @return            STATUS_OK on success, STATUS_TIMEOUT if PLLRDY does not assert or
+ *                    clear within RCC_PLL_READY_POLL_LIMIT poll iterations.
  */
 Status_t RCC_PLLCmd(uint8_t EnorDi);
 
@@ -171,7 +221,7 @@ Status_t RCC_PLLCmd(uint8_t EnorDi);
  *                    RCC_CFGR and then polling SWS until the hardware has completed the
  *                    switch or the bounded timeout expires. Returns STATUS_TIMEOUT if
  *                    SWS does not reflect the requested source within
- *                    RCC_CLOCK_SWITCH_TIMEOUT_MS poll iterations.
+ *                    RCC_CLOCK_SWITCH_POLL_LIMIT poll iterations.
  *
  * @param[in]         ClockSrc: one of RCC_SYSCLK_SOURCE_HSI, RCC_SYSCLK_SOURCE_HSE,
  *                    RCC_SYSCLK_SOURCE_PLL

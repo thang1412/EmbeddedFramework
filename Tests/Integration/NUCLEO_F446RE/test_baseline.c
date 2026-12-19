@@ -3,20 +3,22 @@
  * @brief   NUCLEO-F446RE baseline integration test for the driver set.
  * @ingroup tests_nucleo_f446re
  *
- * The test runs in thread context, uses only the platform driver API and the
- * Cortex-M4 DWT cycle counter for timing measurements, and does not depend on
- * the framework HAL.
+ * The test runs in thread context, initializes the NUCLEO-F446RE platform clock
+ * before any peripheral clock, uses the platform driver API and the Cortex-M4
+ * DWT cycle counter for timing measurements, and does not depend on the
+ * framework HAL contracts.
  *
  * Expected board setup:
  *   PA5  LD2 green LED, push-pull output
  *   PC13 B1 user button, active-low, external pull-up on the board
  *   PA9  USART1 TX, 115200 8N1, optional USB-to-TTL
  *   PA10 USART1 RX, optional
+ *   HSE 8 MHz from ST-LINK MCO in bypass mode (MB1136 C-02 or later)
  *
  * UART output format:
  *   T1 version: actual=0x00010000 expected=0x00010000 [PASS]
- *   T2 systick: reload=15999 delay10ms_cycles=160000 delay100us_cycles=1600 [PASS]
- *   T3 clock: sysclk=16000000 hclk=16000000 [PASS]
+ *   T2 systick: reload=167999 delay10ms_cycles=1680000 delay100us_cycles=16800 [PASS]
+ *   T3 clock: init=ok sysclk=168000000 hclk=168000000 pclk1=42000000 pclk2=84000000 [PASS]
  *   T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=... [PASS]
  *   T5 button: optional; press/release, or SKIP when not pressed
  *   T6 uart: info USART1 115200 8N1 (host log is the check)
@@ -24,15 +26,27 @@
  *   OPTIONAL: T5 button=SKIP/PASS/FAIL
  */
 
-#include "stm32f446xx.h"
-#include "model_defines.h"
-#include "model_features.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#define EXPECTED_SYSCLK_HZ			16000000U
-#define EXPECTED_HCLK_HZ			16000000U
+#include "common/common_assert.h"
+#include "common/common_compiler.h"
+#include "common/common_status.h"
+#include "common/common_types.h"
+#include "model_defines.h"
+#include "model_features.h"
+
+#include "bsp_nucleo_f446re.h"
+#include "stm32f4_hal_clock.h"
+#include "stm32f446xx.h"
+
+FW_STATIC_ASSERT(sizeof(uint32_t) == 4U, "uint32_t must be 4 bytes");
+
+#define EXPECTED_SYSCLK_HZ			BSP_NUCLEO_F446RE_SYSCLK_HZ
+#define EXPECTED_HCLK_HZ			BSP_NUCLEO_F446RE_HCLK_HZ
+#define EXPECTED_PCLK1_HZ			BSP_NUCLEO_F446RE_PCLK1_HZ
+#define EXPECTED_PCLK2_HZ			BSP_NUCLEO_F446RE_PCLK2_HZ
 #define EXPECTED_VERSION			((1U << 16) | (0U << 8) | 0U)
 #define BUTTON_TIMEOUT_MS			10000U
 #define BUTTON_STABLE_SAMPLES		3U
@@ -61,6 +75,9 @@ typedef struct
 	uint32_t		delay_us_cycles;
 	uint32_t		sysclk;
 	uint32_t		hclk;
+	uint32_t		pclk1;
+	uint32_t		pclk2;
+	uint32_t		clock_status;
 	bool			uart_ok;
 	bool			systick_ok;
 	bool			dwt_ok;
@@ -471,8 +488,12 @@ static void run_button_test(TestContext_t *ctx, uint32_t bit)
 int main(void)
 {
 	TestContext_t ctx = {0};
+	FW_Status_t clock_status;
 	uint32_t version;
 	uint32_t half_ms;
+
+	clock_status = STM32F4_ClockInit(BSP_NUCLEO_F446RE_GetClockConfig());
+	ctx.clock_status = (uint32_t)clock_status;
 
 	if (!led_init())
 	{
@@ -482,6 +503,8 @@ int main(void)
 
 	ctx.sysclk = RCC_GetSYSCLKValue();
 	ctx.hclk = RCC_GetHCLKValue();
+	ctx.pclk1 = RCC_GetPCLK1Value();
+	ctx.pclk2 = RCC_GetPCLK2Value();
 	ctx.systick_reload = (ctx.hclk > 0U) ? ((ctx.hclk / 1000U) - 1U) : 0U;
 	ctx.systick_ok = (ctx.systick_reload > 0U) &&
 						(SysTick_Init(0U) == STATUS_ERROR) &&
@@ -502,13 +525,22 @@ int main(void)
 	record_status(&ctx, 0U, version == EXPECTED_VERSION);
 
 	run_systick_test(&ctx, 1U);
-	send_text(&ctx, "T3 clock: sysclk=");
+	send_text(&ctx, "T3 clock: init=");
+	send_text(&ctx, (ctx.clock_status == (uint32_t)FW_STATUS_OK) ? "ok" : "fail");
+	send_text(&ctx, " sysclk=");
 	send_u32(&ctx, ctx.sysclk);
 	send_text(&ctx, " hclk=");
 	send_u32(&ctx, ctx.hclk);
+	send_text(&ctx, " pclk1=");
+	send_u32(&ctx, ctx.pclk1);
+	send_text(&ctx, " pclk2=");
+	send_u32(&ctx, ctx.pclk2);
 	record_status(&ctx, 2U,
+					(ctx.clock_status == (uint32_t)FW_STATUS_OK) &&
 					(ctx.sysclk == EXPECTED_SYSCLK_HZ) &&
-					(ctx.hclk == EXPECTED_HCLK_HZ));
+					(ctx.hclk == EXPECTED_HCLK_HZ) &&
+					(ctx.pclk1 == EXPECTED_PCLK1_HZ) &&
+					(ctx.pclk2 == EXPECTED_PCLK2_HZ));
 
 	run_gpio_test(&ctx, 3U);
 	run_button_test(&ctx, 4U);

@@ -85,17 +85,23 @@ Record the IDE, flash tool, board revision, and observed startup behavior.
 
 ## 5. Runtime checks
 
-The M1 baseline must not enable the PLL or change the clock tree. The test
-checks the reset clock configuration:
+The test initializes the NUCLEO-F446RE platform clock before any peripheral
+clock and checks the documented clock baseline. The board must be MB1136
+C-02 or later with the 8 MHz ST-LINK MCO supplying HSE in bypass mode.
 
 | Item | Expected baseline |
 | ---- | ----------------- |
-| Clock source | HSI |
-| HSI frequency | 16 MHz |
-| PLL | Disabled |
+| Clock source | HSE in bypass mode from ST-LINK MCO |
+| HSE frequency | 8 MHz |
+| PLL | Main PLL enabled: M=4, N=168, P=2, Q=7 |
 | AHB prescaler | /1 |
-| Expected SYSCLK | 16 MHz |
-| Expected HCLK | 16 MHz |
+| APB1 prescaler | /4 (42 MHz) |
+| APB2 prescaler | /2 (84 MHz) |
+| Flash latency | 5 wait states; prefetch, instruction cache, and data cache enabled |
+| Expected SYSCLK | 168 MHz |
+| Expected HCLK | 168 MHz |
+| Expected PCLK1 | 42 MHz |
+| Expected PCLK2 | 84 MHz |
 
 If a later baseline changes the clock configuration, update this table and the
 T3 expected values in the same change; do not change the nature of the test.
@@ -104,7 +110,7 @@ T3 expected values in the same change; do not change the nature of the test.
 | -- | ----- | ------ | -------------------- | -------- |
 | T1 | Driver version | Read `Driver_GetVersion()` | Actual and expected `0x00010000` match | USART line or debugger value |
 | T2 | SysTick | Reject invalid reloads (0 and above the 24-bit LOAD limit), initialize SysTick from `RCC_GetHCLKValue()`, measure a 10 ms delay with DWT, then measure `SysTick_DelayUs(100)` | Init validation and delay calls succeed; 10 ms cycles are within 10% of `HCLK/100` and 100 us cycles are within 50% of `HCLK/10000` (polling overhead at 1 us resolution in the current build configuration); if DWT is unavailable, report it and pass on return | USART line or scope |
-| T3 | RCC read-back | Call `RCC_GetSYSCLKValue()` and `RCC_GetHCLKValue()` | Printed SYSCLK = 16 MHz and HCLK = 16 MHz match the table above | USART line or debugger values |
+| T3 | Clock baseline and read-back | Initialize the platform clock with `STM32F4_ClockInit()`, then call `RCC_GetSYSCLKValue()`, `RCC_GetHCLKValue()`, `RCC_GetPCLK1Value()`, and `RCC_GetPCLK2Value()` | Init returns `FW_STATUS_OK`; printed SYSCLK/HCLK/PCLK1/PCLK2 match the table above | USART line or debugger values |
 | T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
 | T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
 | T6 | USART (optional) | USART1, 115200 8N1, PA9/PA10; host receives the report | Text is readable with no framing errors | Serial capture |
@@ -143,9 +149,9 @@ When USART1 is connected, the test prints one line per check, then a summary:
 ```text
 NUCLEO-F446RE baseline test
 T1 version: actual=0x00010000 expected=0x00010000 [PASS]
-T2 systick: reload=15999 delay10ms_cycles=160000 delay100us_cycles=1600 [PASS]
-T3 clock: sysclk=16000000 hclk=16000000 [PASS]
-T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=32000000 [PASS]
+T2 systick: reload=167999 delay10ms_cycles=1680000 delay100us_cycles=16800 [PASS]
+T3 clock: init=ok sysclk=168000000 hclk=168000000 pclk1=42000000 pclk2=84000000 [PASS]
+T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=336000000 [PASS]
 T5 button: idle=1 expected=1 (optional)
 T5 button (optional): press B1 within 10 s; skip otherwise
 T5 button: LED on while waiting

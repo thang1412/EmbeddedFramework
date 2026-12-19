@@ -36,7 +36,7 @@ audit. The stage requirements and evidence are defined in
 [../rules/team-loop.md](../rules/team-loop.md). A plan may add phase-specific
 gates in its own documents; those gates may be stricter, never looser.
 Documentation-only changes may use the fast path. Architecture, HAL,
-bootloader, and CI changes may not. Task start and post-merge plan cleanup are
+bootloader, and CI changes may not. Task start and pre-merge plan cleanup are
 always mandatory; see [../rules/plan-rules.md](../rules/plan-rules.md).
 
 ## 2. Branch and commit flow
@@ -59,10 +59,11 @@ always mandatory; see [../rules/plan-rules.md](../rules/plan-rules.md).
   [../standards/git-workflow.md](../standards/git-workflow.md).
 - The branch must build and pass tests before merge. Target builds are verified
   on hardware when the change touches platform code.
-- After the task is merged or formally closed, delete only that task's plan.
-  Commit the cleanup separately when commits are authorized; otherwise record
-  the pending cleanup. Do not delete branches; branch deletion is the user's
-  decision.
+- After audit PASS and before merging the task branch (or when formally closed
+  without a merge), delete only that task's plan in a separate cleanup commit
+  on the task branch; the plan must not enter the trunk. If commits are not
+  authorized, record the pending cleanup commit. Do not delete branches; branch
+  deletion is the user's decision.
 
 ## 3. Driver intake (M1)
 
@@ -247,7 +248,7 @@ Every change is reviewed against:
 - [ ] Docs and decision log updated.
 - [ ] Task branch and task plan exist and are scoped to this task.
 - [ ] Team-loop review evidence recorded; audit evidence exists for the task.
-- [ ] Post-merge/formal-close plan deletion is recorded or explicitly deferred
+- [ ] Pre-merge/formal-close plan deletion is recorded or explicitly deferred
       by the user.
 - [ ] Commit history is logical and the subject lines are accurate.
 

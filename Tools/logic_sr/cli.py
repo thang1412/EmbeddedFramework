@@ -20,7 +20,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from .reader import list_logic_segments, read_metadata
+from .reader import list_logic_segments, read_capture_info
 from .transitions import extract_all_transitions
 from .protocols import uart, spi, i2c, can, generic
 
@@ -159,6 +159,8 @@ def main(argv=None):
     Diagnostic messages go to stderr so stdout contains only the requested
     output format (text / csv / json).
     """
+    global output
+    output = ""
     args = parse_args(argv)
     sr_path = Path(args.sr_file)
     if not sr_path.is_file():
@@ -166,23 +168,27 @@ def main(argv=None):
         return 1
     try:
         with zipfile.ZipFile(sr_path) as zf:
-            meta_rate, total_probes = read_metadata(zf)
-            samplerate = args.sample_rate if args.sample_rate else meta_rate
+            info = read_capture_info(zf)
+            samplerate = args.sample_rate if args.sample_rate else info["samplerate_hz"]
+            sample_bytes = info["unitsize"] if info["sigrok"] else None
             print(f"Sample rate: {samplerate / 1e6:.3f} MHz", file=sys.stderr)
-            print(f"Total probes: {total_probes}", file=sys.stderr)
+            print(f"Total probes: {info['total_probes']}", file=sys.stderr)
+            if sample_bytes is not None:
+                print(f"Format: sigrok srzip raw samples, unitsize={sample_bytes}",
+                      file=sys.stderr)
             segments = list_logic_segments(zf)
             print(f"Total logic segments: {len(segments)}", file=sys.stderr)
 
             if args.protocol == "uart":
-                _handle_uart(zf, segments, args, samplerate)
+                _handle_uart(zf, segments, args, samplerate, sample_bytes)
             elif args.protocol == "generic":
-                _handle_generic(zf, segments, args)
+                _handle_generic(zf, segments, args, sample_bytes)
             elif args.protocol == "spi":
-                _handle_spi(zf, segments, args)
+                _handle_spi(zf, segments, args, sample_bytes)
             elif args.protocol == "i2c":
-                _handle_i2c(zf, segments, args)
+                _handle_i2c(zf, segments, args, sample_bytes)
             elif args.protocol == "can":
-                _handle_can(zf, segments, args)
+                _handle_can(zf, segments, args, sample_bytes)
             else:
                 print(
                     f"Protocol '{args.protocol}' not yet implemented.", file=sys.stderr)
@@ -205,17 +211,18 @@ def main(argv=None):
     return 0
 
 
-def _handle_uart(zf, segments, args, samplerate):
+def _handle_uart(zf, segments, args, samplerate, sample_bytes=None):
     global output
     rx_probe = args.rx_probe if args.rx_probe is not None else args.probe
     tx_probe = args.tx_probe if args.tx_probe is not None else args.probe
     print(f"UART RX probe: D{rx_probe}, TX probe: D{tx_probe}", file=sys.stderr)
     rx_transitions = extract_all_transitions(
-        zf, segments, rx_probe, args.max_segments)
+        zf, segments, rx_probe, args.max_segments, sample_bytes=sample_bytes)
     tx_transitions = []
     if tx_probe != rx_probe:
         tx_transitions = extract_all_transitions(
-            zf, segments, tx_probe, args.max_segments)
+            zf, segments, tx_probe, args.max_segments,
+            sample_bytes=sample_bytes)
     print(f"D{rx_probe} transitions: {len(rx_transitions)}", file=sys.stderr)
     if tx_transitions:
         print(f"D{tx_probe} transitions: {len(tx_transitions)}", file=sys.stderr)
@@ -250,21 +257,22 @@ def _handle_uart(zf, segments, args, samplerate):
     print(f"Valid UART frames (8N1, stop=1): {len(frames)}", file=sys.stderr)
     if not frames:
         print("No valid frames decoded. Try adjusting --baud.", file=sys.stderr)
+        output = ""
         return 0
     output = uart.format_output_uart(
         frames, args.baud or int(samplerate / bit_time_samples), args.output)
 
 
-def _handle_generic(zf, segments, args):
+def _handle_generic(zf, segments, args, sample_bytes=None):
     global output
     probe = args.probe
     transitions = extract_all_transitions(
-        zf, segments, probe, args.max_segments)
+        zf, segments, probe, args.max_segments, sample_bytes=sample_bytes)
     print(f"D{probe} transitions: {len(transitions)}")
     output = generic.format_output_generic(transitions, args.output)
 
 
-def _handle_spi(zf, segments, args):
+def _handle_spi(zf, segments, args, sample_bytes=None):
     global output
     clock_probe = args.clock_probe if args.clock_probe is not None else args.probe
     miso_probe = args.miso_probe if args.miso_probe is not None else args.probe
@@ -272,13 +280,16 @@ def _handle_spi(zf, segments, args):
     print(f"SPI clock probe: D{clock_probe}, MISO probe: D{miso_probe}"
           + (f", CS probe: D{cs_probe}" if cs_probe is not None else ""))
     clock_transitions = extract_all_transitions(
-        zf, segments, clock_probe, args.max_segments)
+        zf, segments, clock_probe, args.max_segments,
+        sample_bytes=sample_bytes)
     miso_transitions = extract_all_transitions(
-        zf, segments, miso_probe, args.max_segments)
+        zf, segments, miso_probe, args.max_segments,
+        sample_bytes=sample_bytes)
     cs_transitions = []
     if cs_probe is not None:
         cs_transitions = extract_all_transitions(
-            zf, segments, cs_probe, args.max_segments)
+            zf, segments, cs_probe, args.max_segments,
+            sample_bytes=sample_bytes)
     print(f"D{clock_probe} transitions: {len(clock_transitions)}")
     print(f"D{miso_probe} transitions: {len(miso_transitions)}")
     frames = spi.decode_spi_frames(
@@ -288,15 +299,15 @@ def _handle_spi(zf, segments, args):
     output = spi.format_output_spi(frames, args.output)
 
 
-def _handle_i2c(zf, segments, args):
+def _handle_i2c(zf, segments, args, sample_bytes=None):
     global output
     sda_probe = args.sda_probe if args.sda_probe is not None else args.probe
     scl_probe = args.scl_probe if args.scl_probe is not None else args.probe
     print(f"I2C SDA probe: D{sda_probe}, SCL probe: D{scl_probe}")
     sda_transitions = extract_all_transitions(
-        zf, segments, sda_probe, args.max_segments)
+        zf, segments, sda_probe, args.max_segments, sample_bytes=sample_bytes)
     scl_transitions = extract_all_transitions(
-        zf, segments, scl_probe, args.max_segments)
+        zf, segments, scl_probe, args.max_segments, sample_bytes=sample_bytes)
     print(f"D{sda_probe} transitions: {len(sda_transitions)}")
     print(f"D{scl_probe} transitions: {len(scl_transitions)}")
     frames = i2c.decode_i2c_frames(sda_transitions, scl_transitions)
@@ -304,12 +315,12 @@ def _handle_i2c(zf, segments, args):
     output = i2c.format_output_i2c(frames, args.output)
 
 
-def _handle_can(zf, segments, args):
+def _handle_can(zf, segments, args, sample_bytes=None):
     global output
     can_probe = args.can_probe if args.can_probe is not None else args.probe
     print(f"CAN probe: D{can_probe}")
     can_transitions = extract_all_transitions(
-        zf, segments, can_probe, args.max_segments)
+        zf, segments, can_probe, args.max_segments, sample_bytes=sample_bytes)
     print(f"D{can_probe} transitions: {len(can_transitions)}")
     frames = can.decode_can_frames(can_transitions)
     print(f"CAN frames: {len(frames)}")

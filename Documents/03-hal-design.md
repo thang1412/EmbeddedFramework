@@ -79,10 +79,8 @@ Four pieces:
 ## 4. GPIO walk-through (design sample)
 
 > The code below is a **design sample**, not the frozen API. M3 resolves pin
-> representation and pin configuration (see sections 6 and 7). The sample uses
-> `FW_Status_t` as the framework-wide status type; the early sketches used
-> `HAL_Status_t`. The final name is an open decision tracked in the active
-> plan; `FW_Status_t` is the working name.
+> representation and pin configuration (see sections 6 and 7). The framework
+> status type is `FW_Status_t` (D-018).
 
 ### 4.1 Interface
 
@@ -93,7 +91,7 @@ Four pieces:
 
 #include <stdint.h>
 
-#include "common_status.h"
+#include "common/common_status.h"
 
 typedef struct
 {
@@ -487,7 +485,8 @@ Rules:
 - `FW_STATUS_ERROR` is the fallback when no better portable status applies.
   Do not invent per-peripheral status enums.
 
-The final status type and enumerator names are settled in Common (M2).
+The framework status type and enumerator names are defined in Common
+(`common_status.h`, D-018).
 
 ## 10. ISR and concurrency contract
 
@@ -581,5 +580,4 @@ function pointers.
 - [02-layer-dependencies.md](02-layer-dependencies.md) — include boundaries.
 - [../standards/hal-api-standard.md](../standards/hal-api-standard.md) — API style.
 - [../standards/error-handling.md](../standards/error-handling.md) — status usage.
-- [08-roadmap.md](08-roadmap.md) — open decisions OD-01, OD-02, OD-03 and
-  milestone timing.
+- [08-roadmap.md](08-roadmap.md) — open decisions and milestone timing.

@@ -55,7 +55,7 @@ A device may include:
 
 ```c
 #include "hal_gpio.h"
-#include "common_status.h"
+#include "common/common_status.h"
 ```
 
 A device must not include:

@@ -339,7 +339,7 @@
               <MiscControls></MiscControls>
               <Define>STM32,STM32F4,STM32F446RETx,__MICROLIB,EF_EXPECTED_PROJECT_ID=0x00044601</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL</IncludePath>
+              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -357,7 +357,7 @@
               <MiscControls></MiscControls>
               <Define>__MICROLIB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL</IncludePath>
+              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
             </VariousControls>
           </Aads>
           <LDads>
@@ -1016,6 +1016,16 @@
           </Files>
         </Group>
         <Group>
+          <GroupName>Platform HAL</GroupName>
+          <Files>
+            <File>
+              <FileName>stm32f4_hal_clock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL\stm32f4_hal_clock.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
           <GroupName>Platform Startup</GroupName>
           <Files>
             <File>
@@ -1032,6 +1042,16 @@
               <FileName>system_stm32f446re.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\Platform\STM32\STM32F4\STM32F446RE\System\system_stm32f446re.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>BSP</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp_nucleo_f446re.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\BSP\NUCLEO_F446RE\bsp_nucleo_f446re.c</FilePath>
             </File>
           </Files>
         </Group>

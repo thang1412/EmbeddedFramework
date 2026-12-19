@@ -241,8 +241,8 @@ board names; platform and BSP targets do not consume the project configuration.
   root. The composition root decides whether to retry, degrade, or halt.
 - `NOT_SUPPORTED` is a valid, explicit result for operations a backend cannot
   implement. It is never disguised as success.
-- A fatal-error/assert hook will be added in Common (M2). Until then, fatal
-  paths must be explicit and documented.
+- Common provides the assertion macro and panic hook contract (`FW_ASSERT`
+  and `FW_Panic`, D-019); fatal paths must be explicit and documented.
 
 ## 10. Testability
 

@@ -23,7 +23,12 @@ question becomes a decision entry once it is accepted.
 | D-012 | Task plans are ephemeral; official docs are plan-agnostic | Accepted | 2026-12-13 |
 | D-013 | STM32 toolchain direction: CubeIDE → Keil, CMake long-term | Accepted | 2026-12-13 |
 | D-014 | Trunk branch is `master`                               | Accepted | 2026-12-13 |
+| D-015 | Code commits and merge tags record checksums           | Accepted | 2026-12-17 |
 | D-016 | Project-owned model configuration headers consumed by Framework | Accepted | 2026-12-17 |
+| D-017 | Project Src layout, model-versioned artifacts, and per-project merge tags | Accepted | 2026-12-17 |
+| D-018 | Framework-wide status type `FW_Status_t`               | Accepted | 2026-12-19 |
+| D-019 | Common assertion and panic hook boundary               | Accepted | 2026-12-19 |
+| D-020 | NUCLEO-F446RE 168 MHz HSE bypass clock baseline         | Accepted | 2026-12-19 |
 
 ## D-001 — Layered, portable architecture
 
@@ -124,8 +129,8 @@ its own `Status_t`, `Handle`, or `Init` symbol.
 
 **Decision.** Use layer prefixes: `App_`, `Mng_`, `Dev_`, `HAL_`, `BSP_`, and
 `FW_` for Common. Platform backends use an MCU-family prefix (`STM32F4_`).
-Each type has exactly one owning layer. The final name of the framework-wide
-status type is reviewed in M2 (OD-02); `FW_Status_t` is the working name.
+Each type has exactly one owning layer. The framework-wide status type is
+`FW_Status_t` (D-018).
 
 **Consequences.**
 
@@ -441,3 +446,112 @@ modelversion checksum changes.
   traceable from a merge commit; `Debug/` remains the local flash/debug image
   directory and `Output/` the versioned distribution directory. Keil is the
   single tag authority.
+
+## D-018 — Framework-wide status type `FW_Status_t`
+
+**Context.** OD-02 required one status type for every framework layer before
+the Common foundation and the first HAL contracts could be written. Early
+sketches used per-module or `HAL_Status_t` names, which would multiply error
+types across layers.
+
+**Decision.** Define `FW_Status_t` once in
+`Framework/Inc/common/common_status.h` with the ordered values `FW_STATUS_OK`,
+`FW_STATUS_ERROR`, `FW_STATUS_INVALID_PARAM`, `FW_STATUS_NOT_SUPPORTED`,
+`FW_STATUS_BUSY`, and `FW_STATUS_TIMEOUT`. Every framework layer returns and
+consumes this type. No HAL interface or other module defines a private status
+enum with the same meanings. Vendor and MCU-driver `Status_t` values are
+mapped to `FW_Status_t` at the platform HAL boundary.
+
+**Consequences.**
+
+- OD-02 is resolved; the meanings in
+  [../standards/error-handling.md](../standards/error-handling.md) are
+  normative.
+- MCU drivers remain free of Framework headers and keep their register-level
+  `Status_t`; only platform HAL backends translate it.
+- New statuses require a Common change and intentional review of every
+  switch/handler.
+
+## D-019 — Common assertion and panic hook boundary
+
+**Context.** M2-A needs `common_assert.h` for internal invariants while OD-04
+also covers timebase and logging hooks that have no consumer until later
+peripherals. Framework code must not call `printf`, `abort()`, or `exit()`,
+and older maintained compilers must not need unguarded extensions.
+
+**Decision.**
+
+- `Framework/Inc/common/common_assert.h` provides `FW_ASSERT(condition)`.
+  Assertions are enabled by default through the explicit configuration macro
+  `FW_ASSERT_ENABLED` (default `1U`, validated to be `0` or `1`); `NDEBUG` and
+  `DEBUG` are not used to select framework behavior. A target may define
+  `FW_ASSERT_ENABLED` as a documented target option.
+- When enabled, `FW_ASSERT` evaluates the condition once and calls
+  `FW_Panic(const char *file, uint32_t line)` on failure. The panic hook is
+  provided by the platform or project; framework code declares the contract
+  only. Disabled assertions compile to a no-op and do not evaluate the
+  condition.
+- Assertions check internal programming invariants only. Public API parameters
+  are still validated and return `FW_Status_t`; an assertion does not replace
+  a documented return path.
+- Timebase and logging hooks remain open under OD-04 for the first concrete
+  consumer; no concrete timebase/logging API or implementation is added in
+  M2-A.
+
+**Consequences.**
+
+- Host tests can provide a recording `FW_Panic` implementation.
+- Target firmware that uses `FW_ASSERT` must provide a platform/project
+  `FW_Panic` implementation; framework code stays stdio-free and
+  allocation-free.
+- OD-04 remains open only for timebase and logging.
+
+## D-020 — NUCLEO-F446RE 168 MHz HSE bypass clock baseline
+
+**Context.** M2-B requires explicit, failure-reporting clock initialization for
+NUCLEO-F446RE. NUCLEO-F446RE MB1136 C-02 and later boards do not populate the
+HSE crystal by default; the ST-LINK MCO supplies an 8 MHz clock to OSC_IN in
+HSE bypass mode (UM1724). The STM32F446RE main PLL accepts a 1-2 MHz VCO input
+and 100-432 MHz VCO output; 168 MHz is the highest SYSCLK without overdrive.
+APB1 and APB2 must stay at or below 45 MHz and 90 MHz; 5 flash wait states are
+required above 150 MHz at VDD 2.7-3.6 V (RM0390).
+
+**Decision.**
+
+- Provide the platform clock API in
+  `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_clock.{h,c}`:
+  `FW_Status_t STM32F4_ClockInit(const STM32F4_ClockConfig_t *config)`.
+  The API validates all limits, allows only a non-overdrive configuration up
+  to 168 MHz, requires SYSCLK on HSI and no peripheral clock enabled, and
+  returns a framework status.
+- The NUCLEO-F446RE clock configuration is owned by the BSP in
+  `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.{h,c}`: 8 MHz HSE in bypass mode,
+  PLLM=4, PLLN=168, PLLP=2 (VCO 336 MHz), PLLQ=7 (48 MHz domain), AHB /1,
+  APB1 /4 (42 MHz), APB2 /2 (84 MHz), flash latency 5, prefetch and
+  instruction/data caches enabled. No overdrive mode is used.
+- The composition root and target integration test call the platform clock API
+  explicitly after reset and before enabling any peripheral clock; `SystemInit`
+  keeps the reset clock tree unchanged.
+- Failure handling never silently falls back to HSI: the API returns
+  `FW_STATUS_TIMEOUT` or `FW_STATUS_ERROR` and performs a best-effort rollback
+  to the documented safe state: SYSCLK/HCLK on HSI 16 MHz, PLL and HSE off,
+  HSE bypass cleared, AHB/APB prescalers /1, flash latency 0, caches/prefetch
+  off, and peripheral clock enable registers untouched. It does not retry
+  automatically; the caller may retry from the restored state.
+- The RCC driver is extended for HSE bypass selection, PLLQ configuration,
+  PLL VCO/SYSCLK validation, PLL-running rejection, and bounded poll limits
+  for oscillator/PLL/switch waits. The driver keeps its legacy `Status_t`;
+  the platform HAL maps it to `FW_Status_t`.
+
+**Consequences.**
+
+- NUCLEO-F446RE firmware boots at 168 MHz and verifies SYSCLK, HCLK, PCLK1,
+  and PCLK2 by read-back; the baseline test T3 expectations and README table
+  change with the code.
+- Board revision and solder-bridge configuration must match the ST-LINK MCO
+  bypass path (MB1136 C-02+); boards without HSE report the timeout failure
+  state explicitly instead of silently running on HSI.
+- 48 MHz USB/SDIO/RNG domain is valid through PLLQ=7; overdrive and 180 MHz
+  remain out of M2 scope.
+- Future boards supply their own clock configuration without changing the
+  platform validation and rollback path.

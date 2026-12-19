@@ -25,9 +25,9 @@ typedef enum
 } FW_Status_t;
 ```
 
-The final name is open decision OD-02. Early design sketches used
-`HAL_Status_t`; the working name is `FW_Status_t` because the type is used by
-all layers, not only HAL. Whatever name is chosen, these rules hold:
+The framework-wide status type is `FW_Status_t`
+([D-018](../Documents/07-decision-log.md)); it is used by all layers, not only
+HAL. These rules hold:
 
 - The type is owned by Common and defined once.
 - HAL, Device, Manager, and Application return/consume this type.
@@ -69,7 +69,7 @@ Validation is cheap compared with debugging a corrupted embedded target.
 
 ### 3.2 Internal invariants
 
-Use an assertion (`FW_ASSERT` from `common_assert.h`, added in M2) only for
+Use an assertion (`FW_ASSERT` from `common_assert.h`, D-019) only for
 conditions that indicate a programming error and cannot be recovered at
 runtime, for example:
 

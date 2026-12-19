@@ -29,7 +29,7 @@ declaring types, functions, statements, or preprocessor constructs.
 ## Functions and statements
 
 - Public functions validate their parameters (CR-06).
-- Fallible functions return `FW_Status_t` (working name; see
+- Fallible functions return `FW_Status_t` (see
   [error-handling.md](../error-handling.md)).
 - Out parameters are written only on success unless the contract says
   otherwise; document this.

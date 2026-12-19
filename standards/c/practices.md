@@ -55,7 +55,7 @@ Names and units:
 
 #include <stddef.h>
 
-#include "common_status.h"
+#include "common/common_status.h"
 #include "hal_gpio.h"
 
 FW_Status_t Dev_LED_Init(Dev_LED_t *led, HAL_GPIO_Handle_t *gpio, HAL_GPIO_Pin_t pin)

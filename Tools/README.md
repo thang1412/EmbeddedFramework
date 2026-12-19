@@ -43,6 +43,17 @@ python -m unittest discover -s Tools/standards -p "test_*.py"
 
 See [standards/README.md](standards/README.md) for the rule list and scope.
 
+## Host unit tests
+
+`Tools/run_host_tests.py` compiles and runs the standalone host C tests under
+`Tests/Unit/` with the host compiler. It uses `-std=c11 -Wall -Wextra -Werror
+-pedantic` and `Framework/Inc`; set `CC` to select another compiler. CMake and
+CTest take over the host test build in M4.
+
+```sh
+python Tools/run_host_tests.py
+```
+
 ## Build artifact and checksum tools
 
 See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`

@@ -77,9 +77,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan      | Status     | Scope                                                        |
-| --------- | ---------- | ------------------------------------------------------------ |
-| _none_    | —          | The prior task plan is closed; the next task creates a dated plan directory. |
+| Plan                                              | Status                                              | Scope                                  |
+| ------------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
+| [261219_common-rcc](261219_common-rcc/PLAN.md)   | Active — P0 research and OD-02/OD-04 approval pending | M2 Common foundation and RCC baseline |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

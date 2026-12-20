@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_gpio-slice`
 - **Task:** M3 — validate the layered architecture with a complete GPIO vertical slice
-- **Status:** Active — P0 research and open-decision approval in progress
+- **Status:** Active — P0 done; P1–P3 planned; implementation handoff ready
 - **Owner:** maintainer
 - **Task branch:** `feature/gpio-slice`
 - **Stable trunk:** `master`
@@ -81,9 +81,11 @@ Out of scope:
 - Existing project model contract (D-016): `MODEL_LED_COUNT=2`,
   `MODEL_BUTTON_COUNT=1`, `MODEL_FEATURE_LED_DRIVER=1`,
   `MODEL_FEATURE_BUTTON_DEBOUNCE=0` for NUCLEO_F446RE; `HOST_TEST` has counts
-  and features 0. M3 must decide whether the NUCLEO/HOST_TEST feature values
-  change for the demo/tests.
-- Maintainer approval for OD-01, OD-03, the M3 scope of OD-04, and OD-05.
+  and features 0. M3 enables button debounce for the NUCLEO demo and keeps
+  host-test model flags aligned with the features exercised by host tests
+  (resource counts remain 0 for HOST_TEST).
+- Maintainer approved OD-01/OD-03/OD-04(M3)/OD-05 on 2026-12-20
+  (D-021/D-022/D-023/D-024).
 - NUCLEO-F446RE board with functioning HSE bypass clock (verified in M2) and
   LED/B1 pins.
 
@@ -96,7 +98,7 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, and OD approvals | OD-01/OD-03/OD-04(M3)/OD-05 approved; API and test design recorded | In progress |
+| P0 | Task setup, research, and OD approvals | OD-01/OD-03/OD-04(M3)/OD-05 approved; API and test design recorded | Done |
 | P1 | HAL GPIO interface, STM32F4 backend, fake, host tests | Interface/backend/fake/tests complete with checks | Planned |
 | P2 | Devices, BSP, demo composition root, target verification | Dev_LED/Dev_Button/BSP/demo build and real-board behavior verified | Planned |
 | P3 | Review, audit, and close | Audit PASS, merge and authorized tags complete, plan closed | Planned |
@@ -109,44 +111,76 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
 - **Work breakdown:**
   - [x] Create the M3 task branch and commit this plan first.
   - [x] Record the BR-19 baseline from merged `master` in section 11.
-  - [ ] Read the roadmap M3 scope, HAL design, HAL API standard, error
+  - [x] Read the roadmap M3 scope, HAL design, HAL API standard, error
         handling, architecture/dependency rules, imported GPIO driver, BSP,
         project model headers, and wrappers.
-  - [ ] Obtain maintainer approval for OD-01: opaque `HAL_GPIO_Pin_t`
-        representation for STM32F4 and ESP32-S3 portability. Proposed
-        direction: opaque struct with `port` and `pin` fields; only platform
-        backend and BSP interpret the fields.
-  - [ ] Obtain maintainer approval for OD-03: explicit portable
-        `HAL_GPIO_Config_t` per pin passed to `configure`; proposed fields:
-        mode (input/output/alternate/analog), pull (none/up/down), speed
+  - [x] Obtain maintainer approval for OD-01: opaque `HAL_GPIO_Pin_t`
+        struct with `uint16_t port` and `uint16_t pin` fields; only platform
+        backend and BSP interpret fields (D-021).
+  - [x] Obtain maintainer approval for OD-03: explicit portable
+        `HAL_GPIO_Config_t` per pin passed to `configure` with portable mode
+        (input/output/alternate/analog), pull (none/up/down), speed
         (low/medium/high/very-high), output type (push-pull/open-drain), and
-        alternate function number.
-  - [ ] Resolve the M3 scope of OD-04 (timebase/logging): proposed direction
-        is to keep the timebase/logging contract deferred; `Dev_Button_Process`
-        receives `current_time_ms` from the application, and no framework
-        `printf`/logging is introduced in M3.
-  - [ ] Resolve OD-05 (RTOS adoption): proposed direction is bare-metal
-        superloop for M3 with task/ISR context documented and RTOS-friendly
-        interfaces; no RTOS dependency introduced.
-  - [ ] Record approved decisions in `Documents/07-decision-log.md` and update
-        affected docs (HAL design, roadmap open decisions, layout/dependency
-        docs if needed).
-  - [ ] Define the exact GPIO HAL types/ops/dispatch signatures, STM32F4
-        backend context and port mapping, fake GPIO behavior, and the host
-        test plan.
-  - [ ] Decide the target verification/demo wiring: proposed direction is
-        `Projects/NUCLEO_F446RE/Src/main.c` as the active demo composition
-        root; the baseline test stays listed in the wrappers but excluded;
-        document the source-toggle procedure.
-  - [ ] Decide whether `MODEL_FEATURE_LED_DRIVER`/`MODEL_FEATURE_BUTTON_DEBOUNCE`
-        values change for NUCLEO_F446RE and HOST_TEST, and update the model
-        headers if approved.
+        `alternate_function` (0..15) fields (D-022).
+  - [x] Resolve M3 scope of OD-04: defer timebase/logging contracts;
+        `Dev_Button_Process` receives `current_time_ms` from the application;
+        no framework `printf`/logging in M3 (D-023).
+  - [x] Resolve OD-05: bare-metal superloop for M3 with documented
+        task/ISR/blocking context and RTOS-friendly interfaces; no RTOS
+        dependency (D-024).
+  - [x] Record approved decisions in `Documents/07-decision-log.md`
+        (D-021..D-024) and update `Documents/03-hal-design.md`,
+        `Documents/08-roadmap.md`, and `Documents/01-architecture.md`.
+  - [x] Define the exact GPIO HAL types/ops/dispatch signatures, STM32F4
+        backend context and port mapping, fake GPIO behavior, and host test
+        plan (see API/test design baseline below).
+  - [x] Decide target verification/demo wiring: `Projects/NUCLEO_F446RE/Src/main.c`
+        is the active demo composition root; the baseline test remains listed
+        in both wrappers but excluded; document source-toggle steps.
+  - [x] Decide model feature alignment: set
+        `MODEL_FEATURE_BUTTON_DEBOUNCE=1` for NUCLEO_F446RE (LED driver is
+        already 1); enable LED/button-debounce feature flags for HOST_TEST
+        where host tests exercise them while keeping resource counts 0;
+        update model headers/checksums in P2 if changed.
+- **API/test design baseline (handoff contract):**
+  - `Framework/Inc/hal/hal_gpio.h`: `HAL_GPIO_Pin_t { uint16_t port;
+    uint16_t pin; }`; `HAL_GPIO_State_t { HAL_GPIO_LOW = 0, HAL_GPIO_HIGH }`;
+    mode/pull/speed/output enums and `HAL_GPIO_Config_t` from D-022;
+    `HAL_GPIO_Ops_t` with `init`, `configure`, `write`, `read`, `toggle`;
+    `HAL_GPIO_Handle_t { const HAL_GPIO_Ops_t *ops; void *context; }`; inline
+    dispatch helpers `HAL_GPIO_Init`, `HAL_GPIO_Configure`, `HAL_GPIO_Write`,
+    `HAL_GPIO_Read`, `HAL_GPIO_Toggle` with full validation and NULL-op
+    `FW_STATUS_NOT_SUPPORTED`.
+  - Backend `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_gpio.{h,c}`:
+    exports `STM32F4_GPIO_Ops`; exposes `STM32F4_GPIO_PortId_t` for BSP use;
+    owns mapping to `GPIOA`..`GPIOH`; `init` enables the port clock via the
+    imported driver; `configure` maps portable config to `GPIO_PinConfigSet`;
+    read/write/toggle call the driver and map `Status_t` to `FW_Status_t`;
+    validates context, port, pin (0..15), config, and output pointers.
+  - Fake GPIO under `Tests/Unit/` records calls/configs, supports configurable
+    statuses, and provides NULL ops for not-supported tests.
+    `Tools/run_host_tests.py` is extended to compile tests from multiple
+    framework/test sources with the needed include paths.
+  - Device direction: `Dev_LED_Init(Dev_LED_t *led, HAL_GPIO_Handle_t *gpio,
+    HAL_GPIO_Pin_t pin, HAL_GPIO_State_t active_state)` with
+    `Dev_LED_On/Off/Toggle`; `Dev_Button_Init(Dev_Button_t *button,
+    HAL_GPIO_Handle_t *gpio, HAL_GPIO_Pin_t pin,
+    HAL_GPIO_State_t active_state, uint32_t debounce_ms)`,
+    `Dev_Button_Process(Dev_Button_t *button, uint32_t current_time_ms)`, and
+    a status-returning pressed-state query; debounce uses only injected time.
+  - Target demo: `main.c` binds static GPIO handles/contexts to
+    `STM32F4_GPIO_Ops`, configures BSP pins, initializes devices, and runs a
+    bare-metal superloop with a millisecond timestamp supplied to the button
+    device; CubeIDE/Keil source lists add `Framework/Src/dev` and
+    `stm32f4_hal_gpio.c` and keep exactly one active application source.
 - **Deliverables:** approved OD decisions, API/test plan, target verification
   approach, and updated decision/documentation records.
-- **Evidence:** decision-log entries, section 11 baseline record, updated plan.
+- **Evidence:** D-021..D-024 in `Documents/07-decision-log.md`; HAL design,
+  roadmap open decisions, and architecture runtime wording updated; section 11
+  baseline record.
 - **Exit criteria:** OD-01/OD-03/OD-04(M3)/OD-05 approved; API and test plan
   recorded; no blocking question remains.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — HAL GPIO interface, STM32F4 backend, fake, and host tests
 
@@ -209,8 +243,8 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
         - device stores a borrowed `HAL_GPIO_Handle_t *` and `HAL_GPIO_Pin_t`;
         - explicit init/on/off/toggle behavior with parameter validation and
           status propagation;
-        - active-level behavior documented (proposed: explicit active state
-          supplied by BSP/project, or documented active-high default).
+        - explicit active state supplied by BSP/project during initialization;
+          NUCLEO LD2 is active high; error/status paths documented.
   - [ ] Implement `Framework/Inc/dev/dev_button.h` and
         `Framework/Src/dev/dev_button.c`:
         - device stores borrowed handle, pin, active level, and debounce
@@ -379,17 +413,19 @@ Rollback:
 
 Dependencies:
 
-- Maintainer approval of OD-01, OD-03, OD-04 (M3 scope), and OD-05.
+- Maintainer approval of OD-01, OD-03, OD-04 (M3 scope), and OD-05 —
+  approved 2026-12-20 (D-021..D-024).
 - NUCLEO-F446RE board and probe for target verification.
 - CubeIDE and Keil maintained toolchains plus host GCC.
 - M2 merged baseline (`common-rcc-baseline`) and checksum evidence.
 
 Decisions required before implementation:
 
-- OD-01 pin representation.
-- OD-03 configuration semantics.
-- OD-04 timebase/logging M3 scope.
-- OD-05 RTOS adoption.
+- OD-01 pin representation — resolved by D-021 (opaque `uint16_t` port/pin
+  struct).
+- OD-03 configuration semantics — resolved by D-022 (explicit per-pin config).
+- OD-04 timebase/logging M3 scope — resolved by D-023 (deferred).
+- OD-05 RTOS adoption — resolved by D-024 (bare-metal superloop).
 
 ## 9. Plan maintenance and lifecycle
 
@@ -436,7 +472,7 @@ Before any edit under `Framework/`, `Platform/`, or `Projects/`, the merged
 - Date: pending
 - Auditor: pending
 - Review type: solo self-review planned; independent review not performed
-- OD-01/OD-03/OD-04/OD-05 decisions: pending
+- OD-01/OD-03/OD-04/OD-05 decisions: approved 2026-12-20 (D-021..D-024)
 - HAL/backend/fake/host-test evidence: pending
 - Device/BSP/demo evidence: pending
 - CubeIDE build/target evidence: pending

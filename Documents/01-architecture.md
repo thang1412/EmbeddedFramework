@@ -184,14 +184,15 @@ RTOS-friendly:
 - Shared mutable data is protected by a documented critical section or atomic
   access. `volatile` is used for hardware/ISR-visible flags, not as a
   general-purpose synchronization tool.
-- Time is obtained through a HAL timebase contract, not through vendor tick
-  symbols in framework code.
+- Device logic receives time through explicit parameters (D-023); a HAL
+  timebase contract can be introduced when multiple consumers need it. Vendor
+  tick symbols never appear in framework code.
 - Dynamic allocation is forbidden by default; see
   [../rules/coding-rules.md](../rules/coding-rules.md).
 
-The RTOS decision is intentionally open. A future RTOS port must be an
-implementation detail of the platform/manager layers, not a change to every
-device.
+OD-05 is resolved by D-024: the current model is a bare-metal superloop with
+RTOS-friendly interfaces. A future RTOS port must be an implementation detail
+of the platform/manager layers, not a change to every device.
 
 ## 8. Portability and reuse
 

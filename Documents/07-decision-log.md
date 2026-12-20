@@ -921,3 +921,46 @@ instruction. LTO and `-Ofast` remain off. The details are recorded in
 - Separate release profiles, LTO, and additional warning families remain a
   future build-configuration task with their own hardware and checksum
   verification.
+
+## D-034 — Variable storage-linkage prefixes and scope policy
+
+**Context.** File-scope variables were named inconsistently: Platform Driver
+and Examples used `static ... g_...` names even when internal to one file,
+BSP used lowercase static names, and Framework `app`/`dev` currently hold no
+file-scope variables (per-instance state is in caller-owned handles). The
+maintainer selected `sAppLedData`/`gAppLed` style names to make linkage
+obvious and support debugger live observation. The naming standard previously
+prohibited Hungarian notation and listed public variables as
+`PREFIX_lower_snake`, so the relationship had to be decided explicitly.
+
+**Decision.** In Framework `app`/`dev` and new code:
+
+- File-scope `static` data objects use `s` + `PascalCase` (`sAppLedData`,
+  `sAppLedConfig`).
+- External-linkage data objects use `g` + `PascalCase` (`gAppLed`), defined
+  once in a `.c` file and declared `extern` in the owning header; avoid
+  mutable globals unless ownership/lifetime is justified (CR-03).
+- Function-local `static` variables and automatic locals/parameters use
+  `lower_snake_case`. Automatic contexts such as `ctx` remain breakpoint
+  observations; function-local statics are for private single-function state,
+  not primary live-watch state.
+- Missing global debug visibility is handled by choosing file-scope `s...`
+  state or a documented snapshot/accessor, not by promoting every local or
+  using `volatile` as a debugger/synchronization tool (CR-08).
+- `s`/`g` are the only permitted variable prefix letters and are not type
+  Hungarian prefixes; type/unit prefixes such as `pHandle`/`u32Count` remain
+  forbidden. Compile-time constants, enumerators, and macros remain
+  `SCREAMING_SNAKE_CASE`; exported ops tables keep `PREFIX_Peripheral_Ops`.
+- Existing legacy `static ... g_*` names outside Framework app/dev are frozen
+  until their module is refactored (D-006); no bulk rename is part of this
+  policy. Automated naming lint is deferred.
+
+**Consequences.**
+
+- Linkage and lifetime are visible at the declaration and in debugger watch
+  windows; `s...` symbols can be observed live without making them exported.
+- No current Framework `app`/`dev` file-scope state needs migration; future
+  modules and ESP32-S3 app/dev code must follow the policy.
+- The naming standard and C practices now document the rule, including the
+  explicit exception to the former no-Hungarian line and the scope/debug
+  guidance. The policy does not change synchronization or runtime behavior.

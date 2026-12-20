@@ -30,12 +30,49 @@ documented capitalization (`Framework/`, `Platform/`, `STM32F4`, ...).
 | Type                         | `PascalCase_t`                                  | `FW_Status_t`, `HAL_GPIO_Handle_t`           |
 | Enum type                    | `PascalCase_t`                                  | `HAL_GPIO_State_t`                           |
 | Enumerator                   | `PREFIX_SCREAMING_SNAKE`                        | `HAL_GPIO_HIGH`, `FW_STATUS_OK`              |
-| Macro / constant             | `SCREAMING_SNAKE_CASE`                          | `HAL_GPIO_PIN_COUNT`                         |
-| Public variable              | Avoid; if unavoidable, `PREFIX_lower_snake`     | —                                            |
+| Macro / compile-time const   | `SCREAMING_SNAKE_CASE`                          | `HAL_GPIO_PIN_COUNT`                         |
+| File-scope static variable   | `s` + `PascalCase`                              | `sAppLedData`, `sDevButtonState`             |
+| External global variable     | `g` + `PascalCase`                              | `gAppLed`, `gAppLedConfig`                   |
+| Function-local static        | `lower_snake_case`                              | `debounce_start_ms`                          |
 | Struct member                | `lower_snake_case`                              | `pin_count`, `timeout_ms`                    |
-| Local variable / parameter   | `lower_snake_case`                              | `handle`, `state`                            |
+| Local variable / parameter   | `lower_snake_case`                              | `handle`, `state`, `ctx`                     |
 | Boolean                      | `is_*`, `has_*`, `can_*`                        | `is_ready`, `has_data`                       |
 | Header guard                 | `LAYER_MODULE_H`                                | `HAL_GPIO_H`, `COMMON_STATUS_H`              |
+
+Compile-time constants (`#define`, enum values) remain
+`SCREAMING_SNAKE_CASE`. File-scope `const` data objects follow the `s`/`g`
+variable convention (for example `sAppLedConfig`); exported ops tables keep
+the `PREFIX_Peripheral_Ops` form.
+
+### When to use snake_case versus PascalCase
+
+- `lower_snake_case` is for names whose scope is local or internal to a
+  translation unit: file names, static functions, struct members, automatic
+  local variables and parameters, and function-local `static` variables.
+- `PascalCase` (with its required prefix or `_t` suffix) is for
+  externally-named entities: types (`PascalCase_t`), public functions
+  (`Prefix_PascalCase`), and file-scope data objects (`s`/`g` + `PascalCase`).
+- `SCREAMING_SNAKE_CASE` is for macros, enumerators, and compile-time
+  constants.
+- Prefer caller-owned handles/contexts and accessor APIs over shared mutable
+  globals. When a file-scope or external variable is unavoidable, document its
+  owner and lifetime (CR-03); external variables are defined once in a `.c`
+  file and declared with `extern` in the owning header.
+
+The lowercase `s` and `g` are storage-linkage prefixes, not type prefixes:
+`s` marks a file-scope `static` variable (internal linkage), while `g` marks
+an external-linkage global used from another file. They are the only permitted
+variable prefix letters. Do not use type or unit Hungarian prefixes such as
+`pHandle`, `u32Count`, or `bFlag`; units belong in the name (`timeout_ms`,
+`frequency_hz`, `voltage_mv`). Keeping `s`/`g` variables in PascalCase makes
+persistent file/global state visually distinct from local `lower_snake_case`
+variables and easy to recognize in debugger live-watch windows. Function-local
+`static` variables stay `lower_snake_case`; if a value needs continuous debug
+observation, prefer a file-scope `s...` variable or a documented snapshot.
+
+Existing legacy names that do not match this policy (for example old Platform
+Driver or Example names) are migrated only when that module is refactored
+(D-006 and D-034); do not mix a bulk rename with a behavior change.
 
 Layer prefixes:
 
@@ -48,6 +85,3 @@ Layer prefixes:
 | `App_`                     | Application layer                      |
 | `BSP_`                     | Board support                          |
 | `STM32F4_`, `STM32G4_`, `ESP32S3_` | Platform backends             |
-
-Do not use Hungarian notation (`pHandle`, `u32Count`). Units belong in the name:
-`timeout_ms`, `frequency_hz`, `voltage_mv`.

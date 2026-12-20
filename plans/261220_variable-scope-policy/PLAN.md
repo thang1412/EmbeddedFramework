@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_variable-scope-policy`
 - **Task:** Define a consistent variable scope, linkage, and naming policy for Framework application/device state, including debug observability rules for global, static, and local variables.
-- **Status:** Active — P0 research complete; P1 policy decisions and standards updates pending
+- **Status:** Active — P1 policy decisions and standards updates implemented; P2 verification/closeout pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/variable-scope-policy`
 - **Stable trunk:** `master`
@@ -81,8 +81,9 @@ Explicitly deferred:
 
 ## 3. Inputs and prerequisites
 
-- Maintainer proposal (2026-12-20): distinguish `s...` file-scope static
-  variables from `g...` external globals, mainly in Framework app/dev layers.
+- Maintainer decision (2026-12-20): use PascalCase after the `s`/`g` prefixes
+  (`sAppLedData`/`gAppLed`), mainly in Framework app/dev layers; review when
+  `lower_snake_case` versus PascalCase applies.
 - Current naming standard: [standards/c/naming.md](../../standards/c/naming.md)
   defines public variables as avoid-if-possible (`PREFIX_lower_snake`),
   variables as `lower_snake_case`, and prohibits Hungarian notation such as
@@ -126,7 +127,7 @@ Explicitly deferred:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, survey, and research record | Branch/plan ready; current patterns and open decisions recorded | Done |
-| P1 | Policy decision and standards update | Maintainer-approved rules in decision log and official standards/docs; docs checks pass | Planned |
+| P1 | Policy decision and standards update | Maintainer-approved rules in decision log and official standards/docs; docs checks pass | Implemented |
 | P2 | Apply policy and add verification | Approved code/docs/tests updated with no behavior change; checks pass and builds/checksums recorded if C changes | Planned |
 | P3 | Review, audit, and closeout | Review/audit evidence complete; plan cleanup and authorized merge follow rules | Planned |
 
@@ -148,7 +149,7 @@ Explicitly deferred:
 - **Evidence/verification:** standards and code references above; branch
   created from clean `master`; plan committed first.
 - **Exit criteria:** scope, current state, and decisions required are recorded.
-- **Status:** Done — initial survey recorded; P1 awaits maintainer decisions.
+- **Status:** Done — initial survey recorded and P1 policy decisions incorporated.
 
 ### Phase P1 — Policy decision and standards update
 
@@ -156,32 +157,28 @@ Explicitly deferred:
   promote them to official standards and the decision log.
 - **Entry criteria:** P0 exit criteria met.
 - **Work breakdown:**
-  - [ ] Confirm with maintainer the exact prefix spelling and casing for
-    file-scope static and external globals (`s`/`g` plus PascalCase as in
-    `sAppLedData`/`gAppLed`, or another agreed form), and whether `s` also
-    applies to function-local `static` variables.
-  - [ ] Decide rules for `static const` lookup tables, `extern const` tables,
-    handle/instance objects, and public variables; decide whether the
-    no-Hungarian-notation rule is amended to permit the `s`/`g` linkage
-    prefixes and record that explicitly.
-  - [ ] Define declaration/definition rules: definitions in `.c`, `extern`
+  - [x] Confirm with maintainer the exact prefix spelling and casing for
+    file-scope static and external globals: `s`/`g` plus PascalCase
+    (`sAppLedData`/`gAppLed`). Function-local `static` and automatic locals
+    stay `lower_snake_case`.
+  - [x] Decide rules for `static const`/external data objects, handle objects,
+    and public variables; record the explicit exception permitting `s`/`g`
+    linkage prefixes while keeping type/unit Hungarian prefixes forbidden.
+  - [x] Define declaration/definition rules: definitions in `.c`, `extern`
     declarations in the appropriate header, single definition, visibility
     boundary, ownership/lifetime comment, and ISR/task synchronization
     expectations.
-  - [ ] Define debug observability rules: when file-scope `s...` is preferred
-    for live observation, when function-local `static` is acceptable, why
-    automatic locals stay breakpoint-only, and that `volatile` is not for
-    debugging/synchronization.
-  - [ ] Decide whether legacy `static ... g_...` names outside Framework
-    app/dev are migrated in this task or deferred.
-  - [ ] Record the policy in `Documents/07-decision-log.md` (next decision ID
-    after D-033) and update
-    [standards/c/naming.md](../../standards/c/naming.md),
-    [standards/c/practices.md](../../standards/c/practices.md), and any
-    official development/workflow guidance needed. If a new topic file is
-    added under `standards/c/`, link it from
-    [standards/c-coding-standard.md](../../standards/c-coding-standard.md)
-    and [standards/README.md](../../standards/README.md).
+  - [x] Define debug observability rules: file-scope `s...` for live
+    observation, function-local `static` only for private single-function
+    state, automatic locals (`ctx`) at breakpoints, and `volatile` not for
+    debugging or synchronization.
+  - [x] Decide legacy `static ... g_...` names outside Framework app/dev:
+    frozen until their module is refactored (D-006); no bulk rename and no
+    automated naming lint in this task.
+  - [x] Record the policy in `Documents/07-decision-log.md` (D-034) and update
+    [standards/c/naming.md](../../standards/c/naming.md) and
+    [standards/c/practices.md](../../standards/c/practices.md) with the
+    snake_case/PascalCase decision rules and debug guidance.
 - **Deliverables:** decision-log entry, updated standards/official guidance.
 - **Evidence/verification:** policy checklist covers every variable class;
   `python Tools/check_docs.py` passes; no official-to-plan links; user
@@ -190,7 +187,7 @@ Explicitly deferred:
   match it.
 - **Rollback:** revert the standards/decision-log commit; no runtime code is
   changed in this phase.
-- **Status:** Planned.
+- **Status:** Implemented — D-034 and standards/practices updated; docs checks pass; final review/audit pending.
 
 ### Phase P2 — Apply policy and add verification
 
@@ -223,7 +220,7 @@ Explicitly deferred:
 - **Rollback:** revert rename/docs commits; code behavior is unchanged so
   no board rollback is expected; if any behavior change appears, stop and
   revert.
-- **Status:** Planned.
+- **Status:** Planned — current Framework app/dev has no file-scope variables; legacy migration and lint are deferred. Verify policy/docs and add examples/tests only if the maintainer expands scope.
 
 ### Phase P3 — Review, audit, and closeout
 

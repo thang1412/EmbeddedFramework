@@ -81,9 +81,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan   | Status | Scope                                                        |
-| ------ | ------ | ------------------------------------------------------------ |
-| _none_ | —      | No active plan; the next task creates a dated plan directory. |
+| Plan                                                         | Status                                              | Scope                                                        |
+| ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------ |
+| [261220_cmake-host-build](261220_cmake-host-build/PLAN.md)   | Active — P0 research complete; P1 implementation pending | M4-A host CMake/Ninja build, CTest, presets, wrapper, CI/static checks, and docs |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

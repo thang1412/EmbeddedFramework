@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_variable-scope-policy`
 - **Task:** Define a consistent variable scope, linkage, and naming policy for Framework application/device state, including debug observability rules for global, static, and local variables.
-- **Status:** Active — P1 policy/standards implemented; P2 repo-wide naming review/migration in progress
+- **Status:** Active — P2 repo-wide naming migration implemented and verified; P3 review/audit pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/variable-scope-policy`
 - **Stable trunk:** `master`
@@ -130,7 +130,7 @@ Explicitly deferred:
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, survey, and research record | Branch/plan ready; current patterns and open decisions recorded | Done |
 | P1 | Policy decision and standards update | Maintainer-approved rules in decision log and official standards/docs; docs checks pass | Implemented |
-| P2 | Apply policy and add verification | Approved code/docs/tests updated with no behavior change; checks pass and builds/checksums recorded if C changes | In progress |
+| P2 | Apply policy and add verification | Approved code/docs/tests updated with no behavior change; checks pass and builds/checksums recorded if C changes | Implemented |
 | P3 | Review, audit, and closeout | Review/audit evidence complete; plan cleanup and authorized merge follow rules | Planned |
 
 ### Phase P0 — Task setup and research
@@ -198,23 +198,29 @@ Explicitly deferred:
 - **Entry criteria:** P1 exit criteria met and migration scope explicitly
   approved.
 - **Work breakdown:**
-  - [ ] Rename example files to lowercase snake_case (`<NN>_<name>.c`) and
-    update all IDE/build/docs references in one mechanical commit.
-  - [ ] Rename all project-owned file-scope static variables to `s` +
+  - [x] Rename example files to lowercase snake_case (`<NN>_<name>.c`) and
+    update all IDE/build/docs references in one mechanical commit (`c71dd0a`).
+  - [x] Rename all project-owned file-scope static variables to `s` +
     `PascalCase` (including const data tables and test fixtures), updating
-    references and comments.
-  - [ ] Review and rename variable/parameter/struct-field identifiers across
+    references and comments (`1b079b7`).
+  - [x] Review and rename variable/parameter/struct-field identifiers across
     Platform Drivers, HAL, BSP, Examples, and Tests to clear
     `lower_snake_case` names (remove legacy Hungarian/type prefixes); keep
-    runtime behavior unchanged and preserve comments/Doxygen context.
-  - [ ] Add or update host tests/fixtures for renamed fields; keep vendor
-    runtime and register-map names untouched; record explicit exceptions.
-  - [ ] Keep comments/Doxygen context and AGENTS layer rules intact; run
+    runtime behavior unchanged and preserve comments/Doxygen context
+    (`e7c96fc`, `42fa246`). Examples: `gpio_port`, `pin_config`,
+    `adc_handle`, `tx_buffer`, `event`, `enable`, `pll_source`.
+  - [x] Add or update host tests/fixtures for renamed fields; keep vendor
+    runtime and register-map names untouched; record explicit exceptions
+    (register-map fields in `stm32f446xx.h`, vendor runtime wrappers, exported
+    `PREFIX_Peripheral_Ops` tables).
+  - [x] Keep comments/Doxygen context and AGENTS layer rules intact; run
     `python Tools/run_host_tests.py`, `Tools/build` tests, `logic_sr` tests,
     style, docs, and whitespace checks.
-  - [ ] If any C code changes, run clean target builds in both maintained
+  - [x] If any C code changes, run clean target builds in both maintained
     toolchains with `build_project.py --runs 2` and include D-015 checksum
-    trailers in code/build commits.
+    trailers in code/build commits: 0 errors/0 warnings, `CHECKSUM MATCH
+    (content)`, CubeIDE `3A40`/`91E8`, Keil `414E`/`5AB2` (binary HEX
+    checksums unchanged at `3A40`/`414E`).
 - **Deliverables:** applied code/docs/tests, verification output.
 - **Evidence/verification:** host/tool/style/docs check output; target build
   logs and checksums if C changed; diff confirms behavior-preserving rename
@@ -224,7 +230,7 @@ Explicitly deferred:
 - **Rollback:** revert rename/docs commits; code behavior is unchanged so
   no board rollback is expected; if any behavior change appears, stop and
   revert.
-- **Status:** Planned — current Framework app/dev has no file-scope variables; legacy migration and lint are deferred. Verify policy/docs and add examples/tests only if the maintainer expands scope.
+- **Status:** Implemented — example files, file-scope statics, driver/HAL/BSP/example/test variables and fields migrated; host/tool/style/docs checks and two-run target builds pass; P3 review/audit pending.
 
 ### Phase P3 — Review, audit, and closeout
 
@@ -383,7 +389,10 @@ Decisions required before implementation:
 - Standards/official docs evidence: pending
 - Code/migration evidence: pending
 - Host/tool/style/docs checks: pending
-- Target build/hardware evidence: not applicable unless C/build scope changes
-- Commit/tag state: plan commit follows; implementation/cleanup/merge/tags
-  pending
+- Target build/hardware evidence: naming-only changes preserve binary HEX
+  checksums (`3A40`/`414E`); clean two-run builds pass with `CHECKSUM MATCH
+  (content)` in both toolchains (new ELF `91E8`, AXF `5AB2` from debug symbol
+  renaming); hardware behavior unchanged and no new board run required.
+- Commit/tag state: P2 migration commits created (`c71dd0a`, `1b079b7`,
+  `e7c96fc`, `42fa246`); P3 review/audit and cleanup/merge/tags pending
 - Result: **PENDING**

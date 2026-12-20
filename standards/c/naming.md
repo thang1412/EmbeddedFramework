@@ -73,7 +73,10 @@ observation, prefer a file-scope `s...` variable or a documented snapshot.
 
 Existing legacy names that do not match this policy (for example old Platform
 Driver or Example names) are migrated only when that module is refactored
-(D-006 and D-034); do not mix a bulk rename with a behavior change.
+(D-006 and D-034); do not mix a bulk rename with a behavior change. Memory-mapped
+register field names in `stm32f446xx.h` mirror the reference-manual register
+names and are exempt from struct-member casing; vendor runtime wrappers and
+the exported `PREFIX_Peripheral_Ops` table pattern are also retained.
 
 Layer prefixes:
 

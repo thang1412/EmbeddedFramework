@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                                         | Status                       | Scope                                                                    |
 | ------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------ |
-| [261220_variable-scope-policy](261220_variable-scope-policy/PLAN.md) | Active — P1 policy/standards implemented; P2 pending | Framework app/dev variable scope, linkage, naming, and debug observability policy |
+| [261220_variable-scope-policy](261220_variable-scope-policy/PLAN.md) | Active — P2 naming migration implemented; P3 review/audit pending | Repo-wide variable scope, linkage, naming, and debug observability policy |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

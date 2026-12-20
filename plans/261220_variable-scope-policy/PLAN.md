@@ -209,6 +209,11 @@ Explicitly deferred:
     runtime behavior unchanged and preserve comments/Doxygen context
     (`e7c96fc`, `42fa246`). Examples: `gpio_port`, `pin_config`,
     `adc_handle`, `tx_buffer`, `event`, `enable`, `pll_source`.
+  - [x] Clarify public helper/API abbreviations while preserving behavior:
+    `PeripheralClockControl`/`PeripheralIsClockEnabled`/`PeripheralReset`/
+    `PeripheralEnable`/`PeripheralControlMask`/`PeripheralDeInitAll`,
+    `PeripheralClock_t`, `DMA_Config_t`, `scb_scr()`/`scb_cpacr()`,
+    `bit_band_*`, and `isb`/`dsb`/`dmb` static helpers (`f884088`).
   - [x] Add or update host tests/fixtures for renamed fields; keep vendor
     runtime and register-map names untouched; record explicit exceptions
     (register-map fields in `stm32f446xx.h`, vendor runtime wrappers, exported
@@ -219,7 +224,7 @@ Explicitly deferred:
   - [x] If any C code changes, run clean target builds in both maintained
     toolchains with `build_project.py --runs 2` and include D-015 checksum
     trailers in code/build commits: 0 errors/0 warnings, `CHECKSUM MATCH
-    (content)`, CubeIDE `3A40`/`91E8`, Keil `414E`/`5AB2` (binary HEX
+    (content)`, CubeIDE `3A40`/`350A`, Keil `414E`/`F5E8` (binary HEX
     checksums unchanged at `3A40`/`414E`).
 - **Deliverables:** applied code/docs/tests, verification output.
 - **Evidence/verification:** host/tool/style/docs check output; target build
@@ -391,8 +396,9 @@ Decisions required before implementation:
 - Host/tool/style/docs checks: pending
 - Target build/hardware evidence: naming-only changes preserve binary HEX
   checksums (`3A40`/`414E`); clean two-run builds pass with `CHECKSUM MATCH
-  (content)` in both toolchains (new ELF `91E8`, AXF `5AB2` from debug symbol
+  (content)` in both toolchains (new ELF `350A`, AXF `F5E8` from debug symbol
   renaming); hardware behavior unchanged and no new board run required.
 - Commit/tag state: P2 migration commits created (`c71dd0a`, `1b079b7`,
-  `e7c96fc`, `42fa246`); P3 review/audit and cleanup/merge/tags pending
+  `e7c96fc`, `42fa246`, `f884088`); P3 review/audit and cleanup/merge/tags
+  pending
 - Result: **PENDING**

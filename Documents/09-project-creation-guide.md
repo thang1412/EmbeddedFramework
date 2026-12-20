@@ -415,11 +415,11 @@ with the baseline test selected as the application source:
 The `08_USART` example was also built in both wrappers after the warning
 cleanup: CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings. AC6 initially
 reported padding/conversion warnings that GCC does not enable; they were fixed
-in the driver code, not suppressed. The CubeIDE build is configured for
-soft-float; the Keil target selects FPv4-SP-D16. The baseline code uses no
-floating-point operations, so this is recorded as a configuration difference,
-not treated as parity. Hardware execution is verified separately with the
-NUCLEO-F446RE integration checklist.
+in the driver code, not suppressed. The current build policy (D-033) aligns
+both toolchains on ISO C11, shared warning flags, hardware FPv4-SP-D16
+single-precision FPU, and `SystemInit()` CPACR enablement; see
+[04-build-system.md](04-build-system.md) section 7.1. Hardware execution is
+verified separately with the NUCLEO-F446RE integration checklist.
 
 ## 12. Common failures
 
@@ -429,6 +429,7 @@ NUCLEO-F446RE integration checklist.
 | CubeIDE builds but uses old sources | Source entries point at a copied folder instead of the shared tree |
 | Keil errors on `AREA`, `PROC`, `EXPORT` | The ARM-syntax startup is being assembled as GNU syntax; use the armasm path |
 | Keil reports missing `SystemInit` | Add exactly one platform `SystemInit`; do not add a second system source |
+| Hard-float firmware jumps to `Default_Handler` on first float operation | Confirm both wrappers compile `Platform/.../System/system_stm32f446re.c`; the GCC weak `SystemInit` reference can link without enabling CPACR |
 | Keil rewrites `ListingPath` back to `.\Listings` | uVision treats that as its canonical listing folder; keep it, leave it generated/ignored, and keep objects in `Debug/` and deliverables in `Output/` |
 | Keil links the GCC startup or linker script | Select the `Startup/ARMClang` and `Linker/ARMClang` files |
 | Firmware builds but uses the wrong memory map | Compare the scatter/ELF map with the GCC linker map |

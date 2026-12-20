@@ -884,3 +884,40 @@ baseline builds, checksums, and hardware revalidation.
   differences remain visible in durable documentation instead of being lost.
 - The future build-setting task must record its chosen FPU policy and re-run
   the board verification after changing compiler or linker options.
+
+## D-033 — STM32F446RE build policy: C11, warnings-as-errors, -Og/-O1, hardware FPU
+
+**Context.** The maintained CubeIDE and Keil wrappers used different language,
+warning, optimization, and floating-point ABIs. Keil selected single-precision
+hardware FPU with a hard-float ABI while CubeIDE used soft-float, and the
+platform did not enable CPACR after reset; hardware FP instructions would
+therefore be latent HardFault faults. Research also showed that strict C11 plus
+the shared warning flags pass on target sources, and that `-Og`/`-O1` give a
+better debug-size balance than `-O0` without enabling fast-math or LTO.
+
+**Decision.** Both maintained STM32F446RE wrappers use ISO C11, warning-as-error
+coverage (CubeIDE `-Wall -Wextra -Werror`; Keil warning level 2, which maps to
+`-Weverything` with the toolchain's default suppressions, plus `-Wextra
+-Werror`) with the shared extra set (`-Wshadow -Wundef -Wpointer-arith
+-Wcast-align -Wcast-qual -Wsign-conversion -Wdouble-promotion -Wformat=2`),
+`-fno-strict-aliasing` in both toolchains, CubeIDE `-Og`, Keil `-O1`
+(`Optim=2`), hardware single-precision FPU (FPv4-SP-D16) with a hard-float ABI,
+and 4-byte `wchar_t` (`vShortWch=0` in Keil). `SystemInit()` calls `SCB_FPUEnable()`, which sets CPACR CP10/CP11 full
+access and completes with DSB/ISB before any C code can execute an FP
+instruction. LTO and `-Ofast` remain off. The details are recorded in
+`Documents/04-build-system.md` section 7.1.
+
+**Consequences.**
+
+- Both toolchains compile the same portable C11 sources with the same warning
+  policy, including integration tests and examples.
+- Hardware floating point is consistent and safe to use on STM32F446RE; the
+  baseline integration test's mandatory T7 check exercises it on the board.
+  Both wrappers must keep the platform `System/` source in their build source
+  lists because the GCC startup's weak `SystemInit` reference can otherwise
+  link without enabling CPACR.
+- CubeIDE and Keil no longer expose different `wchar_t` widths or soft/hard
+  floating-point calling conventions.
+- Separate release profiles, LTO, and additional warning families remain a
+  future build-configuration task with their own hardware and checksum
+  verification.

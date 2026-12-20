@@ -313,7 +313,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>1</Optim>
+            <Optim>2</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>0</OneElfS>
@@ -328,15 +328,15 @@
             <uC99>1</uC99>
             <uGnu>0</uGnu>
             <useXO>0</useXO>
-            <v6Lang>6</v6Lang>
+            <v6Lang>5</v6Lang>
             <v6LangP>6</v6LangP>
             <vShortEn>1</vShortEn>
-            <vShortWch>1</vShortWch>
+            <vShortWch>0</vShortWch>
             <v6Lto>0</v6Lto>
             <v6WtE>0</v6WtE>
             <v6Rtti>0</v6Rtti>
             <VariousControls>
-              <MiscControls></MiscControls>
+              <MiscControls>-Wextra -Werror -Wshadow -Wundef -Wpointer-arith -Wcast-align -Wcast-qual -Wsign-conversion -Wdouble-promotion -Wformat=2 -fno-strict-aliasing</MiscControls>
               <Define>STM32,STM32F4,STM32F446RETx,__MICROLIB,EF_EXPECTED_PROJECT_ID=0x00044601</Define>
               <Undefine></Undefine>
               <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\BSP\NUCLEO_F446RE</IncludePath>

@@ -29,6 +29,10 @@ question becomes a decision entry once it is accepted.
 | D-018 | Framework-wide status type `FW_Status_t`               | Accepted | 2026-12-19 |
 | D-019 | Common assertion and panic hook boundary               | Accepted | 2026-12-19 |
 | D-020 | NUCLEO-F446RE 168 MHz HSE bypass clock baseline         | Accepted | 2026-12-19 |
+| D-021 | GPIO pin identity: opaque `HAL_GPIO_Pin_t` struct        | Accepted | 2026-12-20 |
+| D-022 | GPIO configuration: explicit per-pin config struct       | Accepted | 2026-12-20 |
+| D-023 | M3 timebase/logging scope: defer contracts               | Accepted | 2026-12-20 |
+| D-024 | Bare-metal superloop runtime model (OD-05)               | Accepted | 2026-12-20 |
 
 ## D-001 — Layered, portable architecture
 
@@ -556,3 +560,96 @@ required above 150 MHz at VDD 2.7-3.6 V (RM0390).
   remain out of M2 scope.
 - Future boards supply their own clock configuration without changing the
   platform validation and rollback path.
+
+
+## D-021 — GPIO pin identity: opaque `HAL_GPIO_Pin_t` struct
+
+**Context.** M3 needs a portable GPIO pin identity that works for STM32F4
+ports A-H and for the ESP32-S3 GPIO matrix without exposing MCU register or
+pin encodings in framework headers. Raw integer pin values leak the MCU
+encoding; a bit-packed ID needs shared encoding rules.
+
+**Decision.** Define `HAL_GPIO_Pin_t` as an opaque value struct with two
+`uint16_t` fields, `port` and `pin`. Only the platform backend and BSP
+construct or interpret the fields; Device, Manager, and Application code store
+and pass the value opaquely. Framework code never inspects the fields or
+compares raw hardware numbers. The STM32F4 backend owns the mapping from
+port ID to `GPIOA`..`GPIOH`; BSP pin constants use the platform port IDs.
+
+**Consequences.**
+
+- OD-01 is resolved; no raw `uint32_t` pin values or STM32 pin enums appear in
+  framework public APIs.
+- `HAL_GPIO_Pin_t` is 4 bytes with no implicit padding and remains suitable for
+  ESP32-S3 (`port = 0`, `pin = 0..48`) and future ports.
+- Adding a backend requires its own port-ID mapping; upper layers unchanged.
+
+## D-022 — GPIO configuration: explicit per-pin config struct
+
+**Context.** STM32 GPIO configuration requires mode, pull, speed, output type,
+and alternate-function fields per pin. Hiding configuration in the backend
+context makes it invisible to BSP/test code and prevents multiple pins with
+different configurations on one port.
+
+**Decision.** Define portable `HAL_GPIO_Config_t` passed explicitly to
+`HAL_GPIO_Configure(handle, pin, config)`:
+
+- `HAL_GPIO_Mode_t`: `INPUT=0`, `OUTPUT`, `ALTERNATE`, `ANALOG`.
+- `HAL_GPIO_Pull_t`: `NONE=0`, `UP`, `DOWN`.
+- `HAL_GPIO_Speed_t`: `LOW=0`, `MEDIUM`, `HIGH`, `VERY_HIGH`.
+- `HAL_GPIO_OutputType_t`: `PUSH_PULL=0`, `OPEN_DRAIN`.
+- `uint8_t alternate_function` (0..15; used only for `ALTERNATE` mode).
+
+`HAL_GPIO_Init()` initializes the backend/port instance (for STM32F4 it
+enables the port clock); `HAL_GPIO_Configure()` applies one pin's configuration
+without hidden state. Unsupported combinations return
+`FW_STATUS_NOT_SUPPORTED` or `FW_STATUS_INVALID_PARAM` as documented per
+backend. One handle can configure multiple pins of its port.
+
+**Consequences.**
+
+- OD-03 is resolved; `configure` is required in ops, dispatch, STM32F4
+  backend, and fake implementation.
+- Configuration values remain portable enums/scalars, never register bits; BSP
+  owns board-specific values.
+- Host tests can exercise configuration and status behavior without hardware.
+
+## D-023 — M3 timebase/logging scope: defer contracts
+
+**Context.** OD-04 covers timebase, logging, and assertion hooks. D-019
+settled assertion/panic. `Dev_Button` needs deterministic time for debounce,
+but no framework logging implementation exists and no second timebase consumer
+exists yet.
+
+**Decision.** M3 introduces no HAL timebase or logging contract.
+`Dev_Button_Process(&button, current_time_ms)` receives the timestamp from the
+application/composition root; host tests inject deterministic timestamps. The
+framework remains free of `printf`/stdio, and diagnostics stay in projects or
+tooling. A timebase or logging contract is reconsidered when multiple consumers
+require it.
+
+**Consequences.**
+
+- OD-04 is resolved for M3; no hidden MCU timer or tick dependency in device
+  code.
+- `Dev_Button` debounce is deterministic and testable on the host.
+- Logging remains outside framework code; no `printf`/stdio.
+
+## D-024 — Bare-metal superloop runtime model (OD-05)
+
+**Context.** OD-05 leaves RTOS adoption open. M3 validates the architecture with
+one peripheral, and a future RTOS port must not force device rewrites.
+
+**Decision.** M3 uses a bare-metal superloop (clock/GPIO/device initialization
+then repeated application/device processing). No RTOS dependency or RTOS
+abstraction layer is added in M3. Framework APIs document task/ISR context,
+blocking behavior, and ISR-safety where applicable, keeping interfaces
+RTOS-friendly; a future RTOS port is an implementation detail of platform and
+manager layers.
+
+**Consequences.**
+
+- OD-05 is resolved for M3; APIs remain portable to a later RTOS integration.
+- No scheduler, task creation, or dynamic allocation is introduced.
+- Target demo uses a bounded superloop with explicit timing supplied to
+  `Dev_Button_Process`.

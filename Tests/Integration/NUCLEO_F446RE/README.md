@@ -1,15 +1,43 @@
-# NUCLEO-F446RE Baseline Integration Test
+# NUCLEO-F446RE Integration Tests
 
-Target verification for the imported STM32F446RE driver baseline.
+Target verification for the NUCLEO-F446RE platform and framework GPIO HAL and
+devices.
 
 ## 1. Purpose
 
-This test is separate from the hardware examples. It proves that the shared
-platform tree builds from one source set, runs on the board, and preserves the
-imported baseline behavior in both CubeIDE and Keil.
+This directory contains two integration tests selected through the active
+application source in each maintained wrapper:
 
-The test is not a full peripheral regression. SPI, I2C, TIM, DMA, ADC, CRC, and
-PWR remain covered by the examples until their framework modules are refactored.
+- `test_baseline.c` verifies the shared platform tree builds from one source
+  set, runs on the board, and preserves the imported STM32F446RE driver
+  baseline behavior.
+- `test_gpio.c` verifies the portable GPIO HAL, STM32F4 GPIO backend, BSP pin
+  map, and `Dev_LED`/`Dev_Button` devices through real hardware.
+
+The tests are not a full peripheral regression. SPI, I2C, TIM, DMA, ADC, CRC,
+and PWR remain covered by the examples until their framework modules are
+refactored.
+
+### GPIO integration test (`test_gpio.c`)
+
+The test uses the NUCLEO-F446RE board setup described below and needs no USART
+adapter. It initializes the platform clock and SysTick, binds the STM32F4 GPIO
+HAL handles for PA5 and PC13, checks real-backend parameter validation and
+output readback, exercises `Dev_LED` on/off/toggle, and runs a debounced
+button check through `Dev_Button`.
+
+Procedure:
+
+1. Reset the board and leave button B1 released. LD2 stays off during the
+   self-checks.
+2. When LD2 turns on, press and hold B1.
+3. When LD2 turns off after the press is accepted, release B1.
+4. Observe the LD2 result pattern:
+   - PASS: 500 ms on / 500 ms off.
+   - FAIL: 100 ms on / 100 ms off.
+
+If no valid press or release arrives within the 10 s prompt window, the test
+ends with the FAIL pattern.
 
 ## 2. Prerequisites
 
@@ -46,8 +74,9 @@ following:
 
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
-- Exactly one selected application source is compiled: `test_baseline.c` for the
-  baseline test, or one example when running an example check.
+- Exactly one selected application source is compiled: `test_baseline.c` for
+  the baseline test, `test_gpio.c` for the GPIO integration test, the product
+  `Src/main.c` composition root, or one example when running an example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -75,8 +104,12 @@ driver; framework code may not.
 
 ## 4. Flash gate
 
+The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow the
+GPIO integration test procedure in section 1.
+
 1. Connect the board through the on-board ST-LINK USB port.
-2. Build and flash the baseline test from the IDE used for the build gate.
+2. Select `test_baseline.c` as the active application source, build, and flash
+   it from the IDE used for the build gate.
 3. Reset the board and observe it through the full prompt and result sequence.
 4. Confirm there is no hard fault, no repeated reset, and no hang in a bounded
    wait.
@@ -214,23 +247,31 @@ Notes:
 
 - CubeIDE project under `Projects/NUCLEO_F446RE/CubeIDE/`.
 - Keil project under `Projects/NUCLEO_F446RE/Keil/`.
-- Test source: `Tests/Integration/NUCLEO_F446RE/test_baseline.c`.
-- Both wrappers always list the baseline test, all examples under
+- Integration test sources:
+  `Tests/Integration/NUCLEO_F446RE/test_baseline.c` and
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`.
+- Both wrappers always list both integration tests, all examples under
   `Projects/NUCLEO_F446RE/Examples/`, and the product `Src/main.c`
   composition-root file, and include exactly one of them in the build. The
-  baseline test is the default included source.
+  default included source is the product composition root `Src/main.c`; both
+  integration tests and all examples stay listed but excluded.
+- To build the GPIO integration test, exclude `Src/main.c` and include
+  `test_gpio.c`; keep `test_baseline.c` excluded.
+- To build the baseline test, exclude `Src/main.c` and include
+  `test_baseline.c`; keep `test_gpio.c` excluded.
 - CubeIDE selects the included source with the `excluding` attribute of the
   `Tests/Integration/NUCLEO_F446RE`, `Examples`, and `Src` source entries
   (right-click a file > Resource Configurations > Exclude from Build).
 - Keil selects the included source with per-file **Include in Target Build** in
   Options for File > Properties (`<IncludeInBuild>0</IncludeInBuild>` for every
   file that is not the active one).
-- Switch examples one at a time: exclude the previous source, include the
+- Switch sources one at a time: exclude the previous source, include the
   selected one, clean rebuild, and check the build log lists only that
   application source.
-- Same test source; no forked driver code.
+- Same test sources; no forked driver code.
 
 ## 9. Evidence
 
 Record board revision, tool versions, build logs, flash result, observed
-pass/fail output, and the completed report above in the active M1 plan.
+behavior, and the completed report above in the active task plan under
+`plans/`.

@@ -13,7 +13,7 @@
  */
 
 #define MODEL_FEATURE_LED_DRIVER			1
-#define MODEL_FEATURE_BUTTON_DEBOUNCE		0
+#define MODEL_FEATURE_BUTTON_DEBOUNCE		1
 #define MODEL_FEATURE_USART_LOG				0
 
 #include "model_defines.h"

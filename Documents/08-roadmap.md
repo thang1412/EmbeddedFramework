@@ -348,17 +348,14 @@ not belong to a task plan.
 
 | ID    | Decision                                         | Working direction                                       | Needed by |
 | ----- | ------------------------------------------------ | -------------------------------------------------------- | --------- |
-| OD-01 | GPIO pin representation                         | Opaque `HAL_GPIO_Pin_t`; compare struct vs encoded ID    | M3        |
-| OD-03 | GPIO init/configuration semantics                | Explicit config struct; no hidden context config         | M3        |
-| OD-04 | Timebase and logging hooks                      | Small Common hooks; assertion/panic settled by D-019; no direct `printf` in framework | M3 |
-| OD-05 | RTOS adoption                                    | Bare-metal superloop first; ISR-safe APIs from day one   | M3        |
 | OD-07 | License                                          | Decide before external publication                       | M10       |
 | OD-08 | Second port: ESP32-S3 vs STM32G4                 | Decide from the next product requirement                 | M9        |
 | OD-10 | ARMClang parity in CI                            | GCC required; ARMClang optional, documented gaps         | M4-C      |
 | OD-11 | Checksum algorithm and HEX normalization         | SHA-256 working candidate; define canonicalization       | M10       |
 | OD-12 | Bootloader merge tool and flash offsets          | `srec_cat` or `Tools/` script; single source of offsets  | M10       |
 
-OD-02 was resolved by D-018 and the assertion/panic part of OD-04 by D-019 in
+OD-01 was resolved by D-021, OD-02 by D-018, OD-03 by D-022, OD-04 by D-019
+(assertion/panic) and D-023 (M3 timebase/logging scope), and OD-05 by D-024 in
 [07-decision-log.md](07-decision-log.md).
 
 Trunk: `master` (D-014); the bootstrap branch `Initial` merges into it. STM32

@@ -78,9 +78,9 @@ Four pieces:
 
 ## 4. GPIO walk-through (design sample)
 
-> The code below is a **design sample**, not the frozen API. M3 resolves pin
-> representation and pin configuration (see sections 6 and 7). The framework
-> status type is `FW_Status_t` (D-018).
+> The code below is a **design sample**; the final GPIO types and
+> configuration contract are in sections 6 and 7. The framework status type is
+> `FW_Status_t` (D-018).
 
 ### 4.1 Interface
 
@@ -372,13 +372,13 @@ ESP32-S3, or a host test fake.
 ## 6. Portable resource identity
 
 The HAL uses a dedicated portable pin type; raw `uint32_t` pin values are not
-permitted:
+permitted. OD-01 is resolved by D-021:
 
 ```c
 typedef struct
 {
-    uint8_t port;
-    uint8_t pin;
+    uint16_t port;
+    uint16_t pin;
 } HAL_GPIO_Pin_t;
 ```
 
@@ -388,8 +388,10 @@ Rules:
 - Device and application code store and pass `HAL_GPIO_Pin_t` opaquely.
 - BSP constants name the physical resource (`BSP_LED_STATUS_PIN`), not the MCU
   register.
-- The exact representation is open decision OD-01; M3 may replace it with a
-  packed ID or an opaque handle if the GPIO matrix on ESP32-S3 requires it.
+- The STM32F4 backend owns the port-ID mapping to `GPIOA`..`GPIOH`; ESP32-S3
+  maps port 0 with pin numbers in its supported range.
+- The struct is a value type with two `uint16_t` fields; framework code never
+  inspects or compares raw hardware numbers.
 
 Other peripherals follow the same principle: no STM32 instance enums, DMA
 stream numbers, IRQ numbers, or ESP32 channel IDs in framework headers.
@@ -401,8 +403,50 @@ STM32 requires per-pin mode, pull, speed, output type, and alternate function.
 Hiding that configuration inside the backend context makes it invisible and
 hard to test.
 
-M3 resolves this (open decision OD-03) with a separate, explicit configuration
-entry:
+OD-03 is resolved by D-022 with an explicit portable configuration type:
+
+```c
+typedef enum
+{
+    HAL_GPIO_MODE_INPUT = 0,
+    HAL_GPIO_MODE_OUTPUT,
+    HAL_GPIO_MODE_ALTERNATE,
+    HAL_GPIO_MODE_ANALOG
+} HAL_GPIO_Mode_t;
+
+typedef enum
+{
+    HAL_GPIO_PULL_NONE = 0,
+    HAL_GPIO_PULL_UP,
+    HAL_GPIO_PULL_DOWN
+} HAL_GPIO_Pull_t;
+
+typedef enum
+{
+    HAL_GPIO_SPEED_LOW = 0,
+    HAL_GPIO_SPEED_MEDIUM,
+    HAL_GPIO_SPEED_HIGH,
+    HAL_GPIO_SPEED_VERY_HIGH
+} HAL_GPIO_Speed_t;
+
+typedef enum
+{
+    HAL_GPIO_OUTPUT_PUSH_PULL = 0,
+    HAL_GPIO_OUTPUT_OPEN_DRAIN
+} HAL_GPIO_OutputType_t;
+
+typedef struct
+{
+    HAL_GPIO_Mode_t mode;
+    HAL_GPIO_Pull_t pull;
+    HAL_GPIO_Speed_t speed;
+    HAL_GPIO_OutputType_t output_type;
+    uint8_t alternate_function;
+} HAL_GPIO_Config_t;
+```
+
+`init` initializes the backend or peripheral instance; `configure` applies
+portable per-pin configuration:
 
 ```c
 FW_Status_t (*init)(void *context);
@@ -412,11 +456,12 @@ FW_Status_t (*configure)(void *context,
                          const HAL_GPIO_Config_t *config);
 ```
 
-`init` initializes the backend or peripheral instance; `configure` applies
-portable per-pin configuration. M3 implements `configure` in the ops table, an
-inline `HAL_GPIO_Configure` dispatch helper, the STM32F4 backend, and the fake
-GPIO implementation. The GPIO sample in section 4 is illustrative and omits
-`configure` for brevity.
+`HAL_GPIO_Init` initializes the port/backend instance (for STM32F4, via the
+imported driver's port-clock control). `HAL_GPIO_Configure` applies one pin's
+configuration without hidden state; the same handle can configure multiple
+pins. `alternate_function` is 0..15 and is used only with `ALTERNATE` mode.
+The STM32F4 backend, dispatch helper, and fake implement `configure`; the GPIO
+sample in section 4 is illustrative and omits it for brevity.
 
 The design must:
 
@@ -436,9 +481,10 @@ FW_Status_t Dev_Button_Process(Dev_Button_t *button, uint32_t current_time_ms);
 ```
 
 The application (or a future time manager) supplies the timestamp; host tests
-inject deterministic time. This keeps debounce logic portable and avoids creating
-a time HAL only for one device. A HAL timebase contract can be introduced later
-if multiple consumers need it.
+inject deterministic time. This keeps debounce logic portable and avoids
+creating a time HAL only for one device. M3 resolves OD-04 by deferring a HAL
+timebase/logging contract (D-023); a timebase contract can be introduced later
+if multiple consumers need it, and framework code does not call `printf`.
 
 ## 8. When to use function pointers — and when not
 

@@ -1,6 +1,6 @@
 /**
  * @file    bsp_nucleo_f446re.c
- * @brief   NUCLEO-F446RE board clock configuration.
+ * @brief   NUCLEO-F446RE board clock configuration and GPIO pin map.
  * @ingroup bsp_nucleo_f446re
  */
 
@@ -26,4 +26,28 @@ static const STM32F4_ClockConfig_t bsp_nucleo_f446re_clock_config =
 const STM32F4_ClockConfig_t *BSP_NUCLEO_F446RE_GetClockConfig(void)
 {
 	return &bsp_nucleo_f446re_clock_config;
+}
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_LED_LD2_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_LED_LD2_PORT,
+			 BSP_NUCLEO_F446RE_LED_LD2_PIN };
+	return pin;
+}
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_BUTTON_B1_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_BUTTON_B1_PORT,
+			 BSP_NUCLEO_F446RE_BUTTON_B1_PIN };
+	return pin;
+}
+
+HAL_GPIO_State_t BSP_NUCLEO_F446RE_BUTTON_B1_ActiveState(void)
+{
+	return BSP_NUCLEO_F446RE_BUTTON_B1_ACTIVE;
+}
+
+uint32_t BSP_NUCLEO_F446RE_BUTTON_DebounceMs(void)
+{
+	return BSP_NUCLEO_F446RE_BUTTON_DEBOUNCE_MS;
 }

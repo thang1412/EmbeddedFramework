@@ -1,6 +1,6 @@
 /**
  * @file    bsp_nucleo_f446re.h
- * @brief   NUCLEO-F446RE board clock configuration.
+ * @brief   NUCLEO-F446RE board clock configuration and GPIO pin map.
  * @ingroup bsp_nucleo_f446re
  *
  * Board clock facts for NUCLEO-F446RE (MB1136 C-02 and later): the 8 MHz HSE
@@ -12,6 +12,8 @@
 #define BSP_NUCLEO_F446RE_H
 
 #include "stm32f4_hal_clock.h"
+#include "hal/hal_gpio.h"
+#include "stm32f4_hal_gpio.h"
 
 /*
  * @BSP_NUCLEO_F446RE_CLOCK
@@ -34,6 +36,27 @@
 #define BSP_NUCLEO_F446RE_APB2_DIV			2U
 #define BSP_NUCLEO_F446RE_FLASH_LATENCY		5U
 
+/*
+ * @BSP_NUCLEO_F446RE_GPIO
+ * Board GPIO pin identities. The port field uses STM32F4_GPIO_PortId_t
+ * values; the pin field is the pin number within the port (0..15).
+ * Only the platform backend and BSP interpret these fields.
+ */
+
+#define BSP_NUCLEO_F446RE_LED_LD2_PORT			STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_LED_LD2_PIN			5U
+#define BSP_NUCLEO_F446RE_LED_LD2_ACTIVE		HAL_GPIO_HIGH /**< LD2 is active high. */
+
+#define BSP_NUCLEO_F446RE_BUTTON_B1_PORT		STM32F4_GPIO_PORT_C
+#define BSP_NUCLEO_F446RE_BUTTON_B1_PIN			13U
+#define BSP_NUCLEO_F446RE_BUTTON_B1_ACTIVE		HAL_GPIO_LOW /**< B1 is active low. */
+
+/*
+ * @BSP_NUCLEO_F446RE_BUTTON_DEBOUNCE_MS
+ * Debounce period for the B1 button, in milliseconds.
+ */
+#define BSP_NUCLEO_F446RE_BUTTON_DEBOUNCE_MS		50U
+
 /**
  * @brief Get the NUCLEO-F446RE clock configuration for the platform clock API.
  *
@@ -42,5 +65,41 @@
  * @note Task or ISR context; read-only and non-blocking.
  */
 const STM32F4_ClockConfig_t *BSP_NUCLEO_F446RE_GetClockConfig(void);
+
+/**
+ * @brief Get the LD2 LED GPIO pin identity.
+ *
+ * @return Opaque pin identity (port A, pin 5).
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_LED_LD2_Pin(void);
+
+/**
+ * @brief Get the B1 button GPIO pin identity.
+ *
+ * @return Opaque pin identity (port C, pin 13).
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_BUTTON_B1_Pin(void);
+
+/**
+ * @brief Get the B1 button active level.
+ *
+ * @return HAL_GPIO_LOW (B1 is active low on NUCLEO-F446RE).
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_State_t BSP_NUCLEO_F446RE_BUTTON_B1_ActiveState(void);
+
+/**
+ * @brief Get the B1 button debounce period in milliseconds.
+ *
+ * @return Debounce period in ms.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint32_t BSP_NUCLEO_F446RE_BUTTON_DebounceMs(void);
 
 #endif /* BSP_NUCLEO_F446RE_H */

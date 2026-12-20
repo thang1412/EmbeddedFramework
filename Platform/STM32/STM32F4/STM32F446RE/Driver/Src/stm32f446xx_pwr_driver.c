@@ -23,8 +23,11 @@ Status_t PWR_PeriClockControl(uint8_t EnorDi)
 
 Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator)
 {
-	// LPDS is PWR_CR bit 0. Only Stop mode reads it, so the single bit is the whole setup and
-	// the neighboring fields keep their value
+	if ((Regulator != PWR_REGULATOR_ON) && (Regulator != PWR_REGULATOR_LOWPOWER))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
 	return PeriEnable(&PWR->CR, PWR_CR_LPDS,
 		(Regulator == PWR_REGULATOR_LOWPOWER) ? ENABLE : DISABLE);
 }
@@ -35,7 +38,7 @@ Status_t PWR_PVDConfig(uint8_t Level)
 {
 	if (Level > PWR_PVD_LEVEL_7)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// PLS is PWR_CR [7:5]. PVDE is left alone, so programming a new threshold does not switch a
@@ -81,24 +84,30 @@ uint8_t PWR_GetFlagStatus(uint32_t Flag)
 
 Status_t PWR_ClearFlag(uint32_t Flag)
 {
-	Status_t ret;
+	uint32_t clear_bits = 0U;
+	uint32_t cr;
 
-	// CWUF and CSBF are rc_w1: the flag clears on a write of 1, so the mask has to reach the
-	// register as a 1 instead of through a read-modify-write that writes 0 back
+	if ((Flag == 0U) || ((Flag & ~(PWR_FLAG_WUF | PWR_FLAG_SBF)) != 0U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
 	if ((Flag & PWR_FLAG_WUF) != 0U)
 	{
-		ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
-		if (ret != STATUS_OK)
-		{
-			return ret;
-		}
+		clear_bits |= (1U << PWR_CR_CWUF);
 	}
-
 	if ((Flag & PWR_FLAG_SBF) != 0U)
 	{
-		return InsertBits(&PWR->CR, (1U << PWR_CR_CSBF));
+		clear_bits |= (1U << PWR_CR_CSBF);
 	}
 
+	// CWUF and CSBF are rc_w1 in the same register as configuration fields. Write the
+	// preserved configuration bits, write 1 only to the requested clear bits, and write 0
+	// to the other rc_w1 bits so an unrelated pending flag is not acknowledged by accident.
+	cr = PWR->CR;
+	cr &= ~((1U << PWR_CR_CWUF) | (1U << PWR_CR_CSBF));
+	cr |= clear_bits;
+	PWR->CR = cr;
 	return STATUS_OK;
 }
 
@@ -128,13 +137,28 @@ Status_t PWR_EnterSleepMode(uint8_t Regulator)
 		return ret;
 	}
 
-	__asm volatile ("wfi" : : : "memory");
+	STM32F446_ASM_WFI();
 	return STATUS_OK;
 }
 
 Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT)
 {
 	Status_t ret;
+	uint32_t old_scr;
+	uint32_t new_scr;
+	const uint32_t mask = (1U << SCB_SCR_SLEEPONEXIT) | (1U << SCB_SCR_SLEEPDEEP);
+
+	if (((Regulator != PWR_REGULATOR_ON) && (Regulator != PWR_REGULATOR_LOWPOWER)) ||
+			((SLEEPONEXIT != ENABLE) && (SLEEPONEXIT != DISABLE)))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	// SLEEPONEXIT would re-enter Stop on exception return before the restore code below runs.
+	if (SLEEPONEXIT == ENABLE)
+	{
+		return STATUS_NOT_SUPPORTED;
+	}
 
 	//1. the regulator is the one thing Stop mode latches on entry
 	ret = PWR_RegulatorLowPowerConfig(Regulator);
@@ -150,28 +174,26 @@ Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT)
 		return ret;
 	}
 
-	//3. Clear a wakeup flag a previous wakeup left set, so the entry is not judged by stale state
-	ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
+	//3. Clear a wakeup flag a previous wakeup left set, so entry is not judged by stale state
+	ret = PWR_ClearFlag(PWR_FLAG_WUF);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	//4. SLEEPONEXIT decides whether the core sleeps again as soon as the wakeup handler returns
-	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPONEXIT, (SLEEPONEXIT != 0U) ? ENABLE : DISABLE);
-	if (ret != STATUS_OK)
-	{
-		return ret;
-	}
+	//4. Save the core sleep bits, clear SLEEPONEXIT and set SLEEPDEEP for this Stop entry
+	old_scr = *SCB_SCR();
+	new_scr = old_scr & ~mask;
+	new_scr |= (1U << SCB_SCR_SLEEPDEEP);
+	*SCB_SCR() = new_scr;
 
-	//5. SLEEPDEEP = 1 is what turns WFI into Stop instead of Sleep
-	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, ENABLE);
-	if (ret != STATUS_OK)
-	{
-		return ret;
-	}
+	STM32F446_ASM_WFI();
 
-	__asm volatile ("wfi" : : : "memory");
+	//5. Restore the SLEEPDEEP/SLEEPONEXIT bits changed for this entry so a later WFI returns
+	// to Sleep mode unless the caller configures them again.
+	new_scr = *SCB_SCR();
+	new_scr = (new_scr & ~mask) | (old_scr & mask);
+	*SCB_SCR() = new_scr;
 	return STATUS_OK;
 }
 
@@ -187,7 +209,7 @@ Status_t PWR_EnterStandbyMode(void)
 	}
 
 	// CWUF is rc_w1 and a leftover wakeup flag would end the entry immediately
-	ret = InsertBits(&PWR->CR, (1U << PWR_CR_CWUF));
+	ret = PWR_ClearFlag(PWR_FLAG_WUF);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -200,6 +222,6 @@ Status_t PWR_EnterStandbyMode(void)
 		return ret;
 	}
 
-	__asm volatile ("wfi" : : : "memory");
+	STM32F446_ASM_WFI();
 	return STATUS_OK;
 }

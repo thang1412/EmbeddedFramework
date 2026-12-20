@@ -146,12 +146,19 @@ Set or verify:
   `common/...` includes resolve from `Framework/Inc`.
 - Source entries: the exact MCU `Driver/Src`, `Startup/GCC`,
   `Platform/Common/Runtime/GCC/Newlib`, `Tests/Integration/<BOARD>`, `Examples`,
-  and `Src`. The last three always list their application sources; all but the
-  selected one are named in the entry `excluding` attribute, so exactly one
-  source with `main()` is compiled. `Src` lists the product `main.c`
-  composition-root slot and excludes it while another application source
-  (baseline test or one example) is selected; include exactly one application
-  source with `main()`.
+  and `Src`. Integration tests under `Tests/Integration/<BOARD>/` are flat
+  `.c` files that define `main()`; any other `.c` file there without `main()`
+  is a helper compiled with the active test and must not define `main()`. The
+  `Tests/Integration/<BOARD>` entry excludes every `.c` file there while a
+  source or example is selected, and excludes only the other test `.c` files
+  while a test is active. `Examples` and `Src` name all but the selected source
+  in their entry `excluding` attribute, so exactly one application target is
+  compiled; `Src` lists the product `main.c` composition-root slot and
+  excludes it while another application target (integration test or one
+  example) is selected. Use `python Tools/build/select_active_source.py`
+  (`--list`, `--show`, `<target>`, `--main`, `--dry-run`; no action opens the
+  interactive chooser) to update both wrappers together; restore `--main`
+  before merge.
 - Linker script: `Platform/STM32/STM32F4/STM32F446RE/Linker/GCC/`.
 - Artifact: ELF and HEX output enabled; MAP/listing retained during the build
   check.

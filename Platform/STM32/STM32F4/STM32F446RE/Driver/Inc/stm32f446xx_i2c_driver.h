@@ -22,24 +22,35 @@ typedef struct
 
 }I2C_Config_t;
 
+typedef struct I2C_Handle_t I2C_Handle_t;
+
+/*
+ * @I2C_CALLBACK_T
+ * Per-handle event callback. Runs in ISR context; the user context is passed
+ * first. The callback must be short and ISR-safe and must defer task work.
+ */
+typedef void (*I2C_EventCallback_t)(void *pUserContext, I2C_Handle_t *pI2CHandle, uint8_t AppEv);
+
 /*
  * Handle structure for I2Cx peripheral
  */
-typedef struct
+struct I2C_Handle_t
 {
-	I2C_RegDef_t	*pI2Cx;						// I2Cx base address (I2C1 ... I2C3)
-	I2C_Config_t	I2C_Config;					// SCL speed, own address, ACK control, FM duty cycle
-	uint8_t			*pTxBuffer;					// App. Tx buffer, held by the driver during an IT send
-	uint8_t			*pRxBuffer;					// App. Rx buffer, filled by the driver during an IT receive
-	uint32_t		TxLen;						// Bytes left to transmit, 0 when idle
-	uint32_t		RxLen;						// Bytes left to receive, 0 when idle
-	uint8_t			TxRxState;					// Possible values from @I2C_STATES
-	uint8_t			DevAddr;					// Slave address of the transfer in progress
-	uint8_t			Reserved0[2];				// explicit padding before RxSize
-	uint32_t		RxSize;						// Length the receive started with, the last byte needs it
-	uint8_t			Sr;							// Possible values from @I2C_SR
-	uint8_t			Reserved1[3];				// explicit tail padding, not used
-}I2C_Handle_t;
+	I2C_RegDef_t	*pI2Cx; // I2Cx base address (I2C1 ... I2C3)
+	I2C_Config_t	I2C_Config; // SCL speed, own address, ACK control, FM duty cycle
+	uint8_t *pTxBuffer; // App. Tx buffer, held by the driver during an IT send
+	uint8_t *pRxBuffer; // App. Rx buffer, filled by the driver during an IT receive
+	uint32_t TxLen; // Bytes left to transmit, 0 when idle
+	uint32_t RxLen; // Bytes left to receive, 0 when idle
+	uint8_t TxRxState; // Possible values from @I2C_STATES
+	uint8_t DevAddr; // Slave address of the transfer in progress
+	uint8_t Reserved0[2]; // explicit padding before RxSize
+	uint32_t RxSize; // Length the receive started with, the last byte needs it
+	uint8_t Sr; // Possible values from @I2C_SR
+	uint8_t Reserved1[3]; // explicit tail padding, not used
+	I2C_EventCallback_t	EventCallback; // Optional per-handle event callback
+	void *UserContext; // Opaque context passed to EventCallback
+};
 
 /*
  * @I2C_SCLSpeed
@@ -154,11 +165,11 @@ typedef struct
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
  * @param[in]         EnorDi: ENABLE sets the peripheral clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pI2Cx or on one that is not
- *                    a valid I2C instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid I2C
+ *                    instance or EnorDi other than ENABLE/DISABLE
  *
  * @Note              A pI2Cx outside I2C1 ... I2C3 has no row in the clock table, so it returns
- *                    STATUS_ERROR: only those three instances have a clock enable bit. The
+ *                    STATUS_INVALID_PARAM: only those three instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see I2C_DeInit.
  */
 Status_t I2C_PeriClockControl(I2C_RegDef_t *pI2Cx, uint8_t EnorDi);
@@ -176,9 +187,9 @@ Status_t I2C_PeriClockControl(I2C_RegDef_t *pI2Cx, uint8_t EnorDi);
  *
  * @param[in]         pI2CHandle: handle holding pI2Cx and the four I2C_Config fields
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or port, a speed of 0,
- *                    a CCR divisor of 0 or above the 12-bit field limit, an address above 0x7F
- *                    or an ACK / duty-cycle value outside its macro group.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid handle,
+ *                    unsupported SCL speed, unrepresentable CCR divisor, address above 0x7F,
+ *                    or invalid ACK/duty-cycle value.
  *
  * @Note              CR1 is written as a whole with ACK as its only set bit, so a peripheral an
  *                    earlier session left enabled is disabled here; that is required, because
@@ -191,27 +202,26 @@ Status_t I2C_Init(I2C_Handle_t *pI2CHandle);
 /*********************************************************************
  * @fn                I2C_SlaveInit
  *
- * @brief             Configures one I2C instance as a slave: programs the own
- *                    7-bit address into OAR1, enables ACK so the peripheral
- *                    answers its address and received bytes, enables the
- *                    peripheral, and leaves it ready for slave interrupt
- *                    handling (the application arms I2C_IRQHandling in the
- *                    EV/ER ISRs). Addressing mode comes from the handle's
- *                    I2C_Config.I2C_DeviceAddress: bit 7 set selects 10-bit
- *                    mode when I2C_AddressingMode has not already been called.
+ * @brief             Configures one I2C instance as a 7-bit slave: enables the
+ *                    peripheral clock, programs the own 7-bit address into
+ *                    OAR1, sets the reserved bit 14, enables ACK so the
+ *                    peripheral answers its address and received bytes,
+ *                    enables the slave interrupts, enables the peripheral,
+ *                    and leaves it ready for slave interrupt handling (the
+ *                    application arms I2C_IRQHandling in the EV/ER ISRs).
  *                    Blocking.
  *
  * @param[in]         pI2CHandle: handle of the I2C instance to configure
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL handle or
- *                    port, or on an address that does not fit the selected
- *                    addressing mode.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid handle or
+ *                    port, or when I2C_DeviceAddress is above 0x7F.
  *
- * @Note              The function clears PE first, so it may be called on a peripheral that is
- *                    already enabled; a transfer in progress is aborted. The caller must still
- *                    enable the I2C event and error interrupts in the NVIC. Only the 7-bit
- *                    own-address field of OAR1 is written: ADDMODE and the reserved bit 14 keep
- *                    the value I2C_AddressingMode and I2C_Init gave them.
+ * @Note              The function enables the I2C peripheral clock, clears PE first, so it may
+ *                    be called on a peripheral that is already enabled; a transfer in progress
+ *                    is aborted. The caller must still enable the I2C event and error interrupts
+ *                    in the NVIC. Only the 7-bit own-address field and reserved bit 14 of OAR1
+ *                    are written: ADDMODE keeps the value I2C_AddressingMode and I2C_Init gave it;
+ *                    call I2C_AddressingMode separately for 10-bit addressing.
  */
 Status_t I2C_SlaveInit(I2C_Handle_t *pI2CHandle);
 
@@ -224,10 +234,10 @@ Status_t I2C_SlaveInit(I2C_Handle_t *pI2CHandle);
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral to reset (I2C1 ... I2C3)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pI2Cx or on one that is not
- *                    a valid I2C instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid I2C
+ *                    instance
  *
- * @Note              A pI2Cx outside I2C1 ... I2C3 is not reset and returns STATUS_ERROR. The
+ * @Note              A pI2Cx outside I2C1 ... I2C3 is not reset and returns STATUS_INVALID_PARAM. The
  *                    peripheral clock is
  *                    left enabled, and the handle of a transfer in progress is not touched, so
  *                    an interrupted IT transfer keeps its BUSY state until the application
@@ -246,9 +256,10 @@ Status_t I2C_DeInit(I2C_RegDef_t *pI2Cx);
  *                    peripheral. Blocking, no interrupt involvement.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnOrDi: ENABLE sets PE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets PE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnOrDi
  *
  * @Note              CCR, TRISE and OAR1 cannot be written while PE is set, which is why
  *                    I2C_Init leaves PE cleared and the application enables it afterwards.
@@ -264,14 +275,16 @@ Status_t I2C_PeripheralControl(I2C_RegDef_t *pI2Cx, uint8_t EnOrDi);
  *                    ACKs the bytes it receives and its own slave address. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnorDi: I2C_ACK_ENABLE sets ACK, any other value clears it
+ * @param[in]         EnorDi: I2C_ACK_ENABLE sets ACK, I2C_ACK_DISABLE clears it; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              A master receiving more than one byte has to clear ACK before the last one,
  *                    otherwise the slave keeps sending and the bus is never released. The driver
  *                    restores ACK at the end of such a receive when the configuration asked for
- *                    it. A NULL port returns STATUS_ERROR and changes nothing.
+ *                    it. A NULL port returns STATUS_INVALID_PARAM and changes nothing.
  */
 Status_t I2C_ManageAcking(I2C_RegDef_t *pI2Cx, uint8_t EnorDi);
 
@@ -287,10 +300,10 @@ Status_t I2C_ManageAcking(I2C_RegDef_t *pI2Cx, uint8_t EnorDi);
  * @param[in]         DNF: digital noise filter value, 0 to 15
  * @param[in]         AnOff: set to disable the analog noise filter
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or a DNF above 15
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port or a DNF above 15
  *
  * @Note              Must be configured while the I2C is disabled (PE = 0).
- *                    A NULL port returns STATUS_ERROR and writes nothing.
+ *                    A NULL port returns STATUS_INVALID_PARAM and writes nothing.
  */
 Status_t I2C_NoiseFilterConfig(I2C_RegDef_t *pI2Cx, uint8_t DNF, uint8_t AnOff);
 
@@ -303,7 +316,7 @@ Status_t I2C_NoiseFilterConfig(I2C_RegDef_t *pI2Cx, uint8_t DNF, uint8_t AnOff);
  * @param[in]         pI2Cx: base address of the I2C peripheral
  * @param[in]         Mode: I2C_ADDRESSING_7BIT or I2C_ADDRESSING_10BIT
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port or
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port or
  *                    invalid mode.
  *
  * @Note              10-bit mode must be configured while the I2C is disabled.
@@ -319,9 +332,10 @@ Status_t I2C_AddressingMode(I2C_RegDef_t *pI2Cx, uint8_t Mode);
  *                    handles direction. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral
- * @param[in]         EnorDi: ENABLE sets DMAEN, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets DMAEN, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -347,14 +361,14 @@ Status_t I2C_DMAEnable(I2C_RegDef_t *pI2Cx, uint8_t EnorDi);
  * @param[in]         Sr: I2C_ENABLE_SR keeps the bus busy, I2C_DISABLE_SR generates STOP
  *
  * @return            STATUS_OK when the last byte is out and the bus is released as asked,
- *                    STATUS_ERROR on invalid input, STATUS_TIMEOUT when a poll spent I2C_TIMEOUT_LOOPS
+ *                    STATUS_INVALID_PARAM on invalid input, STATUS_TIMEOUT when a poll spent I2C_TIMEOUT_LOOPS
  *                    polls without the flag appearing
  *
  * @Note              Every poll on SB, ADDR, TXE or BTF is bounded by I2C_TIMEOUT_LOOPS, so a
  *                    slave that stretches the clock or NACKs the address reports instead of
  *                    holding the call forever. Use the IT variant when the wait itself must not
  *                    block. A NULL handle or port, an empty request or a SlaveAddr above 0x7F
- *                    returns STATUS_ERROR and touches nothing.
+ *                    returns STATUS_INVALID_PARAM and touches nothing.
  */
 Status_t I2C_MasterSendData(I2C_Handle_t *pI2CHandle, uint8_t *pTxBuffer, uint32_t Len, uint8_t SlaveAddr, uint8_t Sr);
 
@@ -373,13 +387,13 @@ Status_t I2C_MasterSendData(I2C_Handle_t *pI2CHandle, uint8_t *pTxBuffer, uint32
  * @param[in]         SlaveAddr: 7-bit address of the slave, shifted left by the driver
  * @param[in]         Sr: I2C_ENABLE_SR keeps the bus busy, I2C_DISABLE_SR generates STOP
  *
- * @return            STATUS_OK when all Len bytes were read, STATUS_ERROR on invalid input,
+ * @return            STATUS_OK when all Len bytes were read, STATUS_INVALID_PARAM on invalid input,
  *                    STATUS_TIMEOUT when a poll spent I2C_TIMEOUT_LOOPS polls without the flag
  *                    appearing
  *
  * @Note              Every poll on SB, ADDR or RXNE is bounded by I2C_TIMEOUT_LOOPS, for the same
  *                    reason I2C_MasterSendData bounds its polls. A NULL handle or port, an empty
- *                    request or a SlaveAddr above 0x7F returns STATUS_ERROR and touches nothing.
+ *                    request or a SlaveAddr above 0x7F returns STATUS_INVALID_PARAM and touches nothing.
  */
 Status_t I2C_MasterReceiveData(I2C_Handle_t *pI2CHandle, uint8_t *pRxBuffer, uint32_t Len,
 		uint8_t SlaveAddr, uint8_t Sr);
@@ -402,11 +416,11 @@ Status_t I2C_MasterReceiveData(I2C_Handle_t *pI2CHandle, uint8_t *pRxBuffer, uin
  * @param[in]         DataLen: number of data bytes to write
  *
  * @return            STATUS_OK when all bytes are written and STOP is on the wire,
- *                    STATUS_ERROR on invalid input, STATUS_TIMEOUT when a wait runs out.
+ *                    STATUS_INVALID_PARAM on invalid input, STATUS_TIMEOUT when a wait runs out.
  *
  * @Note              MemAddrSize must be 1 or 2; anything else is rejected. A NULL handle,
  *                    port or pData, a DataLen of 0, or a SlaveAddr above 0x7F returns
- *                    STATUS_ERROR and touches nothing.
+ *                    STATUS_INVALID_PARAM and touches nothing.
  */
 Status_t I2C_MemWrite(I2C_Handle_t *pI2CHandle, uint8_t SlaveAddr,
 						uint16_t MemAddress, uint8_t MemAddrSize,
@@ -429,11 +443,11 @@ Status_t I2C_MemWrite(I2C_Handle_t *pI2CHandle, uint8_t SlaveAddr,
  * @param[in]         DataLen: number of data bytes to read
  *
  * @return            STATUS_OK when all bytes were read and STOP is on the wire,
- *                    STATUS_ERROR on invalid input, STATUS_TIMEOUT when a wait runs out.
+ *                    STATUS_INVALID_PARAM on invalid input, STATUS_TIMEOUT when a wait runs out.
  *
  * @Note              MemAddrSize must be 1 or 2; anything else is rejected. A NULL handle,
  *                    port or pData, a DataLen of 0, or a SlaveAddr above 0x7F returns
- *                    STATUS_ERROR and touches nothing.
+ *                    STATUS_INVALID_PARAM and touches nothing.
  */
 Status_t I2C_MemRead(I2C_Handle_t *pI2CHandle, uint8_t SlaveAddr,
 						uint16_t MemAddress, uint8_t MemAddrSize,
@@ -447,12 +461,12 @@ Status_t I2C_MemRead(I2C_Handle_t *pI2CHandle, uint8_t SlaveAddr,
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              The hardware clears STOP by itself once the STOP condition is on the wire,
  *                    so the caller neither waits for it nor clears the bit. Setting STOP also
  *                    clears BTF, which is what ends a transmit that waited on BTF. A NULL port
- *                    returns STATUS_ERROR and changes nothing.
+ *                    returns STATUS_INVALID_PARAM and changes nothing.
  */
 Status_t I2C_GenerateStopCondition(I2C_RegDef_t *pI2Cx);
 
@@ -480,7 +494,8 @@ Status_t I2C_GenerateStopCondition(I2C_RegDef_t *pI2Cx);
  *                    I2C_EV_TX_CMPLT on the BTF that follows the last byte, which is when the
  *                    wire is idle.
  */
-uint8_t I2C_MasterSendDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pTxBuffer, uint32_t Len, uint8_t SlaveAddr, uint8_t Sr);
+Status_t I2C_MasterSendDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pTxBuffer, uint32_t Len,
+	uint8_t SlaveAddr, uint8_t Sr);
 
 /*********************************************************************
  * @fn                I2C_MasterReceiveDataIT
@@ -505,8 +520,8 @@ uint8_t I2C_MasterSendDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pTxBuffer, uint3
  *                    differently from the rest. An AF error from the ISR closes the reception,
  *                    so a slave that NACKs the address does not leave TxRxState busy forever.
  */
-uint8_t I2C_MasterReceiveDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pRxBuffer, uint32_t Len, uint8_t SlaveAddr,
-		uint8_t Sr);
+Status_t I2C_MasterReceiveDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pRxBuffer, uint32_t Len,
+	uint8_t SlaveAddr, uint8_t Sr);
 
 /*********************************************************************
  * @fn                I2C_CloseSendData
@@ -526,7 +541,7 @@ uint8_t I2C_MasterReceiveDataIT(I2C_Handle_t *pI2CHandle, uint8_t *pRxBuffer, ui
  *                    the STOP condition with I2C_GenerateStopCondition. A NULL handle or port
  *                    is ignored.
  */
-void I2C_CloseSendData(I2C_Handle_t *pI2CHandle);
+Status_t I2C_CloseSendData(I2C_Handle_t *pI2CHandle);
 
 /*********************************************************************
  * @fn                I2C_CloseReceiveData
@@ -544,7 +559,7 @@ void I2C_CloseSendData(I2C_Handle_t *pI2CHandle);
  *                    leaving it clear would NACK every later transfer. A NULL handle or port
  *                    is ignored.
  */
-void I2C_CloseReceiveData(I2C_Handle_t *pI2CHandle);
+Status_t I2C_CloseReceiveData(I2C_Handle_t *pI2CHandle);
 
 /*
  * Slave Send and Receive
@@ -559,12 +574,12 @@ void I2C_CloseReceiveData(I2C_Handle_t *pI2CHandle);
  * @param[in]         pI2C: base address of the I2C peripheral acting as slave
  * @param[in]         data: byte to hand to the master
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              The caller owns the synchronization: call it once
  *                    I2C_ApplicationEventCallback reported I2C_EV_DATA_REQ, or from the
  *                    interrupt handler. Storing a byte while TXE is clear overwrites the byte
- *                    the peripheral has not shifted out yet. A NULL port returns STATUS_ERROR
+ *                    the peripheral has not shifted out yet. A NULL/invalid port returns STATUS_INVALID_PARAM
  *                    and writes nothing.
  */
 Status_t I2C_SlaveSendData(I2C_RegDef_t *pI2C, uint8_t data);
@@ -594,9 +609,11 @@ uint8_t I2C_SlaveReceiveData(I2C_RegDef_t *pI2C);
  *                    disarms every interrupt a slave needs to answer a master. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnorDi: ENABLE sets the three bits, any other value clears them
+ * @param[in]         EnorDi: ENABLE sets the three bits, DISABLE clears them; any other value
+ *                    is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              The three bits are handled as one unit on purpose: arming only ITEVTEN
  *                    leaves ADDR serviced but TXE and RXNE unreported, so the slave never
@@ -615,10 +632,10 @@ Status_t I2C_SlaveEnableDisableCallbackEvents(I2C_RegDef_t *pI2Cx, uint8_t EnorD
  * @param[in]         pI2Cx: base address of the I2C peripheral
  * @param[in]         Flag: I2C_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              The write-0 flags are BERR, ARLO, AF, OVR and TIMEOUT. A NULL port returns
- *                    STATUS_ERROR and writes nothing.
+ *                    STATUS_INVALID_PARAM and writes nothing.
  */
 Status_t I2C_ClearFlag(I2C_RegDef_t *pI2Cx, uint32_t Flag);
 
@@ -695,6 +712,22 @@ void I2C_ER_IRQHandling(I2C_Handle_t *pI2CHandle);
  *                    closed transfer already sees TxRxState I2C_READY.
  */
 void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv);
+
+/*********************************************************************
+ * @fn                I2C_RegisterEventCallback
+ *
+ * @brief             Registers a per-handle event callback with its user context.
+ *                    Pass NULL to fall back to the weak I2C_ApplicationEventCallback.
+ *                    The callback runs in ISR context and must be short and ISR-safe.
+ *
+ * @param[in]         pI2CHandle: handle with a valid I2C instance
+ * @param[in]         pCallback: callback, or NULL to use the weak callback
+ * @param[in]         pUserContext: context passed first to pCallback
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid handle
+ */
+Status_t I2C_RegisterEventCallback(I2C_Handle_t *pI2CHandle, I2C_EventCallback_t pCallback,
+	void *pUserContext);
 
 /* @I2C_ADDRESSING_MODE
  * 7-bit (default) or 10-bit slave addressing

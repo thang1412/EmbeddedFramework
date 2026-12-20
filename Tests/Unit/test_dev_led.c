@@ -155,7 +155,7 @@ int main(void)
 		}
 	}
 
-	/* NULL ops -> NOT_SUPPORTED propagates. */
+	/* NULL ops table -> INVALID_PARAM propagates. */
 	{
 		HAL_GPIO_Handle_t null_handle = { NULL, NULL };
 		Dev_LED_t led2;
@@ -163,11 +163,11 @@ int main(void)
 		{
 			return report_fail("init led2");
 		}
-		if (Dev_LED_On(&led2) != FW_STATUS_NOT_SUPPORTED)
+		if (Dev_LED_On(&led2) != FW_STATUS_INVALID_PARAM)
 		{
 			return report_fail("on not supported");
 		}
-		if (Dev_LED_Toggle(&led2) != FW_STATUS_NOT_SUPPORTED)
+		if (Dev_LED_Toggle(&led2) != FW_STATUS_INVALID_PARAM)
 		{
 			return report_fail("toggle not supported");
 		}

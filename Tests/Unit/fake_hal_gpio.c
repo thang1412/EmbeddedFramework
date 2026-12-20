@@ -12,9 +12,9 @@
 /*
  * @fake_gpio_dispatch_init
  */
-static FW_Status_t fake_gpio_dispatch_init(HAL_GPIO_Handle_t *handle)
+static FW_Status_t fake_gpio_dispatch_init(void *context)
 {
-	fake_gpio_t *fake = (fake_gpio_t *)handle->context;
+	fake_gpio_t *fake = (fake_gpio_t *)context;
 	fake_gpio_call_t *call;
 
 	if ((fake == NULL) || (fake->call_count >= FAKE_GPIO_MAX_CALLS))
@@ -33,11 +33,11 @@ static FW_Status_t fake_gpio_dispatch_init(HAL_GPIO_Handle_t *handle)
 /*
  * @fake_gpio_dispatch_configure
  */
-static FW_Status_t fake_gpio_dispatch_configure(HAL_GPIO_Handle_t *handle,
+static FW_Status_t fake_gpio_dispatch_configure(void *context,
 												HAL_GPIO_Pin_t pin,
 												const HAL_GPIO_Config_t *config)
 {
-	fake_gpio_t *fake = (fake_gpio_t *)handle->context;
+	fake_gpio_t *fake = (fake_gpio_t *)context;
 	fake_gpio_call_t *call;
 
 	if ((fake == NULL) || (fake->call_count >= FAKE_GPIO_MAX_CALLS))
@@ -64,11 +64,11 @@ static FW_Status_t fake_gpio_dispatch_configure(HAL_GPIO_Handle_t *handle,
 /*
  * @fake_gpio_dispatch_write
  */
-static FW_Status_t fake_gpio_dispatch_write(HAL_GPIO_Handle_t *handle,
+static FW_Status_t fake_gpio_dispatch_write(void *context,
 											HAL_GPIO_Pin_t pin,
 											HAL_GPIO_State_t state)
 {
-	fake_gpio_t *fake = (fake_gpio_t *)handle->context;
+	fake_gpio_t *fake = (fake_gpio_t *)context;
 	fake_gpio_call_t *call;
 
 	if ((fake == NULL) || (fake->call_count >= FAKE_GPIO_MAX_CALLS))
@@ -90,11 +90,11 @@ static FW_Status_t fake_gpio_dispatch_write(HAL_GPIO_Handle_t *handle,
 /*
  * @fake_gpio_dispatch_read
  */
-static FW_Status_t fake_gpio_dispatch_read(HAL_GPIO_Handle_t *handle,
+static FW_Status_t fake_gpio_dispatch_read(void *context,
 											HAL_GPIO_Pin_t pin,
 											HAL_GPIO_State_t *state)
 {
-	fake_gpio_t *fake = (fake_gpio_t *)handle->context;
+	fake_gpio_t *fake = (fake_gpio_t *)context;
 	fake_gpio_call_t *call;
 
 	if ((fake == NULL) || (state == NULL) ||
@@ -119,10 +119,10 @@ static FW_Status_t fake_gpio_dispatch_read(HAL_GPIO_Handle_t *handle,
 /*
  * @fake_gpio_dispatch_toggle
  */
-static FW_Status_t fake_gpio_dispatch_toggle(HAL_GPIO_Handle_t *handle,
+static FW_Status_t fake_gpio_dispatch_toggle(void *context,
 												HAL_GPIO_Pin_t pin)
 {
-	fake_gpio_t *fake = (fake_gpio_t *)handle->context;
+	fake_gpio_t *fake = (fake_gpio_t *)context;
 	fake_gpio_call_t *call;
 
 	if ((fake == NULL) || (fake->call_count >= FAKE_GPIO_MAX_CALLS))

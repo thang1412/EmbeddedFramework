@@ -7,32 +7,39 @@ changes; do not silently contradict it in code.
 Open questions are tracked in the active plan under `plans/`, not here. An open
 question becomes a decision entry once it is accepted.
 
-| ID    | Decision                                              | Status   | Date       |
-| ----- | ----------------------------------------------------- | -------- | ---------- |
-| D-001 | Layered, portable architecture                        | Accepted | 2026-12-13 |
-| D-002 | Interface + backend + binding HAL with function pointers | Accepted | 2026-12-13 |
-| D-003 | Build-system independence; CMake is the long-term system | Accepted | 2026-12-13 |
-| D-004 | IDE roles during the transition                       | Accepted | 2026-12-13 |
-| D-005 | C11, static allocation by default                     | Accepted | 2026-12-13 |
-| D-006 | Layer-prefixed naming and type ownership              | Accepted | 2026-12-13 |
-| D-007 | Repository layout and platform isolation              | Accepted | 2026-12-13 |
-| D-008 | ESP-IDF remains the ESP32-S3 build environment        | Accepted | 2026-12-13 |
-| D-009 | Host unit tests through fake HAL ops                  | Accepted | 2026-12-13 |
-| D-010 | Start with NUCLEO-F446RE; migrate drivers incrementally | Accepted | 2026-12-13 |
-| D-011 | Documentation and code identifiers in English         | Accepted | 2026-12-13 |
-| D-012 | Task plans are ephemeral; official docs are plan-agnostic | Accepted | 2026-12-13 |
-| D-013 | STM32 toolchain direction: CubeIDE → Keil, CMake long-term | Accepted | 2026-12-13 |
-| D-014 | Trunk branch is `master`                               | Accepted | 2026-12-13 |
-| D-015 | Code commits and merge tags record checksums           | Accepted | 2026-12-17 |
-| D-016 | Project-owned model configuration headers consumed by Framework | Accepted | 2026-12-17 |
+| ID    | Decision                                                                  | Status   | Date       |
+| ----- | ------------------------------------------------------------------------- | -------- | ---------- |
+| D-001 | Layered, portable architecture                                            | Accepted | 2026-12-13 |
+| D-002 | Interface + backend + binding HAL with function pointers                  | Accepted | 2026-12-13 |
+| D-003 | Build-system independence; CMake is the long-term system                  | Accepted | 2026-12-13 |
+| D-004 | IDE roles during the transition                                           | Accepted | 2026-12-13 |
+| D-005 | C11, static allocation by default                                         | Accepted | 2026-12-13 |
+| D-006 | Layer-prefixed naming and type ownership                                  | Accepted | 2026-12-13 |
+| D-007 | Repository layout and platform isolation                                  | Accepted | 2026-12-13 |
+| D-008 | ESP-IDF remains the ESP32-S3 build environment                            | Accepted | 2026-12-13 |
+| D-009 | Host unit tests through fake HAL ops                                      | Accepted | 2026-12-13 |
+| D-010 | Start with NUCLEO-F446RE; migrate drivers incrementally                   | Accepted | 2026-12-13 |
+| D-011 | Documentation and code identifiers in English                             | Accepted | 2026-12-13 |
+| D-012 | Task plans are ephemeral; official docs are plan-agnostic                 | Accepted | 2026-12-13 |
+| D-013 | STM32 toolchain direction: CubeIDE → Keil, CMake long-term                | Accepted | 2026-12-13 |
+| D-014 | Trunk branch is `master`                                                  | Accepted | 2026-12-13 |
+| D-015 | Code commits and merge tags record checksums                              | Accepted | 2026-12-17 |
+| D-016 | Project-owned model configuration headers consumed by Framework           | Accepted | 2026-12-17 |
 | D-017 | Project Src layout, model-versioned artifacts, and per-project merge tags | Accepted | 2026-12-17 |
-| D-018 | Framework-wide status type `FW_Status_t`               | Accepted | 2026-12-19 |
-| D-019 | Common assertion and panic hook boundary               | Accepted | 2026-12-19 |
-| D-020 | NUCLEO-F446RE 168 MHz HSE bypass clock baseline         | Accepted | 2026-12-19 |
-| D-021 | GPIO pin identity: opaque `HAL_GPIO_Pin_t` struct        | Accepted | 2026-12-20 |
-| D-022 | GPIO configuration: explicit per-pin config struct       | Accepted | 2026-12-20 |
-| D-023 | M3 timebase/logging scope: defer contracts               | Accepted | 2026-12-20 |
-| D-024 | Bare-metal superloop runtime model (OD-05)               | Accepted | 2026-12-20 |
+| D-018 | Framework-wide status type `FW_Status_t`                                  | Accepted | 2026-12-19 |
+| D-019 | Common assertion and panic hook boundary                                  | Accepted | 2026-12-19 |
+| D-020 | NUCLEO-F446RE 168 MHz HSE bypass clock baseline                           | Accepted | 2026-12-19 |
+| D-021 | GPIO pin identity: opaque `HAL_GPIO_Pin_t` struct                         | Accepted | 2026-12-20 |
+| D-022 | GPIO configuration: explicit per-pin config struct                        | Accepted | 2026-12-20 |
+| D-023 | M3 timebase/logging scope: defer contracts                                | Accepted | 2026-12-20 |
+| D-024 | Bare-metal superloop runtime model (OD-05)                                | Accepted | 2026-12-20 |
+| D-025 | HAL ops receive backend context, not the handle                           | Accepted | 2026-12-20 |
+| D-026 | Driver status taxonomy and explicit HAL status mapping                    | Accepted | 2026-12-20 |
+| D-027 | Driver callback context, ownership, and ISR contract                      | Accepted | 2026-12-20 |
+| D-028 | Driver poll budgets and SysTick ownership                                 | Accepted | 2026-12-20 |
+| D-029 | Driver validation and compiler-abstraction boundary                       | Accepted | 2026-12-20 |
+| D-030 | Host-compiled platform driver tests live under Tests/Platform             | Accepted | 2026-12-20 |
+| D-031 | Peripheral driver semantics: DMA, SPI, TIM, CRC, RCC, PWR             | Accepted | 2026-12-20 |
 
 ## D-001 — Layered, portable architecture
 
@@ -268,12 +275,12 @@ distinct so the IDE of record and M4 exit criteria stay unambiguous.
 
 **Decision.**
 
-| Stage     | STM32 environment              | Role                                                                 |
-| --------- | ------------------------------ | -------------------------------------------------------------------- |
-| Current   | STM32CubeIDE                   | Transitional environment for driver development and hardware verification |
-| Target    | Keil MDK / µVision             | Primary STM32 development environment                                |
-| Long-term | CMake                          | IDE-independent build system for standardization and CI               |
-| ESP32     | ESP-IDF                        | Native ESP32-S3 SDK/build environment                                |
+| Stage     | STM32 environment  | Role                                                                      |
+| --------- | ------------------ | ------------------------------------------------------------------------- |
+| Current   | STM32CubeIDE       | Transitional environment for driver development and hardware verification |
+| Target    | Keil MDK / µVision | Primary STM32 development environment                                     |
+| Long-term | CMake              | IDE-independent build system for standardization and CI                   |
+| ESP32     | ESP-IDF            | Native ESP32-S3 SDK/build environment                                     |
 
 Keil does not replace CMake. The project may keep CMake as the standard build
 system and integrate Keil through an appropriate CMake generator/toolchain, or
@@ -561,7 +568,6 @@ required above 150 MHz at VDD 2.7-3.6 V (RM0390).
 - Future boards supply their own clock configuration without changing the
   platform validation and rollback path.
 
-
 ## D-021 — GPIO pin identity: opaque `HAL_GPIO_Pin_t` struct
 
 **Context.** M3 needs a portable GPIO pin identity that works for STM32F4
@@ -653,3 +659,228 @@ manager layers.
 - No scheduler, task creation, or dynamic allocation is introduced.
 - Target demo uses a bounded superloop with explicit timing supplied to
   `Dev_Button_Process`.
+
+## D-025 — HAL ops receive backend context, not the handle
+
+**Context.** `standards/hal-api-standard.md` and `Documents/03-hal-design.md`
+require every HAL ops entry to take `void *context` first and state that the
+handle is not passed to the backend. The merged GPIO HAL passed
+`HAL_GPIO_Handle_t *` to its ops entries and returned `NOT_SUPPORTED` for a NULL
+ops table, contradicting the standard and making backends depend on the handle
+layout.
+
+**Decision.** Every HAL ops entry takes `void *context` as its first parameter.
+The inline dispatcher validates the handle and non-NULL ops table and returns
+`FW_STATUS_INVALID_PARAM` for either; a NULL op entry returns
+`FW_STATUS_NOT_SUPPORTED`. Backends receive only the bound context from
+`handle->context`. Existing definitions, backends, fakes, and tests are aligned
+with this contract before new HAL interfaces are added.
+
+**Consequences.**
+
+- The normative HAL standard and design document remain the single source of
+  truth for the ops signature.
+- Platform backends and host fakes cannot mutate or depend on the handle; all
+  per-instance state lives in the context.
+- A NULL ops table is an invalid handle binding, not an unsupported operation.
+
+## D-026 — Driver status taxonomy and explicit HAL status mapping
+
+**Context.** The imported driver `Status_t` only distinguishes `OK`, `ERROR`,
+and `TIMEOUT`. HAL consumers also need to distinguish invalid input, an
+unsupported hardware request, and a resource that is busy. Interrupt start
+APIs additionally returned a previous state code, conflating invalid input and
+busy state with success. Platform HAL backends duplicated catch-all mappers
+that collapsed every non-timeout failure to `FW_STATUS_ERROR`.
+
+**Decision.** Append driver status values without changing existing numeric
+values: `STATUS_OK = 0`, `STATUS_ERROR = 1`, `STATUS_TIMEOUT = 2`,
+`STATUS_BUSY = 3`, `STATUS_INVALID_PARAM = 4`, `STATUS_NOT_SUPPORTED = 5`.
+Driver APIs validate their public boundary and use the status matching the
+outcome; `STATUS_ERROR` is reserved for hardware or driver failure without a
+more specific result. Driver interrupt-start APIs return `Status_t`; busy state
+is reported as `STATUS_BUSY`, not as a previous state code. Platform HAL
+backends translate driver status through one shared STM32F4 mapping helper with
+an explicit case per status and a documented fallback.
+
+**Consequences.**
+
+- No framework status is silently lost at the platform boundary; `BUSY`,
+  `INVALID_PARAM`, and `NOT_SUPPORTED` propagate one-to-one.
+- Existing driver validation sites are classified during hardening rather than
+  left as `STATUS_ERROR` for every rejected argument.
+- A new driver status value requires updating the shared mapper; the switch is
+  written so the compiler warns on an unhandled enum value.
+
+## D-027 — Driver callback context, ownership, and ISR contract
+
+**Context.** Async driver callbacks use weak global functions without user
+context, and GPIO uses a global per-pin callback table without ownership
+tracking. Multiple instances, callback replacement, and EXTI line ownership
+are therefore ambiguous; task and ISR share mutable handle fields without an
+explicit synchronization contract.
+
+**Decision.** Asynchronous driver entry points accept a per-instance callback
+registration with a `void *user_context` first parameter. The weak callback
+remains the fallback when no instance callback is registered for compatibility
+with existing driver examples. A registered callback runs in ISR context, must
+be short and ISR-safe, and must defer application work; it never runs in task
+context from the driver. Handles are caller-owned and task-context objects
+unless a function explicitly documents ISR-safety. State shared between task
+and ISR is updated under a critical section using the documented single-writer
+protocol. GPIO EXTI lines are MCU-wide resources: a port owns a line only when
+its `EXTICR` field selects that port and the line is configured; deinit and
+reconfiguration release only lines owned by the port, and the callback table
+is updated under a critical section.
+
+**Consequences.**
+
+- Two peripherals can use the same driver without sharing a callback target.
+- Every callback can recover its owner context without a global lookup.
+- GPIO deinit cannot clear another port's EXTI configuration or callback.
+- Upper HAL adapters can defer ISR work to a task or manager layer.
+
+## D-028 — Driver poll budgets and SysTick ownership
+
+**Context.** Blocking driver waits use named loop-count constants such as
+`USART_TIMEOUT_LOOPS`; these are CPU-speed-dependent poll budgets, not
+milliseconds. `SysTick_Init` and the delay helpers reprogram and stop the
+Cortex-M SysTick timer, so the driver cannot be treated as a general system
+timebase. The HAL standard requires `timeout_ms` semantics for HAL operations
+and forbids hiding timeouts in backend constants.
+
+**Decision.** Driver blocking APIs keep explicit bounded poll budgets until a
+platform monotonic timebase exists; every public wait documents its budget unit
+and returns `STATUS_TIMEOUT` when the budget expires. The SysTick helpers are a
+low-level startup/integration-test facility owned exclusively by their caller;
+they are not a timebase contract and must not run concurrently with a future
+HAL timebase or RTOS tick. HAL contracts that need `timeout_ms` are introduced
+only after the platform timebase contract exists; their backends convert the
+timeout through that timebase rather than passing a hidden driver loop count.
+
+**Consequences.**
+
+- A host or target caller can reason about bounded waits without assuming a
+  millisecond value.
+- The future timebase decision owns deadline conversion; adding blocking HAL
+  interfaces before it would violate the HAL timeout rule.
+- SysTick ownership is explicit and documented in the driver contract.
+
+## D-029 — Driver validation and compiler-abstraction boundary
+
+**Context.** The imported driver uses GCC/Clang attributes and inline assembly,
+has mixed validation conventions (`EnorDi` accepts any nonzero value, some
+shifts are unvalidated), and has mutable nesting state for critical sections.
+The MCU Driver layer cannot include Framework Common headers, so it needs a
+platform-local compiler abstraction documented separately from framework
+`common_compiler.h`.
+
+**Decision.** Driver public APIs validate ports, pins, instances, ranges,
+pointers, and mode arguments before register access; `EnorDi` arguments accept
+only `ENABLE` or `DISABLE`; a rejected argument returns `STATUS_INVALID_PARAM`
+and an unsupported hardware configuration returns `STATUS_NOT_SUPPORTED`.
+Compiler extensions are confined to the platform compiler header, guarded for
+the maintained GCC and ARMClang toolchains, and documented as a deliberate
+platform-layer exception to C11 strictness. Critical-section nesting state is
+private, documented, and protected by the PRIMASK protocol; host tests may
+rename the symbols at compile time when the host libc exposes the same names.
+
+**Consequences.**
+
+- Platform/driver code uses standard `uint8_t`/`bool` types directly; upper framework layers keep named enums/macros for portable values.
+- Invalid input does not silently disable or enable hardware.
+- Host and target builds remain portable across the maintained toolchains
+  without undefined shifts or unguarded extensions.
+- The compiler boundary is visible in one platform header rather than scattered
+  through driver code.
+
+## D-030 — Host-compiled platform driver tests live under Tests/Platform
+
+**Context.** `Tests/Unit/` is reserved for host tests of portable framework
+code and explicitly forbids target headers. Driver helpers and register-local
+logic need native host tests, as do future STM32 platform adapters; placing
+them in `Tests/Unit/` would violate that rule.
+
+**Decision.** Add `Tests/Platform/` for host-compiled platform tests. Such tests
+may include platform driver headers and use local register structures or
+stubs, but must not include production `Projects/<PRODUCT>/Src/main.c`, device
+or application code, or require hardware. They are run by the repository host
+test runner with the same warning-as-error policy, and target-only behavior
+remains covered by `Tests/Integration/<BOARD>/`.
+
+**Consequences.**
+
+- The no-target-header rule for `Tests/Unit/` remains intact.
+- Platform driver logic gains a native regression path independent of the
+  board build.
+- CMake integration for `Tests/Platform/` follows when the host build owns
+  test discovery.
+
+## D-031 — Peripheral driver semantics: DMA, SPI, TIM, CRC, RCC, PWR
+
+**Context.** Hardening the peripheral drivers exposed behavioural ambiguities
+that upper HAL adapters would otherwise inherit: DMA source/destination versus
+hardware register roles, the SPI transmit-complete timing point, timer width by
+instance, the CRC byte API versus hardware word-only data register, the RCC PLL
+exact-division check, and PWR register clear/sleep restoration.
+
+**Decision.**
+
+- `DMA_Start` takes logical source and destination addresses and maps them to
+  hardware roles from the configured direction: `PAR` is the peripheral side
+  and `M0AR` the memory side for peripheral requests; for memory-to-memory
+  `PAR` is the source and `M0AR` the destination. `NDTR` length is 1..0xFFFF.
+  A clear-all flag operation touches only the selected stream's flag bits.
+- `SPI_EVENT_TX_CMPLT` means the last frame was handed to the SPI data
+  register (transmit buffer empty); it does not mean the wire is idle. A
+  consumer disabling the peripheral polls `SPI_BUSY_FLAG`/BSY first.
+- TIM2 and TIM5 accept 16-bit or 32-bit ARR/CCR values up to 0xFFFFFFFF;
+  all other STM32F446 timers limit ARR/CCR to 0xFFFF. PSC is 16-bit on every
+  instance. TIM init clears stale configuration and emits an update event to
+  load PSC/ARR before the counter is enabled.
+- `CRC_CalculateBuffer8` computes the byte stream in software with the fixed
+  STM32F446 CRC-32/MPEG-2 polynomial (0x04C11DB7, reset seed 0xFFFFFFFF,
+  MSB-first); the hardware data register remains word-oriented and is used by
+  `CRC_Calculate`/`CRC_CalculateBuffer`.
+- The RCC driver accepts non-exact integer PLL ratios within the published VCO
+  and SYSCLK ranges; the platform clock API deliberately requires exact
+  integer ratios so its frequency read-back is exact. RCC clock read-back
+  returns 0 for a zero PLLM field rather than dividing by zero.
+- PWR rc_w1 flag clears preserve configuration bits with a direct write and
+  acknowledge only the requested flag; Stop mode saves and restores the changed
+  `SLEEPDEEP`/`SLEEPONEXIT` bits after wakeup.
+
+**Consequences.**
+
+- HAL adapters can map logical transfer requests without silently reversing
+  DMA addresses and can understand SPI completion timing without guessing.
+- Timer limits and CRC byte results are deterministic and host-testable where
+  they are pure calculations.
+- Clock policy is split explicitly: driver-level hardware flexibility, HAL
+  clock API exact-division verification.
+
+## D-032 — STM32F446RE build-setting hardening deferred
+
+**Context.** Reviewing the maintained STM32F446RE CubeIDE and Keil wrappers
+found differing language/warning baselines, an FPU/ABI split (CubeIDE
+soft-float, Keil hardware FPv4-SP hard-float without a CPACR enable), a
+`wchar_t` width difference, and `-O0`/LTO choices that predate the driver
+hardening. Changing these settings alters ABI, code generation, and checksums,
+so folding them into the driver task would mix scope and invalidate its
+hardware evidence.
+
+**Decision.** Keep the current CubeIDE and Keil compile/link settings unchanged
+for the driver-hardening task. Record the current settings and deferred
+improvements in `Documents/04-build-system.md` section 7.1. A future
+build-configuration task owns C11/warning alignment, FPU/ABI and CPACR
+selection, optimization/LTO evaluation, and `wchar` consistency, with its own
+baseline builds, checksums, and hardware revalidation.
+
+**Consequences.**
+
+- The driver-hardening change set stays focused and its hardware evidence
+  remains valid.
+- The latent Keil hardware-FPU/CPACR issue and the toolchain warning/ABI
+  differences remain visible in durable documentation instead of being lost.
+- The future build-setting task must record its chosen FPU policy and re-run
+  the board verification after changing compiler or linker options.

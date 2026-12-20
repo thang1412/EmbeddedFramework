@@ -10,6 +10,8 @@
 
 #include "common/common_status.h"
 
+#include "stm32f4_hal_status.h"
+
 /*
  * @brief Maximum valid pin number (0..15).
  */
@@ -28,25 +30,6 @@ static GPIO_RegDef_t *stm32f4_gpio_port_table[STM32F4_GPIO_PORT_COUNT] =
 {
 	GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH
 };
-
-/*
- * @stm32f4_gpio_map_status
- * Translates the imported driver Status_t to FW_Status_t.
- * The driver Status_t has no BUSY value; GPIO pin operations are blocking and
- * do not report busy. A richer busy/status model is deferred to a later
- * driver-hardening plan.
- */
-static FW_Status_t stm32f4_gpio_map_status(Status_t status)
-{
-	switch (status)
-	{
-		case STATUS_OK: return FW_STATUS_OK;
-		case STATUS_ERROR: return FW_STATUS_ERROR;
-		case STATUS_TIMEOUT: return FW_STATUS_TIMEOUT;
-	}
-
-	return FW_STATUS_ERROR;
-}
 
 /*
  * @stm32f4_gpio_map_speed
@@ -203,17 +186,15 @@ static uint8_t stm32f4_gpio_map_pull(HAL_GPIO_Pull_t pull)
  * @stm32f4_gpio_init
  * Backend init: enables the port clock through the imported driver.
  */
-static FW_Status_t stm32f4_gpio_init(HAL_GPIO_Handle_t *handle)
+static FW_Status_t stm32f4_gpio_init(void *context)
 {
-	STM32F4_GPIO_Context_t *ctx;
+	STM32F4_GPIO_Context_t *ctx = (STM32F4_GPIO_Context_t *)context;
 	Status_t driver_status;
 
-	if ((handle == NULL) || (handle->context == NULL))
+	if (ctx == NULL)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-
-	ctx = (STM32F4_GPIO_Context_t *)handle->context;
 
 	if (ctx->port == NULL)
 	{
@@ -228,7 +209,7 @@ static FW_Status_t stm32f4_gpio_init(HAL_GPIO_Handle_t *handle)
 	driver_status = GPIO_PeriClockControl(ctx->port, ENABLE);
 	if (driver_status != STATUS_OK)
 	{
-		return stm32f4_gpio_map_status(driver_status);
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	ctx->clock_enabled = true;
@@ -239,21 +220,19 @@ static FW_Status_t stm32f4_gpio_init(HAL_GPIO_Handle_t *handle)
  * @stm32f4_gpio_configure
  * Backend configure: applies one pin's portable configuration.
  */
-static FW_Status_t stm32f4_gpio_configure(HAL_GPIO_Handle_t *handle,
+static FW_Status_t stm32f4_gpio_configure(void *context,
 											HAL_GPIO_Pin_t pin,
 											const HAL_GPIO_Config_t *config)
 {
-	STM32F4_GPIO_Context_t *ctx;
+	STM32F4_GPIO_Context_t *ctx = (STM32F4_GPIO_Context_t *)context;
 	GPIO_PinConfig_t driver_config;
 	GPIO_Handle_t driver_handle;
 	Status_t driver_status;
 
-	if ((handle == NULL) || (handle->context == NULL))
+	if (ctx == NULL)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-
-	ctx = (STM32F4_GPIO_Context_t *)handle->context;
 
 	if (!stm32f4_gpio_validate_pin(ctx, pin))
 	{
@@ -274,7 +253,7 @@ static FW_Status_t stm32f4_gpio_configure(HAL_GPIO_Handle_t *handle,
 	driver_status = GPIO_Init(&driver_handle);
 	if (driver_status != STATUS_OK)
 	{
-		return stm32f4_gpio_map_status(driver_status);
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	ctx->clock_enabled = true;
@@ -285,26 +264,25 @@ static FW_Status_t stm32f4_gpio_configure(HAL_GPIO_Handle_t *handle,
  * @stm32f4_gpio_write
  * Backend write: drives one pin to the requested state.
  */
-static FW_Status_t stm32f4_gpio_write(HAL_GPIO_Handle_t *handle,
+static FW_Status_t stm32f4_gpio_write(void *context,
 										HAL_GPIO_Pin_t pin,
 										HAL_GPIO_State_t state)
 {
-	STM32F4_GPIO_Context_t *ctx;
+	STM32F4_GPIO_Context_t *ctx = (STM32F4_GPIO_Context_t *)context;
 	Status_t driver_status;
+	uint8_t driver_state;
 
-	if ((handle == NULL) || (handle->context == NULL))
+	if (ctx == NULL)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-
-	ctx = (STM32F4_GPIO_Context_t *)handle->context;
 
 	if (!stm32f4_gpio_validate_pin(ctx, pin))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	uint8_t driver_state = stm32f4_gpio_map_state(state);
+	driver_state = stm32f4_gpio_map_state(state);
 	if (driver_state == 0xFFU)
 	{
 		return FW_STATUS_INVALID_PARAM;
@@ -313,7 +291,7 @@ static FW_Status_t stm32f4_gpio_write(HAL_GPIO_Handle_t *handle,
 	driver_status = GPIO_PinWrite(ctx->port, (uint8_t)pin.pin, driver_state);
 	if (driver_status != STATUS_OK)
 	{
-		return stm32f4_gpio_map_status(driver_status);
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	return FW_STATUS_OK;
@@ -323,19 +301,17 @@ static FW_Status_t stm32f4_gpio_write(HAL_GPIO_Handle_t *handle,
  * @stm32f4_gpio_read
  * Backend read: samples one pin input level.
  */
-static FW_Status_t stm32f4_gpio_read(HAL_GPIO_Handle_t *handle,
+static FW_Status_t stm32f4_gpio_read(void *context,
 										HAL_GPIO_Pin_t pin,
 										HAL_GPIO_State_t *state)
 {
-	STM32F4_GPIO_Context_t *ctx;
+	STM32F4_GPIO_Context_t *ctx = (STM32F4_GPIO_Context_t *)context;
 	uint8_t driver_state;
 
-	if ((handle == NULL) || (handle->context == NULL) || (state == NULL))
+	if ((ctx == NULL) || (state == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-
-	ctx = (STM32F4_GPIO_Context_t *)handle->context;
 
 	if (!stm32f4_gpio_validate_pin(ctx, pin))
 	{
@@ -352,18 +328,16 @@ static FW_Status_t stm32f4_gpio_read(HAL_GPIO_Handle_t *handle,
  * @stm32f4_gpio_toggle
  * Backend toggle: inverts one pin output level.
  */
-static FW_Status_t stm32f4_gpio_toggle(HAL_GPIO_Handle_t *handle,
+static FW_Status_t stm32f4_gpio_toggle(void *context,
 										HAL_GPIO_Pin_t pin)
 {
-	STM32F4_GPIO_Context_t *ctx;
+	STM32F4_GPIO_Context_t *ctx = (STM32F4_GPIO_Context_t *)context;
 	Status_t driver_status;
 
-	if ((handle == NULL) || (handle->context == NULL))
+	if (ctx == NULL)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-
-	ctx = (STM32F4_GPIO_Context_t *)handle->context;
 
 	if (!stm32f4_gpio_validate_pin(ctx, pin))
 	{
@@ -373,7 +347,7 @@ static FW_Status_t stm32f4_gpio_toggle(HAL_GPIO_Handle_t *handle,
 	driver_status = GPIO_PinToggle(ctx->port, (uint8_t)pin.pin);
 	if (driver_status != STATUS_OK)
 	{
-		return stm32f4_gpio_map_status(driver_status);
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	return FW_STATUS_OK;

@@ -16,14 +16,23 @@ Status_t NVIC_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi)
 	// IRQ 0-31 -> ISER0/ICER0, 32-63 -> ISER1/ICER1, 64-95 -> ISER2/ICER2, 96-127 -> ISER3/ICER3
 	__vo uint32_t * const pISER[4] = { NVIC_ISER0, NVIC_ISER1, NVIC_ISER2, NVIC_ISER3 };
 	__vo uint32_t * const pICER[4] = { NVIC_ICER0, NVIC_ICER1, NVIC_ICER2, NVIC_ICER3 };
-	__vo uint32_t *pReg;
-	if (IRQNumber > NVIC_IRQ_LINE_MAX)
+	uint32_t bit;
+	if ((IRQNumber > NVIC_IRQ_LINE_MAX) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	pReg = (EnorDi == ENABLE) ? pISER[IRQNumber / 32] : pICER[IRQNumber / 32];
-	*pReg |= (1U << (IRQNumber % 32));
+	bit = (1U << (IRQNumber % 32U));
+	if (EnorDi == ENABLE)
+	{
+		// ISER is write-1-to-enable; write only this line instead of a read-modify-write
+		*pISER[IRQNumber / 32U] = bit;
+	}
+	else
+	{
+		// ICER is write-1-to-disable; writing zero to other bits has no effect
+		*pICER[IRQNumber / 32U] = bit;
+	}
 	return STATUS_OK;
 }
 
@@ -34,7 +43,7 @@ Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority)
 	// byte would leave the IPR block
 	if (IRQNumber > NVIC_IRQ_LINE_MAX)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// A priority above the NVIC_IRQ_PRI15 limit would be truncated by the mask below into a
@@ -42,7 +51,7 @@ Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority)
 	// left at the priority it had
 	if (IRQPriority > NVIC_IRQ_PRI15)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// Each of the 4 IPR registers holds 4 priorities (one byte per IRQ line), so only the
@@ -67,7 +76,7 @@ Status_t SysTick_Init(uint32_t reload)
 	// LOAD is 24 bits; a larger value would be truncated and every delay would be wrong
 	if ((reload == 0U) || (reload > SYSTICK_LOAD_MAX))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	systick_start(reload);
@@ -77,6 +86,11 @@ Status_t SysTick_Init(uint32_t reload)
 /* @brief Counts Count SysTick periods of Reload+1 core cycles with the interrupt off. */
 static void systick_delay(uint32_t Reload, uint32_t Count)
 {
+	if (Count == 0U)
+	{
+		return;
+	}
+
 	systick_start(Reload);
 
 	// COUNTFLAG is read-clear, so each pass waits for one whole reload period
@@ -125,7 +139,7 @@ Status_t InsertBits(__vo uint32_t *pReg, uint32_t Mask)
 {
 	if (pReg == NULL)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	*pReg |= Mask;
@@ -136,7 +150,7 @@ Status_t ClearBits(__vo uint32_t *pReg, uint32_t Mask)
 {
 	if (pReg == NULL)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	*pReg &= ~Mask;
@@ -160,9 +174,9 @@ uint8_t GetFlagStatus(__vo uint32_t *pSR, uint32_t FlagName)
 
 Status_t ClearFlag(__vo uint32_t *pSR, uint32_t FlagName)
 {
-	if (pSR == NULL)
+	if ((pSR == NULL) || (FlagName == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	*pSR &= ~FlagName;
@@ -171,9 +185,9 @@ Status_t ClearFlag(__vo uint32_t *pSR, uint32_t FlagName)
 
 Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
 {
-	if ((pSR == NULL) || (Timeout == 0U))
+	if ((pSR == NULL) || (FlagName == 0U) || (Timeout == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// pre-decrement, so the budget cannot wrap: the loop spends at most Timeout poll checks and
@@ -191,9 +205,9 @@ Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
 
 Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
 {
-	if ((pSR == NULL) || (Timeout == 0U))
+	if ((pSR == NULL) || (FlagName == 0U) || (Timeout == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	while (GetFlagStatus(pSR, FlagName) == (uint8_t)FLAG_SET)
@@ -210,9 +224,10 @@ Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeou
 Status_t PeriClockControl(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph, uint8_t EnorDi)
 {
 	uint32_t i;
-	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U))
+	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U) ||
+			((EnorDi != ENABLE) && (EnorDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. the row of this instance names the RCC register and the bit, so the if/else chain that
@@ -221,6 +236,11 @@ Status_t PeriClockControl(const PeriClock_t *pTable, uint32_t Count, const void 
 	{
 		if (pTable[i].pPeriph == pPeriph)
 		{
+			if ((pTable[i].pENR == NULL) || (pTable[i].ENPos >= 32U))
+			{
+				return STATUS_ERROR;
+			}
+
 			if (EnorDi == ENABLE)
 			{
 				return InsertBits(pTable[i].pENR, (1U << pTable[i].ENPos));
@@ -230,7 +250,7 @@ Status_t PeriClockControl(const PeriClock_t *pTable, uint32_t Count, const void 
 		}
 	}
 
-	return STATUS_ERROR;
+	return STATUS_INVALID_PARAM;
 }
 
 uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph)
@@ -247,6 +267,11 @@ uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void
 	{
 		if (pTable[i].pPeriph == pPeriph)
 		{
+			if ((pTable[i].pENR == NULL) || (pTable[i].ENPos >= 32U))
+			{
+				return 0U;
+			}
+
 			return (uint8_t)(((*pTable[i].pENR & (1U << pTable[i].ENPos)) != 0U) ? 1U : 0U);
 		}
 	}
@@ -260,7 +285,7 @@ Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPerip
 	Status_t ret;
 	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. pulse the reset bit: set then clear, so the peripheral leaves reset at its reset values
@@ -269,6 +294,11 @@ Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPerip
 	{
 		if (pTable[i].pPeriph == pPeriph)
 		{
+			if ((pTable[i].pRSTR == NULL) || (pTable[i].RSTPos >= 32U))
+			{
+				return STATUS_ERROR;
+			}
+
 			ret = InsertBits(pTable[i].pRSTR, (1U << pTable[i].RSTPos));
 			if (ret != STATUS_OK)
 			{
@@ -279,14 +309,14 @@ Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPerip
 		}
 	}
 
-	return STATUS_ERROR;
+	return STATUS_INVALID_PARAM;
 }
 
 Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi)
 {
-	if (pReg == NULL)
+	if ((pReg == NULL) || (Pos >= 32U) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	if (EnorDi == ENABLE)
@@ -299,9 +329,9 @@ Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi)
 
 Status_t PeriControlMask(__vo uint32_t *pReg, uint32_t Mask, uint8_t EnorDi)
 {
-	if (pReg == NULL)
+	if ((pReg == NULL) || (Mask == 0U) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	if (EnorDi == ENABLE)
@@ -326,21 +356,21 @@ Status_t ModifyField(__vo uint32_t *pReg, uint32_t Pos, uint32_t Width, uint32_t
 
 	if ((pReg == NULL) || (Width == 0U) || (Width > 32U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// the field must end inside the register; Pos is checked on its own because a Pos near
 	// UINT32_MAX would wrap Pos + Width back into range
 	if ((Pos >= 32U) || ((Pos + Width) > 32U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// Width 32 cannot be built with 1U << Width (undefined), so the full mask is spelled out
 	Mask = (Width == 32U) ? 0xFFFFFFFFU : ((1U << Width) - 1U);
 	if (Value > Mask)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	*pReg = (*pReg & ~(Mask << Pos)) | ((Value & Mask) << Pos);
@@ -363,15 +393,15 @@ static uint32_t g_HostPrimask = 0U;
 
 #endif
 
-uint32_t EnterCriticalSection(void)
+uint32_t Driver_EnterCriticalSection(void)
 {
 	uint32_t primask;
 
 #if defined(__arm__)
 
 	// read PRIMASK, then mask interrupts in one atomic instruction pair
-	__asm volatile ("mrs %0, primask" : "=r" (primask) : : "memory");
-	__asm volatile ("cpsid i" : : : "memory");
+	STM32F446_ASM_READ_PRIMASK(primask);
+	STM32F446_ASM_DISABLE_IRQ();
 
 #else
 
@@ -390,7 +420,7 @@ uint32_t EnterCriticalSection(void)
 	return primask;
 }
 
-void ExitCriticalSection(uint32_t Primask)
+void Driver_ExitCriticalSection(uint32_t Primask)
 {
 	// only the outermost matching exit unmasks; inner levels keep PRIMASK set
 	if ((Primask == 0U) && (g_CriticalSectionNesting > 0U))
@@ -399,12 +429,12 @@ void ExitCriticalSection(uint32_t Primask)
 	}
 
 	// a section entered while interrupts were already disabled leaves them disabled: unmasking
-	// here would re-enable an interrupt the caller had masked before EnterCriticalSection
+	// here would re-enable an interrupt the caller had masked before Driver_EnterCriticalSection
 	if ((Primask == 0U) && (g_CriticalSectionNesting == 0U))
 	{
 #if defined(__arm__)
 
-		__asm volatile ("cpsie i" : : : "memory");
+		STM32F446_ASM_ENABLE_IRQ();
 
 #else
 
@@ -416,16 +446,28 @@ void ExitCriticalSection(uint32_t Primask)
 
 Status_t PeriphDeInitAll(void)
 {
-	// Disable every peripheral clock: AHB1, APB1, APB2
+	// Disable every peripheral clock on AHB1/AHB2/AHB3/APB1/APB2, including the
+	// low-power enable aliases, so no peripheral can be clocked in sleep mode
 	RCC->AHB1ENR = 0U;
+	RCC->AHB2ENR = 0U;
+	RCC->AHB3ENR = 0U;
 	RCC->APB1ENR = 0U;
 	RCC->APB2ENR = 0U;
+	RCC->AHB1LPENR = 0U;
+	RCC->AHB2LPENR = 0U;
+	RCC->AHB3LPENR = 0U;
+	RCC->APB1LPENR = 0U;
+	RCC->APB2LPENR = 0U;
 
 	// Pulse every reset bit so all peripherals return to reset state
 	RCC->AHB1RSTR = 0xFFFFFFFFU;
+	RCC->AHB2RSTR = 0xFFFFFFFFU;
+	RCC->AHB3RSTR = 0xFFFFFFFFU;
 	RCC->APB1RSTR = 0xFFFFFFFFU;
 	RCC->APB2RSTR = 0xFFFFFFFFU;
 	RCC->AHB1RSTR = 0U;
+	RCC->AHB2RSTR = 0U;
+	RCC->AHB3RSTR = 0U;
 	RCC->APB1RSTR = 0U;
 	RCC->APB2RSTR = 0U;
 

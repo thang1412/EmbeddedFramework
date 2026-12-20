@@ -133,22 +133,33 @@ typedef struct
 	uint8_t	SPI_SSM;					// Possible values from @SPI_SSM
 }SPI_Config_t;
 
+typedef struct SPI_Handle_t SPI_Handle_t;
+
+/*
+ * @SPI_CALLBACK_T
+ * Per-handle event callback. Runs in ISR context; the user context is passed
+ * first. The callback must be short and ISR-safe and must defer task work.
+ */
+typedef void (*SPI_EventCallback_t)(void *pUserContext, SPI_Handle_t *pSPIHandle, uint8_t AppEv);
+
 /*
  * Handle structure for SPIx peripheral
  */
-typedef struct
+struct SPI_Handle_t
 {
-	SPI_RegDef_t	*pSPIx;						// SPIx base address (SPI1 ... SPI4)
-	SPI_Config_t	SPIConfig;					// Device mode, bus config, SCLK speed, DFF, CPOL, CPHA, SSM
-	uint8_t			Reserved0;					// explicit padding before the pointer fields
-	uint8_t			*pTxBuffer;					// TX buffer, held by the driver during an IT transfer
-	uint8_t			*pRxBuffer;					// RX buffer, held by the driver during an IT transfer
-	uint32_t		TxLen;						// Bytes left to transmit, 0 when idle
-	uint32_t		RxLen;						// Bytes left to receive, 0 when idle
-	uint8_t			TxState;					// SPI_READY or SPI_BUSY_IN_TX, see @SPI_STATES
-	uint8_t			RxState;					// SPI_READY or SPI_BUSY_IN_RX, see @SPI_STATES
-	uint8_t			Reserved1[2];				// explicit tail padding, not used
-}SPI_Handle_t;
+	SPI_RegDef_t	*pSPIx; // SPIx base address (SPI1 ... SPI4)
+	SPI_Config_t	SPIConfig; // Device mode, bus config, SCLK speed, DFF, CPOL, CPHA, SSM
+	uint8_t Reserved0; // explicit padding before the pointer fields
+	uint8_t *pTxBuffer; // TX buffer, held by the driver during an IT transfer
+	uint8_t *pRxBuffer; // RX buffer, held by the driver during an IT transfer
+	uint32_t TxLen; // Bytes left to transmit, 0 when idle
+	uint32_t RxLen; // Bytes left to receive, 0 when idle
+	uint8_t TxState; // SPI_READY or SPI_BUSY_IN_TX, see @SPI_STATES
+	uint8_t RxState; // SPI_READY or SPI_BUSY_IN_RX, see @SPI_STATES
+	uint8_t Reserved1[2]; // explicit tail padding, not used
+	SPI_EventCallback_t	EventCallback; // Optional per-handle event callback
+	void *UserContext; // Opaque context passed to EventCallback
+};
 
 /******************************************************************************************
  *									APIs supported by this driver
@@ -171,11 +182,11 @@ typedef struct
  * @param[in]         pSPIx: base address of the SPI peripheral (SPI1 ... SPI4)
  * @param[in]         EnorDi: ENABLE sets the peripheral clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pSPIx or on one that is not
- *                    a valid SPI instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid SPI
+ *                    instance or EnorDi other than ENABLE/DISABLE
  *
  * @Note              A pSPIx outside SPI1 ... SPI4 has no row in the clock table, so it returns
- *                    STATUS_ERROR: only those four instances have a clock enable bit. The
+ *                    STATUS_INVALID_PARAM: only those four instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see SPI_DeInit.
  */
 Status_t SPI_PeriClockControl(SPI_RegDef_t *pSPIx, uint8_t EnorDi);
@@ -191,7 +202,7 @@ Status_t SPI_PeriClockControl(SPI_RegDef_t *pSPIx, uint8_t EnorDi);
  *
  * @param[in]         pSPIHandle: handle with pSPIx, SPIConfig and the buffer/state fields
  *
- * @return            STATUS_OK when CR1 was written, STATUS_ERROR on invalid input,
+ * @return            STATUS_OK when CR1 was written, STATUS_INVALID_PARAM on invalid input,
  *                    STATUS_TIMEOUT when the BSY drain spent SPI_TIMEOUT_LOOPS polls
  *
  * @Note              SPE is left cleared: call SPI_PeripheralControl(pSPIx, ENABLE) after the
@@ -205,7 +216,7 @@ Status_t SPI_PeriClockControl(SPI_RegDef_t *pSPIx, uint8_t EnorDi);
  *                    never read. TxState, RxState and the buffer pointers are reset by the two
  *                    close calls, so an interrupted interrupt transfer cannot block the new
  *                    session. A NULL handle or port, or any SPIConfig field outside its
- *                    macro group, leaves the peripheral untouched and returns STATUS_ERROR.
+ *                    macro group, leaves the peripheral untouched and returns STATUS_INVALID_PARAM.
  */
 Status_t SPI_Init(SPI_Handle_t *pSPIHandle);
 
@@ -218,15 +229,15 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle);
  *
  * @param[in]         pSPIx: base address of the SPI peripheral (SPI1 ... SPI4)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pSPIx or on one that is not
- *                    a valid SPI instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid SPI
+ *                    instance
  *
  * @Note              The peripheral clock keeps running and a handle that points at pSPIx is not
  *                    touched: TxState and RxState keep the value they had, while the registers,
  *                    TXEIE and RXNEIE included, return to their reset value. Close an
  *                    interrupted interrupt transfer with SPI_CloseTransmission or
  *                    SPI_CloseReception, or let the next SPI_Init reset both states, before the
- *                    handle is used again. A pSPIx outside SPI1 ... SPI4 returns STATUS_ERROR
+ *                    handle is used again. A pSPIx outside SPI1 ... SPI4 returns STATUS_INVALID_PARAM
  *                    and is not reset.
  */
 Status_t SPI_DeInit(SPI_RegDef_t *pSPIx);
@@ -238,9 +249,10 @@ Status_t SPI_DeInit(SPI_RegDef_t *pSPIx);
  *                    Blocking, no interrupt involvement.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnOrDi: ENABLE sets SPE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets SPE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnOrDi
  *
  * @Note              Clearing SPE while BSY = 1 truncates the frame in progress, so a master
  *                    that has just handed its last byte to DR polls SPI_BUSY_FLAG and waits for
@@ -255,9 +267,9 @@ Status_t SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EnOrDi);
  *                    itself in master mode. Blocking, no interrupt involvement.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnOrDi: ENABLE sets SSOE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets SSOE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              SSOE is only used when SSM = 0 (hardware NSS management). A NULL port is
  *                    ignored.
@@ -275,10 +287,10 @@ Status_t SPI_SSOEConfig(SPI_RegDef_t *pSPIx, uint8_t EnOrDi);
  *                    NSS pin. Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE drives SSI high (selected), any other
- *                    value drives it low (not selected)
+ * @param[in]         EnorDi: ENABLE drives SSI high (selected), DISABLE drives
+ *                    it low (not selected); any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              Must be called while SPE is cleared, or at least not
  *                    while a frame is on the wire. With SSM = 1 and master
@@ -299,9 +311,9 @@ Status_t SPI_SlaveSelect(SPI_RegDef_t *pSPIx, uint8_t EnorDi);
  * @param[in]         pTxBuffer: buffer to transmit, packed byte by byte when DFF = 1
  * @param[in]         Len: number of bytes to transmit, must be even while DFF = 1
  *
- * @return            STATUS_OK when all Len bytes reached DR, STATUS_ERROR on a NULL port or
- *                    buffer or on an odd Len while DFF = 1, STATUS_TIMEOUT when TXE stayed
- *                    clear for SPI_TIMEOUT_LOOPS polls
+ * @return            STATUS_OK when all Len bytes reached DR, STATUS_INVALID_PARAM on an
+ *                    invalid port, buffer, or odd Len while DFF = 1, STATUS_TIMEOUT when TXE
+ *                    stayed clear for SPI_TIMEOUT_LOOPS polls
  *
  * @Note              With DFF = 1 the frame is built as pTxBuffer[0] in the low byte and
  *                    pTxBuffer[1] in the high byte of DR, the layout a little-endian 16-bit access
@@ -325,9 +337,9 @@ Status_t SPI_SendData(SPI_RegDef_t *pSPIx, uint8_t *pTxBuffer, uint32_t Len);
  * @param[in]         pRxBuffer: destination buffer, unpacked byte by byte when DFF = 1
  * @param[in]         Len: number of bytes to receive, must be even while DFF = 1
  *
- * @return            STATUS_OK when all Len bytes were read, STATUS_ERROR on a NULL port or
- *                    buffer or on an odd Len while DFF = 1, STATUS_TIMEOUT when RXNE stayed
- *                    clear for SPI_TIMEOUT_LOOPS polls
+ * @return            STATUS_OK when all Len bytes were read, STATUS_INVALID_PARAM on an
+ *                    invalid port, buffer, or odd Len while DFF = 1, STATUS_TIMEOUT when RXNE
+ *                    stayed clear for SPI_TIMEOUT_LOOPS polls
  *
  * @Note              With DFF = 1 the received frame is unpacked as pRxBuffer[0] = DR[7:0] and
  *                    pRxBuffer[1] = DR[15:8], the layout a little-endian 16-bit store would
@@ -349,18 +361,18 @@ Status_t SPI_ReceiveData(SPI_RegDef_t *pSPIx, uint8_t *pRxBuffer, uint32_t Len);
  * @param[in]         pTxBuffer: buffer to transmit, kept by the driver until the last byte
  * @param[in]         Len: number of bytes to transmit, must be even while DFF = 1
  *
- * @return            Previous TxState: SPI_READY when not busy, or SPI_BUSY_IN_TX when a
- *                    transmission is already running or the handle / port is NULL. Also
- *                    SPI_BUSY_IN_TX for an empty request: Len 0, a NULL buffer or an odd Len
- *                    while DFF = 1.
+ * @return            STATUS_OK when the interrupt transmit started, STATUS_BUSY when a
+ *                    transmit is already active, STATUS_INVALID_PARAM on invalid handle,
+ *                    port, buffer, length, or partial frame, or another STATUS_* from
+ *                    enabling the interrupt.
  *
  * @Note              With DFF = 1 the bytes are packed in pairs the way SPI_SendData documents
- *                    it. SPI_ApplicationEventCallback reports SPI_EVENT_TX_CMPLT as soon as the
- *                    last byte has been handed to DR, which is one frame before the wire is idle:
- *                    an application that wants to disable the peripheral must poll SPI_BUSY_FLAG
- *                    first, because clearing SPE while BSY = 1 truncates that last frame.
+ *                    it. SPI_EVENT_TX_CMPLT means the last frame was handed to DR (the transmit
+ *                    buffer is empty), not that the wire is idle: an application that wants to
+ *                    disable the peripheral must poll SPI_BUSY_FLAG first, because clearing SPE
+ *                    while BSY = 1 truncates that last frame.
  */
-uint8_t SPI_SendDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint32_t Len);
+Status_t SPI_SendDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint32_t Len);
 
 /*********************************************************************
  * @fn                SPI_ReceiveDataIT
@@ -373,17 +385,17 @@ uint8_t SPI_SendDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint32_t Le
  * @param[in]         pRxBuffer: destination buffer, kept by the driver until the last byte
  * @param[in]         Len: number of bytes to receive, must be even while DFF = 1
  *
- * @return            Previous RxState: SPI_READY when not busy, or SPI_BUSY_IN_RX when a
- *                    reception is already running or the handle / port is NULL. Also
- *                    SPI_BUSY_IN_RX for an empty request: Len 0, a NULL buffer or an odd Len
- *                    while DFF = 1.
+ * @return            STATUS_OK when the interrupt receive started, STATUS_BUSY when a
+ *                    receive is already active, STATUS_INVALID_PARAM on invalid handle,
+ *                    port, buffer, length, or partial frame, or another STATUS_* from
+ *                    enabling the interrupt.
  *
  * @Note              With DFF = 1 the bytes are unpacked in pairs the way SPI_ReceiveData
  *                    documents it. In full duplex the application has to keep the clock running
  *                    with its own writes to DR, otherwise RXNE never becomes set and the
  *                    reception stays open until SPI_CloseReception.
  */
-uint8_t SPI_ReceiveDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pRxBuffer, uint32_t Len);
+Status_t SPI_ReceiveDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pRxBuffer, uint32_t Len);
 
 /*********************************************************************
  * @fn                SPI_Transfer
@@ -406,7 +418,7 @@ uint8_t SPI_ReceiveDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pRxBuffer, uint32_t
  * @param[in]         pRxBuffer: bytes to receive into, or NULL for TX-only
  * @param[in]         Len: number of bytes to transfer in each direction
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or
  *                    port, on a length of 0, when both buffers are NULL, or if
  *                    either direction is already busy.
  *
@@ -426,13 +438,13 @@ Status_t SPI_Transfer(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint8_t *pRx
  *
  * @param[in]         pSPIHandle: handle whose transmission is being closed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or port
  *
  * @Note              Only the interrupt is stopped: bytes already handed to DR are still shifted
  *                    out and SPE is left untouched, so the peripheral stays enabled. To end the
  *                    traffic on the wire as well, wait for SPI_BUSY_FLAG to read FLAG_RESET and
  *                    then clear SPE with SPI_PeripheralControl. A NULL handle or port returns
- *                    STATUS_ERROR and changes nothing.
+ *                    STATUS_INVALID_PARAM and changes nothing.
  */
 Status_t SPI_CloseTransmission(SPI_Handle_t *pSPIHandle);
 
@@ -445,12 +457,12 @@ Status_t SPI_CloseTransmission(SPI_Handle_t *pSPIHandle);
  *
  * @param[in]         pSPIHandle: handle whose reception is being closed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or port
  *
  * @Note              Only the interrupt is stopped: a byte that already reached DR stays in it
  *                    and SPE is left untouched, so the peripheral stays enabled and a later
  *                    SPI_ReceiveData would return that leftover byte. A NULL handle or port
- *                    returns STATUS_ERROR and changes nothing.
+ *                    returns STATUS_INVALID_PARAM and changes nothing.
  */
 Status_t SPI_CloseReception(SPI_Handle_t *pSPIHandle);
 
@@ -461,10 +473,11 @@ Status_t SPI_CloseReception(SPI_Handle_t *pSPIHandle);
  *                    (RXDMAEN) and transmit (TXDMAEN) in CR2. Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         RxOrDi: ENABLE sets RXDMAEN, any other value clears it
- * @param[in]         TxOrDi: ENABLE sets TXDMAEN, any other value clears it
+ * @param[in]         RxOrDi: ENABLE sets RXDMAEN, DISABLE clears it; any other value is rejected
+ * @param[in]         TxOrDi: ENABLE sets TXDMAEN, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid RxOrDi/TxOrDi
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -480,7 +493,7 @@ Status_t SPI_DMAEnable(SPI_RegDef_t *pSPIx, uint8_t RxOrDi, uint8_t TxOrDi);
  * @param[in]         pSPIx: base address of the SPI peripheral (SPI1 ... SPI4)
  * @param[in]         Polynomial: CRC polynomial, 0 to 0xFFFF
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or a Polynomial above
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port or a Polynomial above
  *                    0xFFFF
  *
  * @Note              CRCPR is 16 bits wide; a longer value would be truncated into a different
@@ -497,10 +510,11 @@ Status_t SPI_SetCRCPolynomial(SPI_RegDef_t *pSPIx, uint32_t Polynomial);
  *                    CRC (CRCNEXT). Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE turns CRC on, any other value turns it off
- * @param[in]         NextFrameAsCRC: if set, the next transmitted frame is the CRC
+ * @param[in]         EnorDi: ENABLE turns CRC on, DISABLE turns it off; any other value is rejected
+ * @param[in]         NextFrameAsCRC: ENABLE or DISABLE; ENABLE marks the next frame as CRC
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi/NextFrameAsCRC
  *
  * @Note              CRCEN and CRCNEXT are CR1 bits on the STM32F446; CR2 has no CRC control.
  *                    The polynomial is written with SPI_SetCRCPolynomial, and CRC is only valid
@@ -515,9 +529,11 @@ Status_t SPI_CRCConfig(SPI_RegDef_t *pSPIx, uint8_t EnorDi, uint8_t NextFrameAsC
  *                    Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE selects TI mode, any other value selects Motorola mode
+ * @param[in]         EnorDi: ENABLE selects TI mode, DISABLE selects Motorola mode; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              TI mode must be configured while SPE is cleared.
  *                    A NULL port is ignored.
@@ -562,6 +578,22 @@ void SPI_IRQHandling(SPI_Handle_t *pHandle);
 void SPI_ApplicationEventCallback(SPI_Handle_t *pSPIHandle, uint8_t AppEv);
 
 /*********************************************************************
+ * @fn                SPI_RegisterEventCallback
+ *
+ * @brief             Registers a per-handle event callback with its user context.
+ *                    Pass NULL to fall back to the weak SPI_ApplicationEventCallback.
+ *                    The callback runs in ISR context and must be short and ISR-safe.
+ *
+ * @param[in]         pSPIHandle: handle with a valid SPI instance
+ * @param[in]         pCallback: callback, or NULL to use the weak callback
+ * @param[in]         pUserContext: context passed first to pCallback
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid handle
+ */
+Status_t SPI_RegisterEventCallback(SPI_Handle_t *pSPIHandle, SPI_EventCallback_t pCallback,
+	void *pUserContext);
+
+/*********************************************************************
  * @fn                SPI_ClearFlag
  *
  * @brief             Clears the requested flags in SR through the shared ClearFlag primitive.
@@ -572,7 +604,7 @@ void SPI_ApplicationEventCallback(SPI_Handle_t *pSPIHandle, uint8_t AppEv);
  * @param[in]         pSPIx: base address of the SPI peripheral (SPI1 ... SPI4)
  * @param[in]         Flag: SPI_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              TXE, RXNE and BSY are driven by the hardware and ignore the write; MODF,
  *                    CRCERR and FRE clear on a read of SR instead.
@@ -587,7 +619,7 @@ Status_t SPI_ClearFlag(SPI_RegDef_t *pSPIx, uint32_t Flag);
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              Reading DR discards the last received byte, so the application loses one
  *                    byte of the frame by design. A NULL port is ignored.

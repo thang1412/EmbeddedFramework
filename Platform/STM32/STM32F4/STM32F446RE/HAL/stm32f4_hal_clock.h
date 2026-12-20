@@ -46,7 +46,8 @@ typedef struct
 /**
  * @brief Initialize the STM32F446RE system clock from HSE and PLL.
  *
- * Validates the configuration, requires SYSCLK on HSI and no peripheral clock
+ * Validates the configuration (including exact integer PLL/bus division so the
+ * read-back frequencies are exact), requires SYSCLK on HSI and no peripheral clock
  * enabled, enables HSE (bypass or oscillator), configures the main PLL and
  * PLLQ, programs flash wait states and caches, sets AHB/APB prescalers, switches
  * SYSCLK to PLL, and verifies the read-back frequencies.

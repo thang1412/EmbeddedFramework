@@ -45,10 +45,11 @@ uint32_t Driver_GetVersion(void);
  *                    64-95 to ISER2/ICER2 and 96-127 to ISER3/ICER3. Blocking, no
  *                    interrupt involvement.
  *
- * @param[in]         IRQNumber: IRQ line to configure, 0 to 127; larger values are ignored
- * @param[in]         EnorDi: ENABLE sets the ISER bit, any other value sets the ICER bit
+ * @param[in]         IRQNumber: IRQ line to configure, 0 to 127
+ * @param[in]         EnorDi: ENABLE sets the ISER bit, DISABLE sets the ICER bit
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid IRQ number (> 127)
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a line above 127 or
+ *                    EnorDi other than ENABLE/DISABLE
  *
  * @Note              Shared by every peripheral driver; lives in common so no driver
  *                    owns NVIC logic that belongs to the Cortex-M4 core.
@@ -63,11 +64,11 @@ Status_t NVIC_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi);
  *                    the upper bits of the byte; only the byte of IRQNumber is written, so
  *                    the other three priorities of the same IPR byte are preserved. Blocking.
  *
- * @param[in]         IRQNumber: IRQ line to configure, 0 to 127; larger values are ignored
- * @param[in]         IRQPriority: priority, lower value means higher urgency (0 to 15);
- *                    larger values are ignored
+ * @param[in]         IRQNumber: IRQ line to configure, 0 to 127
+ * @param[in]         IRQPriority: priority, lower value means higher urgency (0 to 15)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid IRQ number (> 127)
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a line above 127 or a
+ *                    priority above 15
  */
 Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority);
 
@@ -85,13 +86,14 @@ Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority);
  *
  * @param[in]         reload: reload value for the SysTick counter, 1 to 0xFFFFFF
  *
- * @return            STATUS_OK on success, STATUS_ERROR when reload is 0 or above the 24-bit
- *                    LOAD field
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when reload is 0 or above the
+ *                    24-bit LOAD field
  *
  * @Note              LOAD is a 24-bit field, so a larger reload value would be truncated by the
  *                    hardware and the delay would be wrong; it is refused instead. The counter
  *                    runs from the core clock with the interrupt off, which is what
- *                    SysTick_DelayMs / _Us rely on.
+ *                    SysTick_DelayMs / _Us rely on. This driver owns SysTick while its delay
+ *                    helpers are in use; it is a startup/test helper, not a system timebase.
  */
 Status_t SysTick_Init(uint32_t reload);
 
@@ -135,7 +137,7 @@ void SysTick_DelayUs(uint32_t us);
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Mask: bit mask of the bits to set (1 = set)
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL
  *
  * @Note              No bounds check on Mask; callers must keep bits in
  *                    range of the target register width.
@@ -154,7 +156,7 @@ Status_t InsertBits(__vo uint32_t *pReg, uint32_t Mask);
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Mask: bit mask of the bits to clear (1 = clear)
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL
  *
  * @Note              No bounds check on Mask; callers must keep bits in
  *                    range of the target register width.
@@ -188,10 +190,11 @@ typedef struct
  * @param[in]         pTable: pointer to the driver table of PeriClock_t rows
  * @param[in]         Count: number of rows in pTable, must not be 0
  * @param[in]         pPeriph: base address of the peripheral instance to clock
- * @param[in]         EnorDi: ENABLE sets the enable bit, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets the enable bit, DISABLE clears it;
+ *                    any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTable or pPeriph, a Count
- *                    of 0, or a pPeriph that has no row in pTable
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pTable or pPeriph,
+ *                    a Count of 0, an invalid EnorDi, or a pPeriph that has no row in pTable
  *
  * @Note              An instance missing from the table is left untouched and reported, so a
  *                    peripheral that has no clock bit cannot silently run unclocked.
@@ -230,8 +233,8 @@ uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void
  * @param[in]         Count: number of rows in pTable, must not be 0
  * @param[in]         pPeriph: base address of the peripheral instance to reset
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTable or pPeriph, a Count
- *                    of 0, or a pPeriph that has no row in pTable
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pTable or pPeriph,
+ *                    a Count of 0, or a pPeriph that has no row in pTable
  *
  * @Note              The clock enable is not touched, the caller keeps what PeriClockControl
  *                    set. The peripheral has to be configured again to run after the reset.
@@ -248,11 +251,14 @@ Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPerip
  *
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Pos: bit position inside *pReg, never the bit mask itself
- * @param[in]         EnorDi: ENABLE sets the bit, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets the bit, DISABLE clears it; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL,
+ *                    Pos is outside 0..31, or EnorDi is not ENABLE/DISABLE
  *
- * @Note              No bounds check on Pos; callers must keep it inside the register width.
+ * @Note              Pos is validated against the 32-bit register width; an
+ *                    out-of-range position writes nothing.
  */
 Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi);
 
@@ -266,9 +272,11 @@ Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi);
  *
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Mask: bit mask of the bits to set or clear, several may be ORed
- * @param[in]         EnorDi: ENABLE sets the selected bits, any other value clears them
+ * @param[in]         EnorDi: ENABLE sets the selected bits, DISABLE clears them;
+ *                    any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL,
+ *                    Mask is 0, or EnorDi is not ENABLE/DISABLE
  *
  * @Note              PeriEnable takes a bit position and shifts it, so passing it a mask writes
  *                    every bit except the ones asked for; a multi-bit group belongs here.
@@ -293,13 +301,13 @@ Status_t PeriControlMask(__vo uint32_t *pReg, uint32_t Mask, uint8_t EnorDi);
  * @param[in]         Width: number of bits of the field, 1 to 32
  * @param[in]         Value: field value, must fit in Width bits
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pReg, a Width outside
- *                    1 to 32, a field that does not fit inside the 32-bit register, or a
- *                    Value that does not fit in Width bits
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pReg, a Width
+ *                    outside 1 to 32, a field that does not fit inside the 32-bit register,
+ *                    or a Value that does not fit in Width bits
  *
  * @Note              This is the shared primitive every driver uses for a field write, so
  *                    the REG &= ~(Mask << Pos); REG |= Value << Pos; pair exists only
- *                    there (check 7.51). It costs one bus access instead of two.
+ *                    there. It costs one bus access instead of two.
  */
 Status_t ModifyField(__vo uint32_t *pReg, uint32_t Pos, uint32_t Width, uint32_t Value);
 
@@ -339,9 +347,9 @@ uint8_t GetFlagStatus(__vo uint32_t *pSR, uint32_t FlagName);
  *                    inline &= ~ sequences.
  *
  * @param[in]         pSR: pointer to the status register to modify
- * @param[in]         FlagName: bit mask of the flag(s) to clear
+ * @param[in]         FlagName: non-zero bit mask of the flag(s) to clear
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pSR is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pSR is NULL or FlagName is 0
  *
  * @Note              Only correct on a register whose bits are cleared by writing 0 (rc_w0:
  *                    USART SR, I2C SR1, TIM SR, ADC SR). A register cleared by writing 1
@@ -361,12 +369,13 @@ Status_t ClearFlag(__vo uint32_t *pSR, uint32_t FlagName);
  * @param[in]         FlagName: bit mask of the flag(s) to wait for
  * @param[in]         Timeout: poll iterations to spend before giving up, 1 to UINT32_MAX
  *
- * @return            STATUS_OK when the flag is set, STATUS_ERROR on NULL pSR or Timeout 0,
- *                    STATUS_TIMEOUT when the budget ran out before the flag appeared
+ * @return            STATUS_OK when the flag is set, STATUS_INVALID_PARAM on NULL pSR,
+ *                    FlagName 0, or Timeout 0, STATUS_TIMEOUT when the budget ran out before
+ *                    the flag appeared
  *
  * @Note              One iteration is a few cycles, not a millisecond, so a driver names its
- *                    budget after that unit (SPI_BUSY_TIMEOUT_LOOPS). Without a budget a
- *                    missing flag hangs the CPU with no way back (check 7.55).
+ *                    budget after that unit (SPI_TIMEOUT_LOOPS). Without a bounded budget a
+ *                    missing flag hangs the CPU with no way back.
  */
 Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout);
 
@@ -380,8 +389,9 @@ Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
  * @param[in]         FlagName: bit mask of the flag(s) to wait to fall
  * @param[in]         Timeout: poll iterations to spend before giving up, 1 to UINT32_MAX
  *
- * @return            STATUS_OK when the flag is clear, STATUS_ERROR on NULL pSR or Timeout 0,
- *                    STATUS_TIMEOUT when the budget ran out while the flag was still set
+ * @return            STATUS_OK when the flag is clear, STATUS_INVALID_PARAM on NULL pSR,
+ *                    FlagName 0, or Timeout 0, STATUS_TIMEOUT when the budget ran out while
+ *                    the flag was still set
  *
  * @Note              Use this for a flag that is cleared by hardware, such as SPI_SR BSY
  *                    after SPE drops; waiting for it to be set instead would return at once.
@@ -405,7 +415,7 @@ Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeou
  */
 static inline void __ISB(void)
 {
-	__asm volatile ("isb 0xF" : : : "memory");
+	STM32F446_ASM_ISB();
 }
 
 /*********************************************************************
@@ -422,7 +432,7 @@ static inline void __ISB(void)
  */
 static inline void __DSB(void)
 {
-	__asm volatile ("dsb 0xF" : : : "memory");
+	STM32F446_ASM_DSB();
 }
 
 /*********************************************************************
@@ -437,7 +447,7 @@ static inline void __DSB(void)
  */
 static inline void __DMB(void)
 {
-	__asm volatile ("dmb 0xF" : : : "memory");
+	STM32F446_ASM_DMB();
 }
 
 /*
@@ -532,13 +542,13 @@ static inline uint32_t BitBandGet(uint32_t addr, uint32_t bit)
 }
 
 /*********************************************************************
- * @fn                EnterCriticalSection
+ * @fn                Driver_EnterCriticalSection
  *
  * @brief             Disables interrupts by setting PRIMASK and returns
  *                    the previous PRIMASK value so the caller can restore
- *                    it with ExitCriticalSection. Nestable: every call
- *                    increments a nesting counter, so an outer section
- *                    stays masked until the matching number of exits.
+ *                    it with Driver_ExitCriticalSection. Nestable: every
+ *                    call increments a private nesting counter, so an outer
+ *                    section stays masked until the matching number of exits.
  *                    Use to protect shared driver state from ISR preemption.
  *
  * @return            Previous PRIMASK value (1 if interrupts were already
@@ -546,37 +556,37 @@ static inline uint32_t BitBandGet(uint32_t addr, uint32_t bit)
  *
  * @Note              Called with interrupts enabled or disabled. The
  *                    returned value is opaque: pass it straight to
- *                    ExitCriticalSection, never inspect it.
+ *                    Driver_ExitCriticalSection, never inspect it.
  */
-uint32_t EnterCriticalSection(void);
+uint32_t Driver_EnterCriticalSection(void);
 
 /*********************************************************************
- * @fn                ExitCriticalSection
+ * @fn                Driver_ExitCriticalSection
  *
  * @brief             Restores PRIMASK to the value returned by the
- *                    matching EnterCriticalSection. Decrements the
+ *                    matching Driver_EnterCriticalSection. Decrements the
  *                    nesting counter; interrupts are re-enabled only
  *                    when the counter reaches zero.
  *
  * @param[in]         Primask: value previously returned by
- *                    EnterCriticalSection
+ *                    Driver_EnterCriticalSection
  *
  * @return            None
  *
  * @Note              Must be called once for every successful
- *                    EnterCriticalSection call, in LIFO order.
+ *                    Driver_EnterCriticalSection call, in LIFO order.
  */
-void ExitCriticalSection(uint32_t Primask);
+void Driver_ExitCriticalSection(uint32_t Primask);
 
 /*********************************************************************
  * @fn                PeriphDeInitAll
  *
  * @brief             De-initialises every peripheral clock and reset block:
- *                    disables all peripheral clocks in RCC_AHB1ENR,
- *                    RCC_APB1ENR and RCC_APB2ENR, then pulses every reset
- *                    bit so all peripherals return to their reset state.
- *                    Intended for system reset / bootloader entry.
- *                    Blocking.
+ *                    disables all peripheral clocks in RCC_AHB1ENR, RCC_AHB2ENR,
+ *                    RCC_AHB3ENR, RCC_APB1ENR and RCC_APB2ENR, clears the matching
+ *                    low-power enable registers, then pulses every reset bit on
+ *                    those buses so all peripherals return to their reset state.
+ *                    Intended for system reset / bootloader entry. Blocking.
  *
  * @return            STATUS_OK.
  */
@@ -609,7 +619,7 @@ Status_t PeriphDeInitAll(void);
  * @param[in]         pPeriph: base address of the peripheral instance
  * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
  *
- * @return            STATUS_OK / STATUS_ERROR from PeriClockControl
+ * @return            STATUS_OK or a status from PeriClockControl
  */
 #define PERIPH_CLOCK_CONTROL(Table,		pPeriph, EnorDi) \
 										PeriClockControl(Table, sizeof(Table) / sizeof((Table)[0]), pPeriph, EnorDi)
@@ -625,7 +635,7 @@ Status_t PeriphDeInitAll(void);
  * @param[in]         Table: name of the driver's PeriClock_t array
  * @param[in]         pPeriph: base address of the peripheral instance
  *
- * @return            STATUS_OK / STATUS_ERROR from PeriReset
+ * @return            STATUS_OK or a status from PeriReset
  */
 #define PERIPH_RESET(Table,		pPeriph) \
 								PeriReset(Table, sizeof(Table) / sizeof((Table)[0]), (const void *)(pPeriph))

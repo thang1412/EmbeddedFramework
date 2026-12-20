@@ -6,10 +6,14 @@
 
 #include "stm32f446xx_usart_driver.h"
 
+#include <stdbool.h>
+
 static void usart_txe_interrupt_handle(USART_Handle_t *pUSARTHandle);
 static void usart_tc_interrupt_handle(USART_Handle_t *pUSARTHandle);
-static void usart_rxne_interrupt_handle(USART_Handle_t *pUSARTHandle);
+static bool usart_rxne_interrupt_handle(USART_Handle_t *pUSARTHandle);
 static uint32_t usart_frame_bytes(const USART_Handle_t *pUSARTHandle);
+static bool usart_instance_valid(const USART_RegDef_t *pUSARTx);
+static void usart_notify(USART_Handle_t *pUSARTHandle, uint8_t AppEv);
 static void usart_write_frame(USART_Handle_t *pUSARTHandle, const uint8_t *pBuffer);
 static void usart_read_frame(USART_Handle_t *pUSARTHandle, uint8_t *pBuffer);
 
@@ -28,9 +32,9 @@ static const PeriClock_t USART_ClockTable[] =
 Status_t USART_PeriClockControl(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return PERIPH_CLOCK_CONTROL(USART_ClockTable, pUSARTx, EnorDi);
@@ -44,21 +48,22 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 	// range-checked against its macro group, so an out-of-range value cannot silently become
 	// a different configuration through the masks and if-chains below; a baud rate of 0 is
 	// refused by USART_SetBaudRate and would leave BRR unprogrammed
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL) ||
-			(pUSARTHandle->USART_Config.USART_Baud == 0) ||
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(pUSARTHandle->USART_Config.USART_Baud == 0U) ||
 			(pUSARTHandle->USART_Config.USART_Mode > USART_MODE_TXRX) ||
 			(pUSARTHandle->USART_Config.USART_NoOfStopBits > USART_STOPBITS_1_5) ||
 			(pUSARTHandle->USART_Config.USART_WordLength > USART_WORDLEN_9BITS) ||
 			(pUSARTHandle->USART_Config.USART_ParityControl > USART_PARITY_EN_ODD) ||
 			(pUSARTHandle->USART_Config.USART_HWFlowControl > USART_HW_FLOW_CTRL_CTS_RTS))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. The clock has to run before any register of the peripheral is written
-	if (USART_PeriClockControl(pUSARTHandle->pUSARTx, ENABLE) != STATUS_OK)
+	ret = USART_PeriClockControl(pUSARTHandle->pUSARTx, ENABLE);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//2. Disable the peripheral first: UE gates the write access to CR1 (word length, parity),
@@ -67,7 +72,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_UE, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//3. Drop what a previous session left in the handle: a still-busy TxBusyState or RxBusyState
@@ -127,7 +132,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 		pUSARTHandle->USART_Config.USART_NoOfStopBits & 0x03);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//8. CR3: hardware flow control. CTSE gates the transmitter, RTSE drives nRTS
@@ -136,7 +141,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 		(pUSARTHandle->USART_Config.USART_HWFlowControl == USART_HW_FLOW_CTRL_CTS_RTS) ? ENABLE : DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	ret = ModifyField(&pUSARTHandle->pUSARTx->CR3, USART_CR3_RTSE, 1U,
@@ -144,7 +149,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 		(pUSARTHandle->USART_Config.USART_HWFlowControl == USART_HW_FLOW_CTRL_CTS_RTS) ? ENABLE : DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//9. BRR: program the baud rate from the current OVER8 setting (0 by default). UE is already
@@ -154,10 +159,9 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle)
 
 Status_t USART_DeInit(USART_RegDef_t *pUSARTx)
 {
-	// a NULL port has no row in the table, so the boundary is validated here
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// the reset leaves every register of the instance at its reset value; the clock enable is
@@ -165,71 +169,115 @@ Status_t USART_DeInit(USART_RegDef_t *pUSARTx)
 	return PERIPH_RESET(USART_ClockTable, pUSARTx);
 }
 
+Status_t USART_ComputeBRR(uint32_t PclkHz, uint32_t BaudRate, uint8_t OVER8, uint32_t *pBRR)
+{
+	uint64_t usartdiv_x100;
+	uint64_t mantissa;
+	uint64_t fraction;
+	uint8_t over8;
+
+	if ((PclkHz == 0U) || (BaudRate == 0U) || (pBRR == NULL) ||
+			((OVER8 != 0U) && (OVER8 != 1U)))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	over8 = (OVER8 != 0U) ? 1U : 0U;
+
+	// USARTDIV is computed in hundredths with 64-bit intermediate math:
+	// OVER8=0: USARTDIV = fCK / (16 * baud) -> x100 = 25 * fCK / (4 * baud)
+	// OVER8=1: USARTDIV = fCK / ( 8 * baud) -> x100 = 25 * fCK / (2 * baud)
+	if (over8 != 0U)
+	{
+		usartdiv_x100 = ((uint64_t)PclkHz * 25U) / ((uint64_t)BaudRate * 2U);
+	}
+	else
+	{
+		usartdiv_x100 = ((uint64_t)PclkHz * 25U) / ((uint64_t)BaudRate * 4U);
+	}
+
+	// Whole and fractional parts, rounded to nearest with carry into the mantissa.
+	mantissa = usartdiv_x100 / 100U;
+	fraction = usartdiv_x100 % 100U;
+	if (over8 != 0U)
+	{
+		fraction = ((fraction * 8U) + 50U) / 100U;
+		if (fraction >= 8U)
+		{
+			mantissa++;
+			fraction = 0U;
+		}
+	}
+	else
+	{
+		fraction = ((fraction * 16U) + 50U) / 100U;
+		if (fraction >= 16U)
+		{
+			mantissa++;
+			fraction = 0U;
+		}
+	}
+
+	if ((mantissa == 0U) || (mantissa > 0x0FFFU))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	*pBRR = ((uint32_t)mantissa << USART_BRR_DIV_MANTISSA) | (uint32_t)fraction;
+	return STATUS_OK;
+}
+
 Status_t USART_SetBaudRate(USART_RegDef_t *pUSARTx, uint32_t BaudRate)
 {
-	uint32_t PCLKx;
-	uint32_t usartdiv;
-	uint32_t M_part, F_part;
-	uint32_t tempreg = 0;
+	uint32_t pclk;
+	uint32_t brr;
+	uint8_t over8;
+	Status_t ret;
 
-	// input validation: a NULL port or a baud rate of 0 is refused
-	if ((pUSARTx == NULL) || (BaudRate == 0))
+	if (!usart_instance_valid(pUSARTx) || (BaudRate == 0U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	// BRR may only be written while the peripheral is disabled (UE = 0).
+	if ((pUSARTx->CR1 & (1U << USART_CR1_UE)) != 0U)
+	{
+		return STATUS_BUSY;
+	}
+
+	if ((pUSARTx == USART1) || (pUSARTx == USART6))
+	{
+		pclk = RCC_GetPCLK2Value();
+	}
+	else
+	{
+		pclk = RCC_GetPCLK1Value();
+	}
+
+	if (pclk == 0U)
 	{
 		return STATUS_ERROR;
 	}
 
-	//1. USART1 and USART6 hang on APB2, every other instance on APB1
-	if (pUSARTx == USART1 || pUSARTx == USART6)
+	over8 = ((pUSARTx->CR1 & (1U << USART_CR1_OVER8)) != 0U) ? 1U : 0U;
+	ret = USART_ComputeBRR(pclk, BaudRate, over8, &brr);
+	if (ret != STATUS_OK)
 	{
-		PCLKx = RCC_GetPCLK2Value();
-	}
-	else
-	{
-		PCLKx = RCC_GetPCLK1Value();
+		return ret;
 	}
 
-	//2. USARTDIV is computed x100 in integer math, x8 for OVER8 = 1 and x4 for OVER8 = 0, so the
-	// fraction can be rounded to whole percent below without any floating point
-	if (pUSARTx->CR1 & (1U << USART_CR1_OVER8))
-	{
-		usartdiv = (25 * PCLKx) / (2 * BaudRate);
-	}
-	else
-	{
-		usartdiv = (25 * PCLKx) / (4 * BaudRate);
-	}
-
-	//3. The mantissa is the whole part of the x100 divider
-	M_part = usartdiv / 100;
-	tempreg |= M_part << USART_BRR_DIV_MANTISSA;
-
-	//4. The fraction is the remainder, scaled to the OVER8 sample count and rounded to nearest
-	F_part = usartdiv - (M_part * 100);
-	if (pUSARTx->CR1 & (1U << USART_CR1_OVER8))
-	{
-		F_part = (((F_part * 8) + 50) / 100) & 0x07;
-	}
-	else
-	{
-		F_part = (((F_part * 16) + 50) / 100) & 0x0F;
-	}
-
-	tempreg |= F_part;
-
-	pUSARTx->BRR = tempreg;
-
+	pUSARTx->BRR = brr;
 	return STATUS_OK;
 }
 
 Status_t USART_PeripheralControl(USART_RegDef_t *pUSARTx, uint8_t EnOrDi)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR1, USART_CR1_UE, EnOrDi);
-	return STATUS_OK;
+	return PeriEnable(&pUSARTx->CR1, USART_CR1_UE, EnOrDi);
 }
 
 Status_t USART_SendData(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32_t Len)
@@ -238,25 +286,27 @@ Status_t USART_SendData(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32
 
 	// a NULL handle, port or buffer or Len 0 is refused: the final TC wait would never end
 	// without a frame
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL) || (pTxBuffer == NULL) ||
-			(Len == 0U))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(pTxBuffer == NULL) || (Len == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// a 9-bit frame without parity takes two buffer bytes, so an odd Len leaves half a frame
 	width = usart_frame_bytes(pUSARTHandle);
 	if ((Len % width) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	while (Len > 0)
+	while (Len > 0U)
 	{
 		//1. wait until TXE is set; a peripheral that never empties DR reports instead of hanging
-		if (WaitForFlagSet(&pUSARTHandle->pUSARTx->SR, USART_FLAG_TXE, USART_TIMEOUT_LOOPS) != STATUS_OK)
+		Status_t ret = WaitForFlagSet(&pUSARTHandle->pUSARTx->SR, USART_FLAG_TXE,
+			USART_TIMEOUT_LOOPS);
+		if (ret != STATUS_OK)
 		{
-			return STATUS_TIMEOUT;
+			return ret;
 		}
 
 		//2. hand the next frame to DR
@@ -265,8 +315,7 @@ Status_t USART_SendData(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32
 		Len -= width;
 	}
 
-	//3. wait until TC is set, so the last frame has fully left the shift register; the budget
-	// keeps a transmitter that never completes a frame from hanging the CPU
+	//3. wait until TC is set, so the last frame has fully left the shift register
 	return WaitForFlagSet(&pUSARTHandle->pUSARTx->SR, USART_FLAG_TC, USART_TIMEOUT_LOOPS);
 }
 
@@ -275,24 +324,25 @@ Status_t USART_ReceiveData(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uin
 	uint32_t width;
 
 	// a NULL handle, port or buffer or Len 0 is refused
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL) || (pRxBuffer == NULL) ||
-			(Len == 0U))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(pRxBuffer == NULL) || (Len == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	width = usart_frame_bytes(pUSARTHandle);
 	if ((Len % width) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	while (Len > 0)
+	while (Len > 0U)
 	{
 		//1. wait until RXNE is set; a silent line never flags, so the wait is bounded
-		if (WaitForFlagSet(&pUSARTHandle->pUSARTx->SR, USART_FLAG_RXNE, USART_TIMEOUT_LOOPS) != STATUS_OK)
+		Status_t ret = WaitForFlagSet(&pUSARTHandle->pUSARTx->SR, USART_FLAG_RXNE, USART_TIMEOUT_LOOPS);
+		if (ret != STATUS_OK)
 		{
-			return STATUS_TIMEOUT;
+			return ret;
 		}
 
 		//2. unpack the frame from DR into the buffer
@@ -304,165 +354,132 @@ Status_t USART_ReceiveData(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uin
 	return STATUS_OK;
 }
 
-uint8_t USART_SendDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32_t Len)
+Status_t USART_SendDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32_t Len)
 {
 	uint32_t width;
-	uint8_t txstate;
-	uint8_t len_valid;
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port is refused the way a busy one is, before anything is dereferenced
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(pTxBuffer == NULL) || (Len == 0U))
 	{
-		return USART_BUSY_IN_TX;
+		return STATUS_INVALID_PARAM;
 	}
 
-	txstate = pUSARTHandle->TxBusyState;
 	width = usart_frame_bytes(pUSARTHandle);
-
-	// an empty or invalid start is refused: Len 0, a NULL buffer, or a Len that does not fill
-	// whole frames
-	len_valid = ((Len > 0U) && (pTxBuffer != NULL) && ((Len % width) == 0U));
-
-	if ((txstate != USART_BUSY_IN_TX) && len_valid)
+	if ((Len % width) != 0U)
 	{
-		//1. remember the buffer and its length in the handle, the ISR moves the bytes from here
-		pUSARTHandle->pTxBuffer = pTxBuffer;
-		pUSARTHandle->TxLen = Len;
-
-		//2. mark the state busy in transmission, so no other code can take over the same USART
-		// peripheral until the transmission is over
-		pUSARTHandle->TxBusyState = USART_BUSY_IN_TX;
-
-		//3. enable TXEIE and TCIE to get an interrupt when DR is empty and when the last frame
-		// has fully left the shift register, which is what closes the transfer
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TXEIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return txstate;
-		}
-
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return txstate;
-		}
+		return STATUS_INVALID_PARAM;
 	}
 
-	return txstate;
+	primask = Driver_EnterCriticalSection();
+	if (pUSARTHandle->TxBusyState == USART_BUSY_IN_TX)
+	{
+		Driver_ExitCriticalSection(primask);
+		return STATUS_BUSY;
+	}
+
+	//1. stage the transfer in the handle before any interrupt can see it
+	pUSARTHandle->pTxBuffer = pTxBuffer;
+	pUSARTHandle->TxLen = Len;
+	pUSARTHandle->TxBusyState = USART_BUSY_IN_TX;
+
+	//2. enable TXEIE and TCIE; roll the staged transfer back if either write fails
+	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TXEIE, ENABLE);
+	if (ret == STATUS_OK)
+	{
+		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, ENABLE);
+	}
+	if (ret != STATUS_OK)
+	{
+		(void)PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TXEIE, DISABLE);
+		(void)PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, DISABLE);
+		pUSARTHandle->TxBusyState = USART_READY;
+		pUSARTHandle->pTxBuffer = NULL;
+		pUSARTHandle->TxLen = 0U;
+	}
+
+	Driver_ExitCriticalSection(primask);
+	return ret;
 }
 
-uint8_t USART_ReceiveDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uint32_t Len)
+Status_t USART_ReceiveDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uint32_t Len)
 {
 	uint32_t width;
-	uint8_t rxstate;
-	uint8_t len_valid;
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port is refused the way a busy one is, before anything is dereferenced
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(pRxBuffer == NULL) || (Len == 0U))
 	{
-		return USART_BUSY_IN_RX;
+		return STATUS_INVALID_PARAM;
 	}
 
-	rxstate = pUSARTHandle->RxBusyState;
 	width = usart_frame_bytes(pUSARTHandle);
-
-	// an empty or invalid start is refused, the same way USART_SendDataIT refuses one
-	len_valid = ((Len > 0U) && (pRxBuffer != NULL) && ((Len % width) == 0U));
-
-	if ((rxstate != USART_BUSY_IN_RX) && len_valid)
+	if ((Len % width) != 0U)
 	{
-		//1. remember the buffer and its length in the handle, the ISR fills it from here
-		pUSARTHandle->pRxBuffer = pRxBuffer;
-		pUSARTHandle->RxLen = Len;
-
-		//2. mark the state busy in reception, so no other code can take over the same USART
-		// peripheral until the reception is over
-		pUSARTHandle->RxBusyState = USART_BUSY_IN_RX;
-
-		//3. enable RXNEIE to get an interrupt whenever RXNE is set in SR
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_RXNEIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return rxstate;
-		}
+		return STATUS_INVALID_PARAM;
 	}
 
-	return rxstate;
+	primask = Driver_EnterCriticalSection();
+	if (pUSARTHandle->RxBusyState == USART_BUSY_IN_RX)
+	{
+		Driver_ExitCriticalSection(primask);
+		return STATUS_BUSY;
+	}
+
+	pUSARTHandle->pRxBuffer = pRxBuffer;
+	pUSARTHandle->RxLen = Len;
+	pUSARTHandle->RxBusyState = USART_BUSY_IN_RX;
+
+	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_RXNEIE, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		pUSARTHandle->RxBusyState = USART_READY;
+		pUSARTHandle->pRxBuffer = NULL;
+		pUSARTHandle->RxLen = 0U;
+	}
+
+	Driver_ExitCriticalSection(primask);
+	return ret;
 }
 
 Status_t USART_SendReceive(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint8_t *pRxBuffer,
 	uint32_t Len)
 {
-	uint32_t width;
 	Status_t ret;
 
-	// validate before touching anything
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL) || (Len == 0U) ||
-		((pTxBuffer == NULL) && (pRxBuffer == NULL)))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx) ||
+			(Len == 0U) || ((pTxBuffer == NULL) && (pRxBuffer == NULL)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	if ((pUSARTHandle->TxBusyState == USART_BUSY_IN_TX) ||
-		(pUSARTHandle->RxBusyState == USART_BUSY_IN_RX))
+	if ((Len % usart_frame_bytes(pUSARTHandle)) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// 9-bit word length with no parity takes two bytes per frame; an odd count would leave a
-	// dangling half-frame
-	width = usart_frame_bytes(pUSARTHandle);
-	if ((Len % width) != 0U)
-	{
-		return STATUS_ERROR;
-	}
-
-	// start the transmit direction (if any)
 	if (pTxBuffer != NULL)
 	{
-		pUSARTHandle->pTxBuffer = pTxBuffer;
-		pUSARTHandle->TxLen = Len;
-		pUSARTHandle->TxBusyState = USART_BUSY_IN_TX;
-
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TXEIE, ENABLE);
+		ret = USART_SendDataIT(pUSARTHandle, pTxBuffer, Len);
 		if (ret != STATUS_OK)
 		{
-			return STATUS_ERROR;
-		}
-
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return STATUS_ERROR;
+			return ret;
 		}
 	}
-	else
-	{
-		pUSARTHandle->pTxBuffer = NULL;
-		pUSARTHandle->TxLen = 0U;
-		pUSARTHandle->TxBusyState = USART_READY;
-	}
 
-	// start the receive direction (if any)
 	if (pRxBuffer != NULL)
 	{
-		pUSARTHandle->pRxBuffer = pRxBuffer;
-		pUSARTHandle->RxLen = Len;
-		pUSARTHandle->RxBusyState = USART_BUSY_IN_RX;
-
-		ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_RXNEIE, ENABLE);
+		ret = USART_ReceiveDataIT(pUSARTHandle, pRxBuffer, Len);
 		if (ret != STATUS_OK)
 		{
-			return STATUS_ERROR;
+			if (pTxBuffer != NULL)
+			{
+				(void)USART_CloseTransmission(pUSARTHandle);
+			}
+			return ret;
 		}
-	}
-	else
-	{
-		pUSARTHandle->pRxBuffer = NULL;
-		pUSARTHandle->RxLen = 0U;
-		pUSARTHandle->RxBusyState = USART_READY;
 	}
 
 	return STATUS_OK;
@@ -470,99 +487,102 @@ Status_t USART_SendReceive(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uin
 
 Status_t USART_CloseTransmission(USART_Handle_t *pUSARTHandle)
 {
+	uint32_t primask;
 	Status_t ret;
+	Status_t ret2;
 
-	// a NULL handle or port would fault on the first write to CR1, so the close is refused
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// TXEIE and TCIE together keep the interrupt transmit alive, so both go: a still-set TXE
-	// would re-enter the TXE handler and a still-set TC the TC handler with nothing to serve
+	primask = Driver_EnterCriticalSection();
 	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TXEIE, DISABLE);
-	if (ret != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, DISABLE);
-	if (ret != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
+	ret2 = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_TCIE, DISABLE);
 	pUSARTHandle->TxBusyState = USART_READY;
 	pUSARTHandle->pTxBuffer = NULL;
-	pUSARTHandle->TxLen = 0;
+	pUSARTHandle->TxLen = 0U;
+	Driver_ExitCriticalSection(primask);
 
-	return STATUS_OK;
+	if (ret == STATUS_OK)
+	{
+		ret = ret2;
+	}
+	return ret;
 }
 
 Status_t USART_CloseReception(USART_Handle_t *pUSARTHandle)
 {
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port would fault on the first write to CR1, so the close is refused
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// RXNEIE is what keeps a further byte from re-entering the RXNE handler
+	primask = Driver_EnterCriticalSection();
 	ret = PeriEnable(&pUSARTHandle->pUSARTx->CR1, USART_CR1_RXNEIE, DISABLE);
-		if (ret != STATUS_OK)
-		{
-			return STATUS_ERROR;
-		}
-
 	pUSARTHandle->RxBusyState = USART_READY;
 	pUSARTHandle->pRxBuffer = NULL;
-	pUSARTHandle->RxLen = 0;
+	pUSARTHandle->RxLen = 0U;
+	Driver_ExitCriticalSection(primask);
 
-	return STATUS_OK;
+	return ret;
 }
 
 Status_t USART_DMAEnable(USART_RegDef_t *pUSARTx, uint8_t RxOrDi, uint8_t TxOrDi)
 {
-	if (pUSARTx == NULL)
+	Status_t ret;
+
+	if (!usart_instance_valid(pUSARTx) ||
+			((RxOrDi != ENABLE) && (RxOrDi != DISABLE)) ||
+			((TxOrDi != ENABLE) && (TxOrDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR3, USART_CR3_DMAR, RxOrDi);
-	(void)PeriEnable(&pUSARTx->CR3, USART_CR3_DMAT, TxOrDi);
+	ret = PeriEnable(&pUSARTx->CR3, USART_CR3_DMAR, RxOrDi);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
 
-	return STATUS_OK;
+	ret = PeriEnable(&pUSARTx->CR3, USART_CR3_DMAT, TxOrDi);
+	if (ret != STATUS_OK)
+	{
+		(void)PeriEnable(&pUSARTx->CR3, USART_CR3_DMAR,
+			(RxOrDi == ENABLE) ? DISABLE : ENABLE);
+	}
+
+	return ret;
 }
 
 Status_t USART_AdvancedConfig(USART_RegDef_t *pUSARTx, uint8_t Mode)
 {
 	Status_t ret;
 
-	if ((pUSARTx == NULL) || (Mode > USART_ADVANCE_IRDA))
+	if (!usart_instance_valid(pUSARTx) || (Mode > USART_ADVANCE_IRDA))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// only one advanced mode can be active at a time, so every enable starts cleared; the two
-	// single-bit modes go through their own wrappers instead of repeating the bit here
 	ret = PeriEnable(&pUSARTx->CR2, USART_CR2_LINEN, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	ret = USART_SmartCardMode(pUSARTx, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	ret = USART_IRDAMode(pUSARTx, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	if (Mode == USART_ADVANCE_LIN)
@@ -585,53 +605,49 @@ Status_t USART_AdvancedConfig(USART_RegDef_t *pUSARTx, uint8_t Mode)
 
 Status_t USART_LINBreakDetectEnable(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR2, USART_CR2_LBDIE, EnorDi);
-	return STATUS_OK;
+	return PeriEnable(&pUSARTx->CR2, USART_CR2_LBDIE, EnorDi);
 }
 
 Status_t USART_SmartCardMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR3, USART_CR3_SCEN, EnorDi);
-	return STATUS_OK;
+	return PeriEnable(&pUSARTx->CR3, USART_CR3_SCEN, EnorDi);
 }
 
 Status_t USART_IRDAMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR3, USART_CR3_IREN, EnorDi);
-	return STATUS_OK;
+	return PeriEnable(&pUSARTx->CR3, USART_CR3_IREN, EnorDi);
 }
 
 Status_t USART_MultiprocessorWakeup(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pUSARTx->CR1, USART_CR1_RWU, EnorDi);
-	return STATUS_OK;
+	return PeriEnable(&pUSARTx->CR1, USART_CR1_RWU, EnorDi);
 }
 
 Status_t USART_LINBreakLengthConfig(USART_RegDef_t *pUSARTx, uint8_t Length)
 {
-	if ((pUSARTx == NULL) || (Length > 1U))
+	if (!usart_instance_valid(pUSARTx) || (Length > 1U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return PeriEnable(&pUSARTx->CR2, USART_CR2_LBDL, (Length != 0U) ? ENABLE : DISABLE);
@@ -639,9 +655,9 @@ Status_t USART_LINBreakLengthConfig(USART_RegDef_t *pUSARTx, uint8_t Length)
 
 Status_t USART_GuardTimeConfig(USART_RegDef_t *pUSARTx, uint8_t GuardTime)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return ModifyField(&pUSARTx->GTPR, USART_GTPR_GT, 8U, GuardTime);
@@ -649,9 +665,9 @@ Status_t USART_GuardTimeConfig(USART_RegDef_t *pUSARTx, uint8_t GuardTime)
 
 Status_t USART_PrescalerConfig(USART_RegDef_t *pUSARTx, uint8_t Prescaler)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return ModifyField(&pUSARTx->GTPR, USART_GTPR_PSC, 8U, Prescaler);
@@ -659,99 +675,101 @@ Status_t USART_PrescalerConfig(USART_RegDef_t *pUSARTx, uint8_t Prescaler)
 
 void USART_IRQHandling(USART_Handle_t *pUSARTHandle)
 {
-	uint32_t temp1, temp2;
+	USART_RegDef_t *pUSARTx;
+	uint32_t sr;
+	uint32_t cr1;
+	uint32_t cr2;
+	uint32_t cr3;
+	uint32_t errors;
+	bool dr_read = false;
 
-	// a NULL handle or port would fault on the first read of SR, so the interrupt is ignored
-	if ((pUSARTHandle == NULL) || (pUSARTHandle->pUSARTx == NULL))
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx))
 	{
 		return;
 	}
 
-	//1. TC: only serviced while TCIE is set, closes the interrupt transmit
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_TC;
-	temp2 = pUSARTHandle->pUSARTx->CR1 & (1U << USART_CR1_TCIE);
-	if (temp1 && temp2)
+	pUSARTx = pUSARTHandle->pUSARTx;
+	sr = pUSARTx->SR;
+	cr1 = pUSARTx->CR1;
+	cr2 = pUSARTx->CR2;
+	cr3 = pUSARTx->CR3;
+
+	//1. Report errors from the SR snapshot before any DR read clears PE/FE/NE/ORE.
+	// RXNEIE enables ORE; EIE enables PE/FE/NE and ORE when RXNEIE is clear.
+	errors = sr & (USART_FLAG_PE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_ORE);
+	if ((sr & USART_FLAG_ORE) != 0U)
+	{
+		if (((cr1 & (1U << USART_CR1_RXNEIE)) != 0U) || ((cr3 & (1U << USART_CR3_EIE)) != 0U))
+		{
+			usart_notify(pUSARTHandle, USART_ERR_ORE);
+		}
+	}
+
+	if ((cr3 & (1U << USART_CR3_EIE)) != 0U)
+	{
+		if ((sr & USART_FLAG_PE) != 0U)
+		{
+			usart_notify(pUSARTHandle, USART_EVENT_PE);
+		}
+
+		if ((sr & USART_FLAG_FE) != 0U)
+		{
+			usart_notify(pUSARTHandle, USART_ERR_FE);
+		}
+
+		if ((sr & USART_FLAG_NE) != 0U)
+		{
+			usart_notify(pUSARTHandle, USART_ERR_NE);
+		}
+	}
+
+	//2. TC: only serviced while TCIE is set, closes the interrupt transmit
+	if (((sr & USART_FLAG_TC) != 0U) && ((cr1 & (1U << USART_CR1_TCIE)) != 0U))
 	{
 		usart_tc_interrupt_handle(pUSARTHandle);
 	}
 
-	//2. TXE: only serviced while TXEIE is set, feeds the next frame of an interrupt transmit
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_TXE;
-	temp2 = pUSARTHandle->pUSARTx->CR1 & (1U << USART_CR1_TXEIE);
-	if (temp1 && temp2)
+	//3. TXE: only serviced while TXEIE is set, feeds the next frame
+	if (((sr & USART_FLAG_TXE) != 0U) && ((cr1 & (1U << USART_CR1_TXEIE)) != 0U))
 	{
 		usart_txe_interrupt_handle(pUSARTHandle);
 	}
 
-	//3. RXNE: only serviced while RXNEIE is set, fills the receive buffer
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_RXNE;
-	temp2 = pUSARTHandle->pUSARTx->CR1 & (1U << USART_CR1_RXNEIE);
-	if (temp1 && temp2)
+	//4. RXNE: the DR read clears RXNE and, after the SR read above, the error flags
+	if (((sr & USART_FLAG_RXNE) != 0U) && ((cr1 & (1U << USART_CR1_RXNEIE)) != 0U))
 	{
-		usart_rxne_interrupt_handle(pUSARTHandle);
+		dr_read = usart_rxne_interrupt_handle(pUSARTHandle);
 	}
 
-	//4. CTS: reported when the CTSE flow control is armed. Not applicable to UART4 and UART5
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_CTS;
-	temp2 = pUSARTHandle->pUSARTx->CR3 & (1U << USART_CR3_CTSE);
-	if (temp1 && temp2)
+	//5. If no DR read happened, clear error flags with the SR-then-DR sequence so an
+	// EIE-only error cannot re-enter the ISR forever.
+	if ((errors != 0U) && !dr_read)
 	{
-		(void)USART_ClearFlag(pUSARTHandle->pUSARTx, USART_FLAG_CTS);
-		USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_CTS);
+		(void)USART_ClearOREFlag(pUSARTx);
 	}
 
-	//5. IDLE: an idle line was detected. Cleared by a read of SR followed by a read of DR
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_IDLE;
-	temp2 = pUSARTHandle->pUSARTx->CR1 & (1U << USART_CR1_IDLEIE);
-	if (temp1 && temp2)
+	//6. IDLE is cleared by reading SR then DR. If RXNE did not consume DR, clear it here.
+	if (((sr & USART_FLAG_IDLE) != 0U) && ((cr1 & (1U << USART_CR1_IDLEIE)) != 0U))
 	{
-		(void)USART_ClearOREFlag(pUSARTHandle->pUSARTx);
-		USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_IDLE);
-	}
-
-	//6. ORE: the previous frame was overwritten before it was read. Reported and left set for the
-	// application to clear with USART_ClearOREFlag, a read of DR here would drop a byte it may
-	// still want
-	temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_ORE;
-	temp2 = pUSARTHandle->pUSARTx->CR1 & (1U << USART_CR1_RXNEIE);
-	if (temp1 && temp2)
-	{
-		USART_ApplicationEventCallback(pUSARTHandle, USART_ERR_ORE);
-	}
-
-	//7. PE, FE, NE: reported when the application has armed the error interrupt (EIE) itself
-	temp2 = pUSARTHandle->pUSARTx->CR3 & (1U << USART_CR3_EIE);
-	if (temp2)
-	{
-		temp1 = pUSARTHandle->pUSARTx->SR;
-		if (temp1 & USART_FLAG_PE)
+		if (!dr_read)
 		{
-			USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_PE);
+			(void)USART_ClearOREFlag(pUSARTx);
 		}
-
-		if (temp1 & USART_FLAG_FE)
-		{
-			USART_ApplicationEventCallback(pUSARTHandle, USART_ERR_FE);
-		}
-
-		if (temp1 & USART_FLAG_NE)
-		{
-			USART_ApplicationEventCallback(pUSARTHandle, USART_ERR_NE);
-		}
+		usart_notify(pUSARTHandle, USART_EVENT_IDLE);
 	}
 
-	//8. LBD: a line break was detected. Reported when the application has armed LBDIE itself,
-	// the way PE, FE and NE are reported for EIE. LBD is cleared with the read-SR write-SR
-	// sequence the RM requires, which is what ClearFlag does, so it cannot re-enter
-	temp2 = pUSARTHandle->pUSARTx->CR2 & (1U << USART_CR2_LBDIE);
-	if (temp2)
+	//7. CTS: reported when the CTSE flow control is armed. Not applicable to UART4 and UART5
+	if (((sr & USART_FLAG_CTS) != 0U) && ((cr3 & (1U << USART_CR3_CTSE)) != 0U))
 	{
-		temp1 = pUSARTHandle->pUSARTx->SR & USART_FLAG_LBD;
-		if (temp1)
-		{
-			(void)USART_ClearFlag(pUSARTHandle->pUSARTx, USART_FLAG_LBD);
-			USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_LBD);
-		}
+		(void)USART_ClearFlag(pUSARTx, USART_FLAG_CTS);
+		usart_notify(pUSARTHandle, USART_EVENT_CTS);
+	}
+
+	//8. LBD: line break detected; report once and clear the flag
+	if (((cr2 & (1U << USART_CR2_LBDIE)) != 0U) && ((sr & USART_FLAG_LBD) != 0U))
+	{
+		(void)USART_ClearFlag(pUSARTx, USART_FLAG_LBD);
+		usart_notify(pUSARTHandle, USART_EVENT_LBD);
 	}
 }
 
@@ -763,22 +781,47 @@ __weak void USART_ApplicationEventCallback(USART_Handle_t *pUSARTHandle, uint8_t
 	(void)AppEv;
 }
 
+Status_t USART_RegisterEventCallback(USART_Handle_t *pUSARTHandle,
+	USART_EventCallback_t pCallback, void *pUserContext)
+{
+	uint32_t primask;
+
+	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	primask = Driver_EnterCriticalSection();
+	pUSARTHandle->EventCallback = pCallback;
+	pUSARTHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
+	return STATUS_OK;
+}
+
 Status_t USART_ClearFlag(USART_RegDef_t *pUSARTx, uint32_t Flag)
 {
-	if (pUSARTx == NULL)
+	uint32_t writable;
+
+	if (!usart_instance_valid(pUSARTx) || (Flag == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// RXNE and TXE clear on a DR access; writing 0 to them has no effect, so they are masked out
-	return ClearFlag(&pUSARTx->SR, Flag & ~(USART_FLAG_RXNE | USART_FLAG_TXE));
+	writable = Flag & ~(USART_FLAG_RXNE | USART_FLAG_TXE);
+	if (writable == 0U)
+	{
+		return STATUS_OK;
+	}
+
+	return ClearFlag(&pUSARTx->SR, writable);
 }
 
 Status_t USART_ClearOREFlag(USART_RegDef_t *pUSARTx)
 {
-	if (pUSARTx == NULL)
+	if (!usart_instance_valid(pUSARTx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// A read of SR followed by a read of DR is the sequence the RM requires to clear ORE;
@@ -832,35 +875,41 @@ static void usart_tc_interrupt_handle(USART_Handle_t *pUSARTHandle)
 			(void)USART_CloseTransmission(pUSARTHandle);
 
 			//3. inform the application
-			USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_TX_CMPLT);
+			usart_notify(pUSARTHandle, USART_EVENT_TX_CMPLT);
 		}
 	}
 }
 
 /* @brief Handles RXNE: reads DR into the RX buffer, closes the reception at RxLen = 0. */
-static void usart_rxne_interrupt_handle(USART_Handle_t *pUSARTHandle)
+static bool usart_rxne_interrupt_handle(USART_Handle_t *pUSARTHandle)
 {
-	if (pUSARTHandle->RxBusyState == USART_BUSY_IN_RX)
+	bool dr_read = false;
+
+	if (pUSARTHandle->RxBusyState != USART_BUSY_IN_RX)
 	{
-		if (pUSARTHandle->RxLen > 0)
-		{
-			uint32_t width = usart_frame_bytes(pUSARTHandle);
-
-			usart_read_frame(pUSARTHandle, pUSARTHandle->pRxBuffer);
-			pUSARTHandle->pRxBuffer += width;
-			pUSARTHandle->RxLen -= width;
-		}
-
-		if (pUSARTHandle->RxLen == 0)
-		{
-			//1. stop RXNEIE so a further byte cannot re-enter this handler, and reset the
-			// handle, since the caller validated it
-			(void)USART_CloseReception(pUSARTHandle);
-
-			//2. report the end of the reception
-			USART_ApplicationEventCallback(pUSARTHandle, USART_EVENT_RX_CMPLT);
-		}
+		return false;
 	}
+
+	if (pUSARTHandle->RxLen > 0U)
+	{
+		uint32_t width = usart_frame_bytes(pUSARTHandle);
+
+		usart_read_frame(pUSARTHandle, pUSARTHandle->pRxBuffer);
+		pUSARTHandle->pRxBuffer += width;
+		pUSARTHandle->RxLen -= width;
+		dr_read = true;
+	}
+
+	if (pUSARTHandle->RxLen == 0U)
+	{
+		//1. stop RXNEIE so a further byte cannot re-enter this handler, and reset the handle
+		(void)USART_CloseReception(pUSARTHandle);
+
+		//2. report the end of the reception
+		usart_notify(pUSARTHandle, USART_EVENT_RX_CMPLT);
+	}
+
+	return dr_read;
 }
 
 /* @brief Returns how many buffer bytes one frame takes: two for a 9-bit frame without parity. */
@@ -920,5 +969,39 @@ static void usart_read_frame(USART_Handle_t *pUSARTHandle, uint8_t *pBuffer)
 	else
 	{
 		pBuffer[0] = (uint8_t)(pUSARTHandle->pUSARTx->DR & 0xFF);
+	}
+}
+
+/* @brief Reports whether pUSARTx names one of the six STM32F446 USART/UART instances. */
+static bool usart_instance_valid(const USART_RegDef_t *pUSARTx)
+{
+	uint32_t i;
+
+	if (pUSARTx == NULL)
+	{
+		return false;
+	}
+
+	for (i = 0U; i < (sizeof(USART_ClockTable) / sizeof(USART_ClockTable[0])); i++)
+	{
+		if (pUSARTx == (const USART_RegDef_t *)USART_ClockTable[i].pPeriph)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* @brief Dispatches an event to the registered callback or the weak fallback. */
+static void usart_notify(USART_Handle_t *pUSARTHandle, uint8_t AppEv)
+{
+	if (pUSARTHandle->EventCallback != NULL)
+	{
+		pUSARTHandle->EventCallback(pUSARTHandle->UserContext, pUSARTHandle, AppEv);
+	}
+	else
+	{
+		USART_ApplicationEventCallback(pUSARTHandle, AppEv);
 	}
 }

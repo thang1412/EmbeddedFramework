@@ -507,8 +507,8 @@ int main(void)
 	ctx.pclk2 = RCC_GetPCLK2Value();
 	ctx.systick_reload = (ctx.hclk > 0U) ? ((ctx.hclk / 1000U) - 1U) : 0U;
 	ctx.systick_ok = (ctx.systick_reload > 0U) &&
-						(SysTick_Init(0U) == STATUS_ERROR) &&
-						(SysTick_Init(SYSTICK_LOAD_MAX + 1U) == STATUS_ERROR) &&
+						(SysTick_Init(0U) == STATUS_INVALID_PARAM) &&
+						(SysTick_Init(SYSTICK_LOAD_MAX + 1U) == STATUS_INVALID_PARAM) &&
 						(SysTick_Init(ctx.systick_reload) == STATUS_OK);
 	ctx.dwt_ok = dwt_init();
 

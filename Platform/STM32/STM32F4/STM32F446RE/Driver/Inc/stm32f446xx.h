@@ -10,21 +10,27 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define __vo		volatile
-#define __weak		__attribute__((weak))
+#include "stm32f446xx_compiler.h"
 
 /*
  * @DRIVER_STATUS
  * Driver return status - shared by every peripheral driver in this project.
  * All driver APIs that can fail return Status_t so callers can detect errors.
- * STATUS_TIMEOUT is the poll budget of a blocking wait running out; it is not a bad argument.
+ * Existing values 0..2 are kept stable; new values are appended only.
+ * STATUS_TIMEOUT is the poll budget of a blocking wait running out; it is not
+ * a bad argument. STATUS_BUSY means a hardware resource is in use and a retry
+ * may succeed. STATUS_INVALID_PARAM is a rejected public-boundary argument;
+ * STATUS_NOT_SUPPORTED is a valid request the driver or instance cannot fulfil.
  */
 
 typedef enum
 {
-	STATUS_OK		= 0, // Operation completed successfully
-	STATUS_ERROR	= 1, // Invalid input or operation failed
-	STATUS_TIMEOUT	= 2, // A bounded wait spent its budget before the hardware responded
+	STATUS_OK				= 0, // Operation completed successfully
+	STATUS_ERROR			= 1, // Hardware or driver failure without a more specific status
+	STATUS_TIMEOUT			= 2, // A bounded wait spent its budget before the hardware responded
+	STATUS_BUSY				= 3, // Resource is busy; a later retry may succeed
+	STATUS_INVALID_PARAM	= 4, // Invalid argument at the public driver boundary
+	STATUS_NOT_SUPPORTED	= 5, // Valid request not supported by this driver or instance
 } Status_t;
 
 /*********************************** Processor Specific Details ***********************************/
@@ -1299,6 +1305,7 @@ typedef struct
 #define RCC_CIR_HSERDYIE		3
 #define RCC_CIR_PLLRDYIE		4
 #define RCC_CIR_CSSIE			7
+#define RCC_CIR_CSSF			13
 #define RCC_CIR_LSIRDYC			16
 #define RCC_CIR_LSERDYC			17
 #define RCC_CIR_HSIRDYC			18
@@ -1390,10 +1397,12 @@ typedef struct
  * Bit position definitions ADC_SR
  */
 
-#define ADC_SR_AWD		0
-#define ADC_SR_EOC		1
-#define ADC_SR_STRT		4
-#define ADC_SR_OVR		5
+#define ADC_SR_AWD			0
+#define ADC_SR_EOC			1
+#define ADC_SR_JEOC			2
+#define ADC_SR_JSTRT		3
+#define ADC_SR_STRT			4
+#define ADC_SR_OVR			5
 
 /*
  * @ADC_CR1_BITS
@@ -1404,6 +1413,7 @@ typedef struct
 #define ADC_CR1_EOCIE		5
 #define ADC_CR1_AWDIE		6
 #define ADC_CR1_JEOCIE		7
+#define ADC_CR1_OVRIE		26
 #define ADC_CR1_SCAN		8
 #define ADC_CR1_AWDSGL		9
 #define ADC_CR1_JAWDEN		22

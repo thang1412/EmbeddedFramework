@@ -168,6 +168,13 @@ plan before claiming a build capability.
 - Use the repository presets and commands in
   [standards/cmake-conventions.md](standards/cmake-conventions.md) once they
   exist. CI must run the same commands as local development.
+- One-command headless clean build for any product with IDE wrappers:
+  `Tools\build\build_project.bat [--product <PRODUCT>] [--toolchain cubeide|keil|all] [--runs N] [--dry-run]`;
+  it discovers the project, configuration, target, workspace, and toolchain
+  paths from the product wrapper files. Use `--runs 2` for the checksum
+  reproducibility gate; the second run must refresh
+  `Output/checksum-compare.txt` with `CHECKSUM MATCH (content)`. See
+  [Tools/build/README.md](Tools/build/README.md).
 
 ### Current NUCLEO_F446RE local build procedure
 

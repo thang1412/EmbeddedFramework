@@ -88,8 +88,8 @@ Status_t RCC_HSEConfig(uint8_t EnorDi);
  *
  * @param[in]         EnorDi: ENABLE selects bypass mode, DISABLE selects oscillator mode
  *
- * @return            STATUS_OK on success, STATUS_ERROR if EnorDi is invalid or HSE is
- *                    still enabled.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if EnorDi is invalid,
+ *                    STATUS_BUSY if HSE is still enabled.
  *
  * @Note              Blocking, task context. Call before RCC_HSEConfig(ENABLE).
  */
@@ -148,8 +148,9 @@ Status_t RCC_ClockSecuritySystemDisable(void);
  * @fn                RCC_GetClockSecuritySystemFlag
  *
  * @brief             Reports whether the CSS flag is set (HSE failure
- *                    detected). Reading it clears the flag through the
- *                    rc_w1 CSSC bit, so a second call reports no failure.
+ *                    detected). When CSSF is set, the call acknowledges it
+ *                    through the rc_w1 CSSC bit, so a second call reports no
+ *                    new failure.
  *
  * @return            1 if CSS flag is set, 0 otherwise.
  */
@@ -162,7 +163,7 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  * @brief             Configures the PLL: source (HSI/HSE), PLLM, PLLN, PLLP.
  *                    Every input is range-checked first, including the VCO input,
  *                    VCO output, and SYSCLK limits; on an invalid argument nothing is
- *                    programmed and STATUS_ERROR is returned. Each field is written on
+ *                    programmed and STATUS_INVALID_PARAM is returned. Each field is written on
  *                    its own, so PLLQ, PLLR, and the I2S fields of RCC_PLLCFGR keep the
  *                    value they already hold. Does not enable the PLL; call RCC_PLLCmd
  *                    afterwards.
@@ -172,9 +173,9 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  * @param[in]         PLLN: multiplication factor 50..432
  * @param[in]         PLLP: division factor 2, 4, 6, 8
  *
- * @return            STATUS_OK on success, STATUS_ERROR if any argument is out of
- *                    range, the PLL is running, or the resulting VCO/SYSCLK
- *                    frequencies are outside the STM32F446 limits.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if any argument is out
+ *                    of range or the VCO/SYSCLK frequencies exceed the STM32F446 limits,
+ *                    STATUS_BUSY if the PLL is running.
  *
  * @Note              PLLCFGR is not writable while the PLL runs, so the PLL has to be off
  *                    (RCC_PLLCmd(DISABLE)) before this call; the driver rejects the call
@@ -191,8 +192,8 @@ Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PL
  *
  * @param[in]         PLLQ: division factor 2..15
  *
- * @return            STATUS_OK on success, STATUS_ERROR if PLLQ is out of range or the
- *                    PLL is running.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if PLLQ is out of range,
+ *                    STATUS_BUSY if the PLL is running.
  *
  * @Note              Blocking, task context. Call with RCC_PLLConfig before RCC_PLLCmd.
  */
@@ -228,7 +229,7 @@ Status_t RCC_PLLCmd(uint8_t EnorDi);
  *
  * @return            STATUS_OK when SWS matches the requested source,
  *                    STATUS_TIMEOUT if the switch does not complete in time,
- *                    STATUS_ERROR if ClockSrc is not a valid source.
+ *                    STATUS_INVALID_PARAM if ClockSrc is not a valid source.
  */
 Status_t RCC_SysClkConfig(uint8_t ClockSrc);
 
@@ -242,8 +243,7 @@ Status_t RCC_SysClkConfig(uint8_t ClockSrc);
  * @param[in]         Source: one of RCC_MCO1SOURCE_HSI / _LSE / _HSE / _PLL
  * @param[in]         Prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
  *
- * @return            STATUS_OK on success, STATUS_ERROR
- *                    on a bad source or prescaler.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a bad source or prescaler.
  *
  * @Note              The caller must still enable the GPIOA clock, set PA8 to alternate
  *                    function mode (GPIO_MODE_ALTFN, AF0 for MCO1) through the GPIO driver,
@@ -270,8 +270,7 @@ Status_t RCC_MCO1Disable(void);
  * @param[in]         Source: one of RCC_MCO2SOURCE_SYSCLK / _PLLI2S / _HSE / _PLL
  * @param[in]         Prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
  *
- * @return            STATUS_OK on success, STATUS_ERROR
- *                    on a bad source or prescaler.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a bad source or prescaler.
  *
  * @Note              The caller must still enable the GPIOC clock, set PC9 to alternate
  *                    function mode (GPIO_MODE_ALTFN, AF0 for MCO2) through the GPIO driver,

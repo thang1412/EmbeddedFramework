@@ -2,18 +2,23 @@
 
 Covers the two segment formats (sigrok srzip raw samples and Saleae RLE
 pairs), the metadata format detection, UART 8N1 decoding, auto-baud robustness
-against an isolated glitch width, and rejection of short start-bit glitches.
+against an isolated glitch width, rejection of short start-bit glitches, and
+generic transition output formatting.
 """
 
+import contextlib
 import io
+import json
 import os
 import sys
+import tempfile
 import unittest
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from logic_sr.protocols import uart
+from logic_sr import cli
+from logic_sr.protocols import generic, uart
 from logic_sr.reader import list_logic_segments, read_capture_info
 from logic_sr.transitions import extract_all_transitions
 
@@ -170,6 +175,91 @@ class UartDecodeTest(unittest.TestCase):
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0][0], 1000)
         self.assertEqual(frames[0][1], 0x41)
+
+
+class GenericFormatTest(unittest.TestCase):
+    def test_text_lists_transitions(self):
+        out = generic.format_output_generic([(1, 0), (3, 1)], "text")
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "Generic transitions: 2")
+        self.assertEqual(lines[1], "=" * 40)
+        self.assertEqual(lines[2], "Sample" + " " * 14 + "1  Level: 0")
+        self.assertEqual(lines[3], "Sample" + " " * 14 + "3  Level: 1")
+
+    def test_csv_has_header_and_rows(self):
+        out = generic.format_output_generic([(1, 0), (3, 1)], "csv")
+        self.assertEqual(out, "sample,level\n1,0\n3,1\n")
+
+    def test_json_has_sample_and_level_fields(self):
+        out = generic.format_output_generic([(1, 0), (3, 1)], "json")
+        self.assertEqual(
+            json.loads(out),
+            [{"sample": 1, "level": 0}, {"sample": 3, "level": 1}],
+        )
+
+    def test_empty_transitions_all_formats(self):
+        self.assertEqual(
+            generic.format_output_generic([], "text"),
+            "Generic transitions: 0\n" + "=" * 40,
+        )
+        self.assertEqual(
+            generic.format_output_generic([], "csv"), "sample,level\n")
+        self.assertEqual(json.loads(generic.format_output_generic([], "json")), [])
+
+
+class CliOutputTest(unittest.TestCase):
+    def _write_capture(self, directory: str) -> str:
+        path = os.path.join(directory, "capture.sr")
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("metadata", SIGROK_META)
+            zf.writestr("logic-1-1", bytes([0xFF, 0xFE, 0xFE, 0xFF]))
+        return path
+
+    def test_generic_cli_stdout_contains_only_csv_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = self._write_capture(tmp)
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cli.main([
+                    capture, "--protocol", "generic", "--probe", "0",
+                    "--output", "csv",
+                ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "sample,level\n1,0\n3,1\n")
+        self.assertIn("D0 transitions: 2", err.getvalue())
+
+    def test_generic_cli_out_file_keeps_stdout_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = self._write_capture(tmp)
+            out_file = os.path.join(tmp, "transitions.csv")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cli.main([
+                    capture, "--protocol", "generic", "--probe", "0",
+                    "--output", "csv", "--out-file", out_file,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn("Output written to:", err.getvalue())
+            with open(out_file, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "sample,level\n1,0\n3,1\n")
+
+    def test_spi_cli_keeps_diagnostics_off_stdout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = self._write_capture(tmp)
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cli.main([
+                    capture, "--protocol", "spi", "--clock-probe", "0",
+                    "--miso-probe", "0", "--output", "json",
+                ])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("SPI clock probe", out.getvalue())
+        self.assertIn("SPI clock probe", err.getvalue())
+        json.loads(out.getvalue())
 
 
 if __name__ == "__main__":

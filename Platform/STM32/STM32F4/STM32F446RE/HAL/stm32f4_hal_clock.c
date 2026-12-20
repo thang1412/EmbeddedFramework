@@ -6,6 +6,8 @@
 
 #include "stm32f4_hal_clock.h"
 
+#include "stm32f4_hal_status.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -27,22 +29,6 @@
 #define STM32F4_CLOCK_LATENCY_2_MAX_HZ		90000000U
 #define STM32F4_CLOCK_LATENCY_3_MAX_HZ		120000000U
 #define STM32F4_CLOCK_LATENCY_4_MAX_HZ		150000000U
-
-/* @brief Maps a register-level driver status to the framework status. */
-static FW_Status_t stm32f4_clock_map_status(Status_t status)
-{
-	if (status == STATUS_OK)
-	{
-		return FW_STATUS_OK;
-	}
-
-	if (status == STATUS_TIMEOUT)
-	{
-		return FW_STATUS_TIMEOUT;
-	}
-
-	return FW_STATUS_ERROR;
-}
 
 /* @brief Returns the system clock source currently reported by SWS. */
 static uint32_t stm32f4_clock_source(void)
@@ -192,6 +178,9 @@ static bool stm32f4_clock_validate_config(const STM32F4_ClockConfig_t *config,
 		return false;
 	}
 
+	// Platform policy: require exact integer division so the frequency read-back can verify
+	// the configured clock without a rounding ambiguity. Hardware can run non-exact PLL ratios;
+	// callers needing them use the RCC driver directly.
 	source_hz = (uint64_t)config->hse_hz;
 	if ((source_hz % config->pll_m) != 0U)
 	{
@@ -289,7 +278,7 @@ static FW_Status_t stm32f4_clock_rollback_to_hsi(void)
 		driver_status = RCC_SysClkConfig(RCC_SYSCLK_SOURCE_HSI);
 		if (driver_status != STATUS_OK)
 		{
-			return stm32f4_clock_map_status(driver_status);
+			return STM32F4_HAL_StatusFromDriver(driver_status);
 		}
 	}
 
@@ -298,7 +287,7 @@ static FW_Status_t stm32f4_clock_rollback_to_hsi(void)
 		driver_status = RCC_PLLCmd(DISABLE);
 		if (driver_status != STATUS_OK)
 		{
-			return stm32f4_clock_map_status(driver_status);
+			return STM32F4_HAL_StatusFromDriver(driver_status);
 		}
 	}
 
@@ -334,14 +323,14 @@ static FW_Status_t stm32f4_clock_rollback_to_hsi(void)
 		driver_status = RCC_HSEConfig(DISABLE);
 		if (driver_status != STATUS_OK)
 		{
-			return stm32f4_clock_map_status(driver_status);
+			return STM32F4_HAL_StatusFromDriver(driver_status);
 		}
 	}
 
 	driver_status = RCC_HSEBypassConfig(DISABLE);
 	if (driver_status != STATUS_OK)
 	{
-		return stm32f4_clock_map_status(driver_status);
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	return FW_STATUS_OK;
@@ -381,7 +370,7 @@ FW_Status_t STM32F4_ClockInit(const STM32F4_ClockConfig_t *config)
 		driver_status = RCC_PLLCmd(DISABLE);
 		if (driver_status != STATUS_OK)
 		{
-			return stm32f4_clock_map_status(driver_status);
+			return STM32F4_HAL_StatusFromDriver(driver_status);
 		}
 	}
 
@@ -390,38 +379,41 @@ FW_Status_t STM32F4_ClockInit(const STM32F4_ClockConfig_t *config)
 		driver_status = RCC_HSEConfig(DISABLE);
 		if (driver_status != STATUS_OK)
 		{
-			return stm32f4_clock_map_status(driver_status);
+			return STM32F4_HAL_StatusFromDriver(driver_status);
 		}
 	}
 
-	if (RCC_HSEBypassConfig(config->hse_bypass ? ENABLE : DISABLE) != STATUS_OK)
+	driver_status = RCC_HSEBypassConfig(config->hse_bypass ? ENABLE : DISABLE);
+	if (driver_status != STATUS_OK)
 	{
-		return FW_STATUS_ERROR;
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	driver_status = RCC_HSEConfig(ENABLE);
 	if (driver_status != STATUS_OK)
 	{
-		result = stm32f4_clock_map_status(driver_status);
+		result = STM32F4_HAL_StatusFromDriver(driver_status);
 		goto cleanup;
 	}
 
-	if (RCC_PLLConfig(1U, config->pll_m, config->pll_n, config->pll_p) != STATUS_OK)
+	driver_status = RCC_PLLConfig(1U, config->pll_m, config->pll_n, config->pll_p);
+	if (driver_status != STATUS_OK)
 	{
-		result = FW_STATUS_ERROR;
+		result = STM32F4_HAL_StatusFromDriver(driver_status);
 		goto cleanup;
 	}
 
-	if (RCC_PLLQConfig(config->pll_q) != STATUS_OK)
+	driver_status = RCC_PLLQConfig(config->pll_q);
+	if (driver_status != STATUS_OK)
 	{
-		result = FW_STATUS_ERROR;
+		result = STM32F4_HAL_StatusFromDriver(driver_status);
 		goto cleanup;
 	}
 
 	driver_status = RCC_PLLCmd(ENABLE);
 	if (driver_status != STATUS_OK)
 	{
-		result = stm32f4_clock_map_status(driver_status);
+		result = STM32F4_HAL_StatusFromDriver(driver_status);
 		goto cleanup;
 	}
 
@@ -475,7 +467,7 @@ FW_Status_t STM32F4_ClockInit(const STM32F4_ClockConfig_t *config)
 	driver_status = RCC_SysClkConfig(RCC_SYSCLK_SOURCE_PLL);
 	if (driver_status != STATUS_OK)
 	{
-		result = stm32f4_clock_map_status(driver_status);
+		result = STM32F4_HAL_StatusFromDriver(driver_status);
 		goto cleanup;
 	}
 

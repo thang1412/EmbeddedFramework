@@ -61,7 +61,8 @@
  *
  * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
  *
- * @return            STATUS_OK. The call cannot fail.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when EnorDi is not
+ *                    ENABLE or DISABLE
  */
 Status_t PWR_PeriClockControl(uint8_t EnorDi);
 
@@ -70,13 +71,13 @@ Status_t PWR_PeriClockControl(uint8_t EnorDi);
  * @fn                PWR_RegulatorLowPowerConfig
  *
  * @brief             Sets or clears LPDS, which selects the low-power regulator in Stop mode
- *                    instead of the main regulator. Any value other than
- *                    PWR_REGULATOR_LOWPOWER clears the bit. One register write, no polling.
+ *                    instead of the main regulator. PWR_REGULATOR_LOWPOWER sets the bit and
+ *                    PWR_REGULATOR_ON clears it. One register write, no polling.
  *
- * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator, any other
- *                    value for the main regulator
+ * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator or
+ *                    PWR_REGULATOR_ON for the main regulator
  *
- * @return            STATUS_OK. The call cannot fail.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when Regulator is neither value
  */
 Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator);
 
@@ -90,7 +91,7 @@ Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator);
  *
  * @param[in]         Level: PWR_PVD_LEVEL_0 up to PWR_PVD_LEVEL_7
  *
- * @return            STATUS_OK, or STATUS_ERROR when Level is out of range
+ * @return            STATUS_OK, or STATUS_INVALID_PARAM when Level is out of range
  */
 Status_t PWR_PVDConfig(uint8_t Level);
 
@@ -103,7 +104,8 @@ Status_t PWR_PVDConfig(uint8_t Level);
  *
  * @param[in]         EnorDi: ENABLE turns the detector on, DISABLE turns it off
  *
- * @return            STATUS_OK. The call cannot fail.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when EnorDi is not
+ *                    ENABLE or DISABLE
  */
 Status_t PWR_PVDCmd(uint8_t EnorDi);
 
@@ -126,7 +128,8 @@ uint8_t PWR_GetPVDOutputLevel(void);
  *
  * @param[in]         EnorDi: ENABLE enables the wakeup pin, DISABLE disables it
  *
- * @return            STATUS_OK. The call cannot fail.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when EnorDi is not
+ *                    ENABLE or DISABLE
  *
  * @Note              WKUP1 is EWUP1; the second wakeup pin of the F446 (WKUP2 on PC13) is
  *                    PWR_CSR.EWUP2 and is not exposed by this driver.
@@ -143,7 +146,8 @@ Status_t PWR_WakeupPinCmd(uint8_t EnorDi);
  *
  * @param[in]         EnorDi: ENABLE turns BOR reset on, DISABLE turns it off
  *
- * @return            STATUS_OK. The call cannot fail.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when EnorDi is not
+ *                    ENABLE or DISABLE
  */
 Status_t PWR_BORConfig(uint8_t EnorDi);
 
@@ -156,7 +160,7 @@ Status_t PWR_BORConfig(uint8_t EnorDi);
  *
  * @param[in]         Flag: PWR_FLAG_* mask to test, several flags may be ORed
  *
- * @return            FLAG_SET when every tested bit is up, FLAG_RESET otherwise
+ * @return            FLAG_SET when any tested bit is up, FLAG_RESET otherwise
  *
  * @Note              PWR is a single fixed instance, so there is no port argument to validate.
  */
@@ -166,14 +170,14 @@ uint8_t PWR_GetFlagStatus(uint32_t Flag);
  * @fn                PWR_ClearFlag
  *
  * @brief             Clears the requested PWR flags: WUF through CWUF and SBF through
- *                    CSBF, both in CR. Both bits are rc_w1, so each requested flag
- *                    clears on a write of 1 and a flag that is not named in the mask
- *                    is left untouched. One register write per requested flag.
+ *                    CSBF, both in CR. Both bits are rc_w1, so the call performs one direct
+ *                    CR write that preserves the configuration fields and other rc_w1 bit,
+ *                    and writes 1 only to the requested clear bits.
  *
  * @param[in]         Flag: PWR_FLAG_WUF, PWR_FLAG_SBF, or both ORed together
  *
- * @return            STATUS_OK once the requested writes are done, the status of the
- *                    last InsertBits call
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM when Flag is 0 or contains
+ *                    bits outside PWR_FLAG_WUF | PWR_FLAG_SBF
  */
 Status_t PWR_ClearFlag(uint32_t Flag);
 
@@ -197,17 +201,20 @@ Status_t PWR_EnterSleepMode(uint8_t Regulator);
  * @fn                PWR_EnterStopMode
  *
  * @brief             Selects the regulator with PWR_RegulatorLowPowerConfig, clears PDDS to pick
- *                    Stop mode, clears a stale wakeup flag through CWUF, applies the SLEEPONEXIT
- *                    choice and sets SLEEPDEEP, both through SCB_SCR, and executes WFI. All clocks
- *                    except LSI and LSE stop, so the wakeup source has to be an EXTI line that
- *                    keeps its clock in Stop mode. Returns after that interrupt.
+ *                    Stop mode, clears a stale wakeup flag through CWUF, saves the core sleep
+ *                    bits, clears SLEEPONEXIT and sets SLEEPDEEP through SCB_SCR, and executes
+ *                    WFI. All clocks except LSI and LSE stop, so the wakeup source has to be an
+ *                    EXTI line that keeps its clock in Stop mode. After wakeup the prior
+ *                    SLEEPDEEP and SLEEPONEXIT bits are restored.
  *
- * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator, any other
- *                    value for the main regulator
- * @param[in]         SLEEPONEXIT: 0 returns to the interrupted code, non-zero also sets
- *                    SLEEPONEXIT so the core sleeps again as soon as the handler returns
+ * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator or
+ *                    PWR_REGULATOR_ON for the main regulator
+ * @param[in]         SLEEPONEXIT: must be DISABLE; ENABLE is rejected because sleep-on-exit
+ *                    would re-enter Stop before the restore path after WFI can run
  *
- * @return            STATUS_OK once the core has woken up
+ * @return            STATUS_OK once the core has woken up, STATUS_INVALID_PARAM for an invalid
+ *                    Regulator or SLEEPONEXIT value, or STATUS_NOT_SUPPORTED when SLEEPONEXIT is
+ *                    ENABLE
  */
 Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT);
 

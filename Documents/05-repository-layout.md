@@ -84,7 +84,8 @@ EmbeddedFramework/
 │       └── ESP-IDF/               # ESP-IDF project configuration
 │
 ├── Tests/
-│   ├── Unit/                      # Host tests + fake HAL implementations
+│   ├── Unit/                      # Portable host tests + fake HAL implementations
+│   ├── Platform/                  # Host-compiled platform driver tests
 │   └── Integration/               # Target/hardware test programs
 │
 ├── Tools/                         # Host-side scripts (dependency checks, CI helpers)
@@ -226,7 +227,13 @@ on CubeIDE, with no three-way parity requirement.
 - `Tests/Unit/` — host-compiled tests. Include fake HAL ops tables and the test
   framework. No target headers.
 - `Tests/Integration/` — tests that require the board (drivers, timing,
-  electrical behavior).
+  electrical behavior), under `Tests/Integration/<BOARD>/` as flat
+  `<test>.c` files that define `main()`. Any other `.c` file in that directory
+  without `main()` is a helper compiled with the active test.
+- `Tests/Platform/` — host-compiled tests for platform code (MCU drivers and
+  platform HAL helpers). They may include platform headers and use local
+  register structures or stubs, but must not include production `main.c`,
+  device/application logic, or require hardware.
 - `Tests/` must not include production `main.c`.
 - Production sources must not contain test-only conditional compilation.
 
@@ -265,6 +272,7 @@ to the toolchain file.
 | ----------------------------------------- | ----------------------------------------------------------- |
 | Portable device (LED, button, sensor)     | `Framework/Inc/dev/dev_<x>.h`, `Framework/Src/dev/dev_<x>.c` |
 | Device logic test                         | `Tests/Unit/test_dev_<x>.c`                                 |
+| Platform driver host test                 | `Tests/Platform/<MCU>/test_<driver>.c`                      |
 | New HAL contract                          | `Framework/Inc/hal/hal_<periph>.h`                          |
 | STM32F4 HAL backend                       | `Platform/STM32/STM32F4/<MCU>/HAL/<mcu>_hal_<periph>.c`     |
 | STM32F4 register-level driver             | `Platform/STM32/STM32F4/<MCU>/Driver/{Inc,Src}/`            |
@@ -276,7 +284,7 @@ to the toolchain file.
 | CMSIS Device (ST)                         | `Platform/CMSIS/Device/ST/<family>/{Include,Source}/`       |
 | Vendor ST HAL (only if decided)           | A recorded third-party directory; never silently in `HAL/`   |
 | Board hardware example                    | `Projects/<PRODUCT>/Examples/`                              |
-| Target baseline test                      | `Tests/Integration/<BOARD>/`                                |
+| Target integration test                   | `Tests/Integration/<BOARD>/<test>.c`                        |
 | Board pin map                             | `BSP/<BOARD>/bsp_<board>.h`                                 |
 | Product entry point / backend binding     | `Projects/<PRODUCT>/Src/main.c`                             |
 | Product model configuration               | `Projects/<PRODUCT>/Src/model_defines.h`, `model_features.h` |

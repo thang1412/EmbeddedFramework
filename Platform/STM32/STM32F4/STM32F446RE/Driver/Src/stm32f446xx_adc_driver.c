@@ -6,7 +6,11 @@
 
 #include "stm32f446xx_adc_driver.h"
 
+#include <stdbool.h>
+
 static void adc_stabilization_delay(void);
+static bool adc_instance_valid(const ADC_RegDef_t *pADCx);
+static void adc_notify(ADC_Handle_t *pADCHandle, uint8_t AppEv);
 
 /* One entry per instance: ADC1, ADC2 and ADC3 all hang on APB2 */
 
@@ -20,9 +24,9 @@ static const PeriClock_t ADC_ClockTable[] =
 Status_t ADC_PeriClockControl(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return PERIPH_CLOCK_CONTROL(ADC_ClockTable, pADCx, EnorDi);
@@ -30,88 +34,105 @@ Status_t ADC_PeriClockControl(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 
 Status_t ADC_Init(ADC_Handle_t *pADCHandle)
 {
-	// input validation: nothing is configured on an invalid request. Every config field is
-	// range-checked against its macro group, so an out-of-range value cannot silently become
-	// a different configuration through the field masks below
-	if ((pADCHandle == NULL) || (pADCHandle->pADCx == NULL) ||
+	Status_t ret;
+	ADC_RegDef_t *pADCx;
+	ADC_Config_t *cfg;
+	uint32_t ch;
+	uint32_t shift;
+	__vo uint32_t *pSMPR;
+
+	if ((pADCHandle == NULL) || !adc_instance_valid(pADCHandle->pADCx) ||
 			(pADCHandle->ADC_Config.ADC_Resolution > ADC_RES_6BIT) ||
 			(pADCHandle->ADC_Config.ADC_DataAlign > ADC_ALIGN_LEFT) ||
 			(pADCHandle->ADC_Config.ADC_ConvMode > ADC_CONV_CONTINUOUS) ||
 			(pADCHandle->ADC_Config.ADC_SampleTime > ADC_SAMPLETIME_240CYCLES) ||
 			(pADCHandle->ADC_Config.ADC_Channel > ADC_CHANNEL_MAX))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. the ADC must be clocked before any of its registers is written
-	if (ADC_PeriClockControl(pADCHandle->pADCx, ENABLE) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	ADC_RegDef_t *pADCx = pADCHandle->pADCx;
-	ADC_Config_t *cfg = &pADCHandle->ADC_Config;
-	Status_t ret;
-
-	//2. resolution: RES in CR1 selects the bit width of every result
-	ret = ModifyField(&pADCx->CR1, ADC_CR1_RES, 2U, cfg->ADC_Resolution & 0x03);
+	ret = ADC_PeriClockControl(pADCHandle->pADCx, ENABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	//3. data alignment and conversion mode in CR2: ALIGN places the result in DR, CONT = 1
-	// makes the ADC restart after every end of conversion until it is disabled
-	ret = ModifyField(&pADCx->CR2, ADC_CR2_ALIGN, 1U, cfg->ADC_DataAlign & 0x01);
+	pADCx = pADCHandle->pADCx;
+	cfg = &pADCHandle->ADC_Config;
+
+	//2. power down and clear all configuration state from any previous session
+	ret = PeriEnable(&pADCx->CR2, ADC_CR2_ADON, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
+	pADCx->CR1 = 0U;
+	pADCx->CR2 = 0U;
+	pADCx->SQR1 = 0U;
+	pADCx->SQR2 = 0U;
+	pADCx->SQR3 = 0U;
+	pADCx->JSQR = 0U;
+	pADCx->SMPR1 = 0U;
+	pADCx->SMPR2 = 0U;
 
-	ret = ModifyField(&pADCx->CR2, ADC_CR2_CONT, 1U, (cfg->ADC_ConvMode == ADC_CONV_CONTINUOUS) ? ENABLE : DISABLE);
+	//3. resolution: RES in CR1 selects the bit width of every result
+	ret = ModifyField(&pADCx->CR1, ADC_CR1_RES, 2U, cfg->ADC_Resolution & 0x03U);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	//4. regular sequence: a single conversion, so only SQ1 in SQR3 is programmed and the
-	// sequence length L in SQR1 stays at its reset value of 0 (one conversion)
-	ret = ModifyField(&pADCx->SQR3, ADC_SQR3_SQ1, 5U, cfg->ADC_Channel & 0x1F);
+	//4. data alignment and conversion mode in CR2
+	ret = ModifyField(&pADCx->CR2, ADC_CR2_ALIGN, 1U, cfg->ADC_DataAlign & 0x01U);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	//5. sampling time of that channel. SMPR2 holds channels 0..8 and SMPR1 channels 9..18,
-	// with a 3-bit field per channel at 3 * (channel position within the register)
-	uint32_t ch = cfg->ADC_Channel;
-	volatile uint32_t *pSMPR = (ch < 9) ? &pADCx->SMPR2 : &pADCx->SMPR1;
-	uint32_t shift = 3 * ((ch < 9) ? ch : (ch - 9));
-	ret = ModifyField(pSMPR, shift, 3U, cfg->ADC_SampleTime & 0x07);
+	ret = ModifyField(&pADCx->CR2, ADC_CR2_CONT, 1U,
+		(cfg->ADC_ConvMode == ADC_CONV_CONTINUOUS) ? ENABLE : DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	//6. leave the ADC powered off until ADC_PeripheralControl turns it on
-	ret = ModifyField(&pADCx->CR2, ADC_CR2_ADON, 1U, DISABLE);
+	//5. regular sequence: one conversion in SQ1; L in SQR1 stays zero
+	ret = ModifyField(&pADCx->SQR3, ADC_SQR3_SQ1, 5U, cfg->ADC_Channel & 0x1FU);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
+	//6. sampling time of that channel
+	ch = cfg->ADC_Channel;
+	if (ch < 9U)
+	{
+		pSMPR = &pADCx->SMPR2;
+		shift = 3U * ch;
+	}
+	else
+	{
+		pSMPR = &pADCx->SMPR1;
+		shift = 3U * (ch - 9U);
+	}
+	ret = ModifyField(pSMPR, shift, 3U, cfg->ADC_SampleTime & 0x07U);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	//7. leave the ADC powered off until ADC_PeripheralControl turns it on
 	return STATUS_OK;
 }
 
 Status_t ADC_DeInit(ADC_RegDef_t *pADCx)
 {
-	// a NULL port has no row in the table, so the boundary is validated here
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// Reset the peripheral: pulse the reset bit for this ADC instance
 	return PERIPH_RESET(ADC_ClockTable, pADCx);
 }
 
@@ -119,9 +140,9 @@ Status_t ADC_PeripheralControl(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 {
 	Status_t ret;
 
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	ret = PeriEnable(&pADCx->CR2, ADC_CR2_ADON, EnorDi);
@@ -143,7 +164,7 @@ Status_t ADC_ClockPrescalerConfig(uint8_t Prescaler)
 {
 	if (Prescaler > ADC_CLK_DIV8)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// ADCPRE divides PCLK2 for the whole ADC group; the field is in the shared CCR
@@ -156,7 +177,7 @@ Status_t ADC_MultiModeConfig(uint8_t Mode, uint8_t Delay, uint8_t DmaMode)
 
 	if ((Delay > 15U) || (DmaMode > ADC_MULTI_DMA_MODE3))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// MULTI is not a contiguous enum, so only the encodings the F446 supports are accepted
@@ -173,20 +194,20 @@ Status_t ADC_MultiModeConfig(uint8_t Mode, uint8_t Delay, uint8_t DmaMode)
 	case ADC_MULTI_TRIPLE_INTERLEAVED:
 		break;
 	default:
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. MULTI joins the converters, DELAY is the inter-converter delay, MDMA the group DMA mode
 	ret = ModifyField(&ADC_COMMON->CCR, ADC_CCR_MULTI, 5U, Mode);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	ret = ModifyField(&ADC_COMMON->CCR, ADC_CCR_DELAY, 4U, Delay);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	return ModifyField(&ADC_COMMON->CCR, ADC_CCR_DMA, 2U, DmaMode);
@@ -197,10 +218,10 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
 	uint32_t i;
 	Status_t ret;
 
-	if ((pADCx == NULL) || (pSeq == NULL) || (pSeq->channels == NULL) ||
+	if (!adc_instance_valid(pADCx) || (pSeq == NULL) || (pSeq->channels == NULL) ||
 			(pSeq->length == 0U) || (pSeq->length > 16U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// the whole array is range-checked first, so a bad channel cannot leave a half-programmed
@@ -209,7 +230,7 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
 	{
 		if (pSeq->channels[i] > ADC_CHANNEL_MAX)
 		{
-			return STATUS_ERROR;
+			return STATUS_INVALID_PARAM;
 		}
 	}
 
@@ -222,7 +243,7 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
 	ret = ModifyField(&pADCx->SQR1, ADC_SQR1_L, 4U, pSeq->length - 1U);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//3. SQ1..SQ6 live in SQR3, SQ7..SQ12 in SQR2 and SQ13..SQ16 in SQR1, 5 bits each
@@ -250,7 +271,7 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
 		ret = ModifyField(pSQR, shift, 5U, pSeq->channels[i]);
 		if (ret != STATUS_OK)
 		{
-			return STATUS_ERROR;
+			return ret;
 		}
 	}
 
@@ -259,9 +280,9 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
 
 Status_t ADC_ScanModeConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return PeriEnable(&pADCx->CR1, ADC_CR1_SCAN, EnorDi);
@@ -269,27 +290,18 @@ Status_t ADC_ScanModeConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 
 Status_t ADC_StartConversion(ADC_RegDef_t *pADCx)
 {
-	Status_t ret;
-
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// SWSTART in CR2 is the software trigger for the regular channel; it only starts a
-	// conversion while the ADC is on (ADON set)
-	ret = PeriEnable(&pADCx->CR2, ADC_CR2_SWSTART, ENABLE);
-	if (ret != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	// SWSTART in CR2 is the software trigger for the regular channel.
+	return PeriEnable(&pADCx->CR2, ADC_CR2_SWSTART, ENABLE);
 }
 
 uint16_t ADC_ReadData(ADC_RegDef_t *pADCx)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
 		return ADC_DATA_INVALID;
 	}
@@ -309,9 +321,9 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
 	uint32_t i;
 	Status_t ret;
 
-	if ((pADCx == NULL) || (pInj == NULL))
+	if (!adc_instance_valid(pADCx) || (pInj == NULL))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// every channel and sample time is range-checked before the first write, so a bad entry
@@ -320,16 +332,16 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
 	{
 		if ((pInj->channel[i] > ADC_CHANNEL_MAX) || (pInj->sampleTime[i] > ADC_SAMPLETIME_240CYCLES))
 		{
-			return STATUS_ERROR;
+			return STATUS_INVALID_PARAM;
 		}
 	}
 
-	//1. the injected group has four channels, so JL is three (JL = conversions - 1); with JL at
-	// its reset value only JSQ1 would be converted
+	//1. clear stale injected sequence fields, then set JL = 3 for all four channels
+	pADCx->JSQR = 0U;
 	ret = ModifyField(&pADCx->JSQR, ADC_JSQR_JL, 2U, 3U);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	for (i = 0U; i < 4U; i++)
@@ -341,7 +353,7 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
 		ret = ModifyField(&pADCx->JSQR, (5 * i), 5U, pInj->channel[i]);
 		if (ret != STATUS_OK)
 		{
-			return STATUS_ERROR;
+			return ret;
 		}
 
 		//3. the sample time of a channel lives in SMPR2 for channels 0..8 and SMPR1 above
@@ -359,7 +371,7 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
 		ret = ModifyField(pSMPR, sh, 3U, pInj->sampleTime[i]);
 		if (ret != STATUS_OK)
 		{
-			return STATUS_ERROR;
+			return ret;
 		}
 	}
 
@@ -368,9 +380,9 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
 
 Status_t ADC_StartInjectedConversion(ADC_RegDef_t *pADCx)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// JSWSTART in CR2 is the software trigger of the injected group
@@ -382,7 +394,7 @@ uint16_t ADC_ReadInjectedData(ADC_RegDef_t *pADCx, uint8_t InjectedChannel)
 	__vo uint32_t *pJDR[4];
 
 	// the port is validated before its registers are addressed, so no JDR is formed on NULL
-	if ((pADCx == NULL) || (InjectedChannel < 1U) || (InjectedChannel > 4U))
+	if (!adc_instance_valid(pADCx) || (InjectedChannel < 1U) || (InjectedChannel > 4U))
 	{
 		return ADC_DATA_INVALID;
 	}
@@ -398,9 +410,11 @@ uint16_t ADC_ReadInjectedData(ADC_RegDef_t *pADCx, uint8_t InjectedChannel)
 Status_t ADC_InterruptControl(ADC_RegDef_t *pADCx, uint32_t Interrupt, uint8_t EnorDi)
 {
 	// an unknown bit would land in an unrelated CR1 field, so the mask is checked first
-	if ((pADCx == NULL) || ((Interrupt & ~(ADC_IT_EOC | ADC_IT_JEOC)) != 0U))
+	if (!adc_instance_valid(pADCx) || (Interrupt == 0U) ||
+			((Interrupt & ~(ADC_IT_EOC | ADC_IT_JEOC | ADC_IT_OVR)) != 0U) ||
+			((EnorDi != ENABLE) && (EnorDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// the enables are CR1 bits taken as one mask, so they go through the mask helper
@@ -412,30 +426,32 @@ Status_t ADC_AnalogWatchdogConfig(ADC_RegDef_t *pADCx, uint8_t Channel, uint8_t 
 {
 	Status_t ret;
 
-	if ((pADCx == NULL) || (Channel > ADC_CHANNEL_MAX))
+	if (!adc_instance_valid(pADCx) || (Channel > ADC_CHANNEL_MAX) ||
+			((Regular != ENABLE) && (Regular != DISABLE)) ||
+			((Injected != ENABLE) && (Injected != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. AWDCH selects the watched channel, 5 bits wide
 	ret = ModifyField(&pADCx->CR1, ADC_CR1_AWDCH, 5U, Channel);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//2. AWDSGL keeps the watchdog on that single channel instead of every channel
 	ret = PeriEnable(&pADCx->CR1, ADC_CR1_AWDSGL, ENABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	//3. AWDEN and JAWDEN decide which group the watchdog watches
 	ret = PeriEnable(&pADCx->CR1, ADC_CR1_AWDEN, Regular);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	return PeriEnable(&pADCx->CR1, ADC_CR1_JAWDEN, Injected);
@@ -443,7 +459,7 @@ Status_t ADC_AnalogWatchdogConfig(ADC_RegDef_t *pADCx, uint8_t Channel, uint8_t 
 
 uint8_t ADC_GetAnalogWatchdogFlag(ADC_RegDef_t *pADCx)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
 		return (uint8_t)FLAG_RESET;
 	}
@@ -453,9 +469,9 @@ uint8_t ADC_GetAnalogWatchdogFlag(ADC_RegDef_t *pADCx)
 
 Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// AWD is rc_w0, so the shared ClearFlag write is exactly the acknowledge the RM asks for
@@ -464,26 +480,33 @@ Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx)
 
 Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag)
 {
-	if (pADCx == NULL)
+	if (!adc_instance_valid(pADCx) || (Flag == 0U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// EOC and STRT clear on a DR read; writing 0 to them has no effect, so they are masked out
-	// and ClearFlag does the read-modify-write on the flags that really are rc_w0 (OVR, AWD)
-	return ClearFlag(&pADCx->SR, Flag & ~(ADC_FLAG_EOC | ADC_FLAG_STRT));
+	// All ADC_SR flags are rc_w0, so writing 0 to the selected bits clears them.
+	return ClearFlag(&pADCx->SR, Flag);
 }
 
 Status_t ADC_DMAConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi, uint8_t DDS)
 {
-	if (pADCx == NULL)
+	Status_t ret;
+
+	if (!adc_instance_valid(pADCx) ||
+			((EnorDi != ENABLE) && (EnorDi != DISABLE)) ||
+			((DDS != ENABLE) && (DDS != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pADCx->CR2, ADC_CR2_DMA, EnorDi);
-	(void)PeriEnable(&pADCx->CR2, ADC_CR2_DDS, DDS);
-	return STATUS_OK;
+	ret = PeriEnable(&pADCx->CR2, ADC_CR2_DMA, EnorDi);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	return PeriEnable(&pADCx->CR2, ADC_CR2_DDS, DDS);
 }
 
 Status_t ADC_EnableTemperatureSensor(void)
@@ -500,37 +523,95 @@ Status_t ADC_DisableTemperatureSensor(void)
 
 void ADC_IRQHandling(ADC_Handle_t *pADCHandle)
 {
-	if ((pADCHandle == NULL) || (pADCHandle->pADCx == NULL))
+	ADC_RegDef_t *pADCx;
+	uint32_t sr;
+	uint32_t cr1;
+
+	if ((pADCHandle == NULL) || !adc_instance_valid(pADCHandle->pADCx))
 	{
 		return;
 	}
 
-	ADC_RegDef_t *pADCx = pADCHandle->pADCx;
-	uint32_t sr = pADCx->SR;
+	pADCx = pADCHandle->pADCx;
+	sr = pADCx->SR;
+	cr1 = pADCx->CR1;
 
-	// EOC: the application reads the result in its callback, and that read of DR clears
-	// EOC, so the flag is not cleared here
-	if (sr & ADC_FLAG_EOC)
+	// EOC: callback reads the result and clears EOC; only report when EOCIE is set.
+	if (((sr & ADC_FLAG_EOC) != 0U) && ((cr1 & ADC_IT_EOC) != 0U))
 	{
-		ADC_ApplicationEventCallback(pADCHandle, ADC_EVENT_EOC);
+		adc_notify(pADCHandle, ADC_EVENT_EOC);
 	}
 
-	// OVR: a result was overwritten before it was read, so it is lost. Reading DR is the
-	// clearing sequence the reference manual gives for OVR; the value is discarded because
-	// it is already the overwritten one
-	if (sr & ADC_FLAG_OVR)
+	// JEOC: injected conversion completed; only report when JEOCIE is set.
+	if (((sr & ADC_FLAG_JEOC) != 0U) && ((cr1 & ADC_IT_JEOC) != 0U))
 	{
-		(void)pADCx->DR;
-		ADC_ApplicationEventCallback(pADCHandle, ADC_EVENT_OVR);
+		(void)ClearFlag(&pADCx->SR, ADC_FLAG_JEOC);
+		adc_notify(pADCHandle, ADC_EVENT_JEOC);
+	}
+
+	// OVR: report and clear the rc_w0 OVR flag; reading DR clears EOC, not OVR.
+	if (((sr & ADC_FLAG_OVR) != 0U) && ((cr1 & ADC_IT_OVR) != 0U))
+	{
+		(void)ClearFlag(&pADCx->SR, ADC_FLAG_OVR);
+		adc_notify(pADCHandle, ADC_EVENT_OVR);
 	}
 }
 
 __weak void ADC_ApplicationEventCallback(ADC_Handle_t *pADCHandle, uint8_t AppEv)
 {
-	// The weak default implementation: the application may override this function.
-	// Both parameters are unused here, so they are discarded to keep -Wunused-parameter clean
 	(void)pADCHandle;
 	(void)AppEv;
+}
+
+Status_t ADC_RegisterEventCallback(ADC_Handle_t *pADCHandle, ADC_EventCallback_t pCallback,
+	void *pUserContext)
+{
+	uint32_t primask;
+
+	if ((pADCHandle == NULL) || !adc_instance_valid(pADCHandle->pADCx))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	primask = Driver_EnterCriticalSection();
+	pADCHandle->EventCallback = pCallback;
+	pADCHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
+	return STATUS_OK;
+}
+
+/* @brief Reports whether pADCx names one of ADC1..ADC3. */
+static bool adc_instance_valid(const ADC_RegDef_t *pADCx)
+{
+	uint32_t i;
+
+	if (pADCx == NULL)
+	{
+		return false;
+	}
+
+	for (i = 0U; i < (sizeof(ADC_ClockTable) / sizeof(ADC_ClockTable[0])); i++)
+	{
+		if (pADCx == (const ADC_RegDef_t *)ADC_ClockTable[i].pPeriph)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* @brief Dispatches an event to the registered callback or the weak fallback. */
+static void adc_notify(ADC_Handle_t *pADCHandle, uint8_t AppEv)
+{
+	if (pADCHandle->EventCallback != NULL)
+	{
+		pADCHandle->EventCallback(pADCHandle->UserContext, pADCHandle, AppEv);
+	}
+	else
+	{
+		ADC_ApplicationEventCallback(pADCHandle, AppEv);
+	}
 }
 
 /* @brief Busy-waits the ADC stabilization time, tSTAB, in core cycles. */
@@ -540,7 +621,7 @@ static void adc_stabilization_delay(void)
 
 	while (cycles > 0U)
 	{
-		__asm volatile ("nop");
+		STM32F446_ASM_NOP();
 		cycles--;
 	}
 }

@@ -81,9 +81,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan      | Status     | Scope                                                        |
-| --------- | ---------- | ------------------------------------------------------------ |
-| _none_    | —          | No active plan; the next task creates a dated plan directory. |
+| Plan   | Status | Scope                                                        |
+| ------ | ------ | ------------------------------------------------------------ |
+| _none_ | —      | No active plan; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

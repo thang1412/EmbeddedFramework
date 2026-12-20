@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and run host unit tests for framework code.
+"""Build and run host unit tests for framework and platform code.
 
 The M2 Common tests are standalone C programs compiled with the host C
 compiler. CMake/CTest will own the host test build from M4; until then this
@@ -60,6 +60,41 @@ TESTS = (
         ),
         "extra_flags": [],
         "extra_include_dirs": (TESTS_UNIT_DIR,),
+    },
+    {
+        "name": "platform_stm32f446re_common_driver",
+        "source": ROOT / "Tests" / "Platform" / "STM32F446RE" / "test_common_driver.c",
+        "extra_sources": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Src" / "stm32f446xx_common_driver.c",
+        ),
+        "extra_flags": ["-Wno-int-to-pointer-cast"],
+        "extra_include_dirs": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Inc",
+        ),
+    },
+    {
+        "name": "platform_stm32f446re_crc_driver",
+        "source": ROOT / "Tests" / "Platform" / "STM32F446RE" / "test_crc_driver.c",
+        "extra_sources": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Src" / "stm32f446xx_crc_driver.c",
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Src" / "stm32f446xx_common_driver.c",
+        ),
+        "extra_flags": ["-Wno-int-to-pointer-cast"],
+        "extra_include_dirs": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Inc",
+        ),
+    },
+    {
+        "name": "platform_stm32f446re_usart_driver",
+        "source": ROOT / "Tests" / "Platform" / "STM32F446RE" / "test_usart_driver.c",
+        "extra_sources": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Src" / "stm32f446xx_usart_driver.c",
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Src" / "stm32f446xx_common_driver.c",
+        ),
+        "extra_flags": ["-Wno-int-to-pointer-cast"],
+        "extra_include_dirs": (
+            ROOT / "Platform" / "STM32" / "STM32F4" / "STM32F446RE" / "Driver" / "Inc",
+        ),
     },
 )
 

@@ -63,6 +63,61 @@ Build_STM32F446RE.bat keil Keil\Debug Keil\Output
 CubeIDE runs the main batch as a post-build step. Keil runs it from
 After Build/Rebuild, so both environments produce the same `Output/` contract.
 
+## One-command clean build (CubeIDE and Keil)
+
+`build_project.bat` runs the maintained headless clean build for any product
+under `Projects/<PRODUCT>/` without the IDE GUI and without remembering
+toolchain paths, the Eclipse workspace, the build configuration, or the Keil
+target. It discovers them from the product wrapper files:
+
+| Value | Source |
+| ----- | ------ |
+| CubeIDE project name | `<name>` in `Projects/<PRODUCT>/CubeIDE/.project` |
+| CubeIDE configuration and artifact | the single `<configuration>` element in `.cproject` |
+| CubeIDE workspace | `EF_CUBEIDE_WORKSPACE`, else `%TEMP%\ef_cubeide_ws_<project>` (imported on first build) |
+| CubeIDE executable | `EF_CUBEIDE_EXE`, else `stm32cubeidec` on `PATH`, else newest `C:\ST\STM32CubeIDE_*\STM32CubeIDE\stm32cubeidec.exe` |
+| Keil project, target, output | the single `Projects/<PRODUCT>/Keil/*.uvprojx` |
+| Keil executable | `EF_UV4_EXE`, else `UV4` on `PATH`, else newest `C:\Keil_v*\UV4\UV4.exe` |
+
+From the repository root:
+
+```bat
+Tools\build\build_project.bat
+Tools\build\build_project.bat --product NUCLEO_F446RE --toolchain cubeide
+Tools\build\build_project.bat --toolchain keil --runs 2
+Tools\build\build_project.bat --dry-run
+```
+
+```sh
+uv run python Tools/build/build_project.py --product NUCLEO_F446RE --toolchain cubeide
+```
+
+- `--product <PRODUCT>` is optional while only one product has the requested
+  IDE wrappers; with several matching products it is required.
+- `--toolchain cubeide|keil|all` selects the toolchain (default: `all`).
+- `--runs N` runs N consecutive clean builds per toolchain (default: 1; use
+  `--runs 2` for the checksum reproducibility gate). On every run after the
+  first, the tool requires `Output/checksum-compare.txt` to be refreshed and
+  contain `CHECKSUM MATCH (content)`; a mismatch fails the build.
+- `--timeout SECONDS` bounds each build (default: 900; `0` disables it); a
+  timed-out build is reported as FAIL.
+- `--dry-run` prints the resolved commands and paths without building or
+  creating the workspace.
+- The wrapper forwards every argument to `build_project.py`, uses `uv` when
+  installed (otherwise the `python` on `PATH`), and prints the `Checksum:`
+  trailers for the built `Output/` directories after a passing build.
+- A build passes only when the toolchain log reports 0 errors and 0 warnings,
+  the debug image in `Debug/` was rebuilt by this run, the post-build
+  `Build_<MCU>.bat` staging refreshed `Output/checksums.xor16`, and (for
+  repeated runs) the refreshed checksum comparison matches. Keil also requires
+  its `build.log` to be refreshed by the run.
+- Build logs are written to `Projects/<PRODUCT>/CubeIDE/build.log` and
+  `Projects/<PRODUCT>/Keil/build.log` (both ignored by Git).
+- The environment variables above are optional overrides; do not commit
+  machine-specific paths.
+- Do not run the CubeIDE headless build while the same project is open in the
+  CubeIDE GUI.
+
 ## Local build instructions (agents and users)
 
 These instructions apply to any product project under `Projects/<PRODUCT>/`
@@ -219,26 +274,77 @@ Keil:
 
 ### Switching the active application source
 
-Both wrappers always list every application source that has a `main()` — the
-integration test, each example, and the product `Src/main.c` slot — and include
-exactly one of them in the build:
+Use the selector tool instead of editing IDE files by hand:
 
-- CubeIDE: the source entries for `Tests/Integration/<BOARD>`, `Examples`, and
-  `Src` are always present. Unselected files are named in the entry `excluding`
-  attribute (`01_LedToggle.c|...`). For NUCLEO_F446RE the default included
-  source is the product composition root `Src/main.c`;
-  `test_baseline.c`, `test_gpio.c`, and all examples stay excluded. To build
-  `test_gpio.c`, exclude `main.c` in the `Src` entry and remove
-  `test_gpio.c` from the integration-test exclusion list; to build
-  `08_USART.c`, remove it from the `Examples` exclusion list and add the
-  currently active source to its owner entry exclusion list; alternatively
-  right-click a file and use **Resource Configurations > Exclude from Build**.
-- Keil: group `Application` holds `test_baseline.c`, `test_gpio.c`, and the
-  `Src/main.c` slot; only the default `Src/main.c` is included, and the
-  integration tests are excluded with `<IncludeInBuild>0</IncludeInBuild>`.
-  Group `Examples` holds the nine examples, all with **Include in Target
-  Build** cleared. Right-click a file > **Options for File...** >
-  **Properties** to tick or clear it.
+```sh
+# Interactive: show active target, ask whether to change, list mains, select one
+python Tools/build/select_active_source.py --product NUCLEO_F446RE
+
+# Show the active application target; exits non-zero on mismatch
+python Tools/build/select_active_source.py --show
+
+# List selectable targets: every source with main()
+python Tools/build/select_active_source.py --list
+
+# Build one integration test or example in both maintained wrappers
+python Tools/build/select_active_source.py test_gpio
+
+# Return both wrappers to the product composition root
+python Tools/build/select_active_source.py --main
+
+# Preview without writing
+python Tools/build/select_active_source.py test_baseline --dry-run
+```
+
+Pass `--product <PRODUCT>` when more than one product has maintained IDE
+projects; if only one product has both wrappers, it is selected automatically.
+The tool reads only that product's application source entries (`Src`,
+`Examples`, `Tests/Integration/*`) and discovers targets by content, not from a
+hardcoded list:
+
+- an application source is any `.c` file under `Src` or `Examples` that
+  defines `main()`;
+- an integration test is any flat `.c` file under
+  `Tests/Integration/<BOARD>/` that defines `main()`;
+- every other `.c` file in that board directory without `main()` is a helper:
+  it is compiled with whichever test is active and excluded while
+  `Src/main.c` or an example is active. Helpers are not selectable targets and
+  do not need their own directory.
+
+Select a target by test name (`test_gpio`), source name, or path. With no
+action argument the tool runs interactively: it prints the active target, asks
+`Change active target? [y/N]`, lists numbered selectable targets that define
+`main()`, and accepts a number, name, or path (or `q` to quit). Choosing the
+already-active target, declining, or reaching end-of-input makes no changes.
+`--list` prints the same selectable targets non-interactively: the product
+main, examples, and integration tests, with `(active)` on the current target;
+helper files without `main()` are not listed. The interactive list marks the
+current target with `(active)` too. `--show` prints one `Active target:` line
+because both wrappers are always changed together; a mismatch reports both
+sides and exits non-zero.
+
+The tool updates the CubeIDE `.cproject` source-entry exclusions and the Keil
+`.uvprojx` together, validates both XML files, and refuses to leave the
+wrappers inconsistent. Switching to `--main` removes the generated Keil
+`IntegrationTest` group, restores the canonical per-file `IncludeInBuild`
+state, and returns both wrappers to the product source selection. It never
+changes `Src/main.c` itself.
+
+- CubeIDE: the `Tests/Integration/<BOARD>` source entry excludes every `.c`
+  file in that directory while a source or example is active; while a test is
+  active it excludes only the other test `.c` files, so the selected test and
+  all helper `.c` files are compiled. `Examples` and `Src` use the same
+  `excluding` mechanism. For NUCLEO_F446RE the default included source is
+  `Src/main.c`, with both tests, any helpers, and all examples excluded.
+  Right-click a file and use **Resource Configurations > Exclude from Build**
+  to inspect the resulting state.
+- Keil: group `Application` holds the `Src/main.c` slot; group `Examples`
+  holds the nine examples with **Include in Target Build** cleared. While a
+  test is active, the tool adds a generated `IntegrationTest` group containing
+  the selected test plus every helper `.c` file in the integration directory,
+  and excludes `Src/main.c`; while `Src/main.c` or an example is active, the
+  generated group is removed. Right-click a file > **Options for File... >
+  Properties** to inspect the flags.
 - Only one `main()` may be compiled at a time: two included application
   sources fail at link time.
 
@@ -448,9 +554,11 @@ Research references used for the structure:
 
 ## Tool self-tests
 
-`stage_artifacts.py` model-version parsing/staging behavior and
-`checksum_trailer.py` output are covered by:
+`stage_artifacts.py` model-version parsing/staging behavior,
+`checksum_trailer.py` output, `select_active_source.py` selection, and
+`build_project.py` product discovery, command building, and build verification
+are covered by:
 
 ```sh
-python -m unittest discover -s Tools/build -p "test_*.py"
+uv run python -m unittest discover -s Tools/build -p "test_*.py"
 ```

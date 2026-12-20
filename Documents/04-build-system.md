@@ -234,6 +234,48 @@ Toolchain files live in `cmake/toolchains/`:
 - `arm-none-eabi-gcc.cmake` — functional cross-toolchain definition.
 - `armclang.cmake` — experimental placeholder; not validated yet.
 
+### 7.1 Current STM32F446RE compiler/linker settings and deferred hardening
+
+The maintained STM32F446RE wrappers currently use:
+
+| Setting | CubeIDE (GCC) | Keil (ARM Compiler 6) |
+| --- | --- | --- |
+| Language standard | GNU11 (`-std=gnu11`) | GNU11 (`v6Lang=6`) |
+| Optimization | `-O0` | `-O0` (`Optim=1`) |
+| Warnings | `-Wall` | warning level 2 |
+| Floating point | FPU none, `-mfloat-abi=soft` | FPv4-SP-D16 hardware FPU, hard-float ABI |
+| `wchar_t` | 4 bytes | 2 bytes (`vShortWch=1`) |
+| Sections | `-ffunction-sections -fdata-sections` + `--gc-sections` | AC6 function sections + armlink unused-section removal |
+| C runtime | Newlib nano + nosys | Microlib |
+
+These settings are intentionally unchanged by the driver-hardening work. The
+following improvements are deferred to a future build-configuration task
+because they change ABI, code generation, or warning policy and require fresh
+baseline builds, checksums, and hardware verification:
+
+1. **FPU/ABI alignment and CPACR.** Keil currently selects hardware FPU with a
+   hard-float ABI, while CubeIDE is soft-float. The platform `SystemInit()` does
+   not yet enable CPACR CP10/CP11; the current sources contain no floating-point
+   operations, so this is latent. The future task must choose either hardware
+   FPU in both toolchains with a proper CPACR enable (DSB/ISB) or soft-float in
+   both, record that decision, and revalidate the board tests.
+2. **C standard and warnings.** Host tests already use
+   `-std=c11 -Wall -Wextra -Werror`; target builds still use GNU11 and a lower
+   warning baseline. Target-source checks with strict C11 plus
+   `-Wall -Wextra -Werror` pass on both maintained toolchains. Before enabling
+   `-Werror` globally, clean up the existing example warnings and the GCC
+   runtime wrappers; keep exhaustive switches without a `default` per D-025 and
+   evaluate the common warning set deliberately.
+3. **Optimization and LTO.** Keep `-O0` while timing and checksum baselines
+   depend on it. A later task may evaluate `-Og`/`-O1` for debugging and
+   `-Os`/`-Oz` or `-O2` for release, and LTO only after map/weak-symbol and
+   reproducibility checks. Avoid `-Ofast` unless its semantics are explicitly
+   accepted.
+4. **ABI details.** Align `wchar_t` if wide-character support is ever needed;
+   keep short enums consistent across toolchains; consider
+   `-fno-strict-aliasing` only if optimized builds expose type-punning; verify
+   dead-section removal in the map files.
+
 ## 8. ESP32-S3 and ESP-IDF
 
 ESP32-S3 is built by ESP-IDF, which already uses CMake internally:

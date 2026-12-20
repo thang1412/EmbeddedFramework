@@ -218,12 +218,12 @@ int main(void)
 		return report_fail("fake restore read status");
 	}
 
-	/* --- NULL ops -> init fails because HAL_GPIO_Read returns NOT_SUPPORTED. --- */
+	/* --- NULL ops table -> init fails because HAL_GPIO_Read returns INVALID_PARAM. --- */
 	{
 		HAL_GPIO_Handle_t null_handle = { NULL, NULL };
 		Dev_Button_t button2 = { 0 };
 		FW_Status_t st = Dev_Button_Init(&button2, &null_handle, pin, HAL_GPIO_LOW, 50U);
-		if (st != FW_STATUS_NOT_SUPPORTED)
+		if (st != FW_STATUS_INVALID_PARAM)
 		{
 			return report_fail("init button2 null ops");
 		}
@@ -246,7 +246,7 @@ int main(void)
 	{
 		HAL_GPIO_Handle_t null_handle = { NULL, NULL };
 		st = Dev_Button_Init(&button, &null_handle, pin, HAL_GPIO_LOW, 50U);
-		if (st != FW_STATUS_NOT_SUPPORTED)
+		if (st != FW_STATUS_INVALID_PARAM)
 		{
 			return report_fail("re-init null ops");
 		}

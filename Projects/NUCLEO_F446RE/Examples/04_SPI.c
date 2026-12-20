@@ -1,5 +1,5 @@
 /**
- * @file    04_SPI.c
+ * @file    04_spi.c
  * @brief   SPI transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

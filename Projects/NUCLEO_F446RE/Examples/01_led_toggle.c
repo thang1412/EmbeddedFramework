@@ -1,5 +1,5 @@
 /**
- * @file    01_LedToggle.c
+ * @file    01_led_toggle.c
  * @brief   LED toggle example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

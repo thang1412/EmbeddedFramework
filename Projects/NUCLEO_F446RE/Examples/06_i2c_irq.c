@@ -1,5 +1,5 @@
 /**
- * @file    06_I2C-IRQ.c
+ * @file    06_i2c_irq.c
  * @brief   I2C interrupt-driven transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */
@@ -14,7 +14,7 @@
  * PC13 --> button on falling-edge EXTI, one press runs one command.
  * Wiring: PB8 <-> GPIO5 SCL, PB9 <-> GPIO4 SDA, common GND, 4.7k pull-ups.
  *
- * This is the command protocol of 05_I2C.c, but every transfer runs through the
+ * This is the command protocol of 05_i2c.c, but every transfer runs through the
  * interrupt API: I2C_MasterSendDataIT / I2C_MasterReceiveDataIT only start the
  * exchange and return, the event ISR (I2C1_EV_IRQHandler) walks the address and
  * byte phases, and I2C_ApplicationEventCallback reports the end so main can move

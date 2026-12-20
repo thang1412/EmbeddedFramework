@@ -1,5 +1,5 @@
 /**
- * @file    08_USART.c
+ * @file    08_usart.c
  * @brief   USART polled transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

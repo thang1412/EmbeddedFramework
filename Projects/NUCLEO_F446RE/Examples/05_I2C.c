@@ -1,5 +1,5 @@
 /**
- * @file    05_I2C.c
+ * @file    05_i2c.c
  * @brief   I2C master transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

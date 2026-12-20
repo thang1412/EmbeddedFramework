@@ -1,5 +1,5 @@
 /**
- * @file    07_I2C-Slave.c
+ * @file    07_i2c_slave.c
  * @brief   I2C slave example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */
@@ -9,7 +9,7 @@
 #include <string.h>
 
 /*
- * I2C1 slave answering the command protocol of 05_I2C.c / 06_I2C-IRQ.c. The command
+ * I2C1 slave answering the command protocol of 05_i2c.c / 06_i2c_irq.c. The command
  * codes are the same on purpose: this board can stand in for the ESP32 slave, so the
  * master demos keep working against it without a change.
  * PB8 --> I2C1_SCL, PB9 --> I2C1_SDA (AF4, open-drain, pull-up), same wiring as the

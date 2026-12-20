@@ -1,5 +1,5 @@
 /**
- * @file    02_PinRead.c
+ * @file    02_pin_read.c
  * @brief   Pin read example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

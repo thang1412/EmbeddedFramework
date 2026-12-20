@@ -1,5 +1,5 @@
 /**
- * @file    09_USART-IRQ.c
+ * @file    09_usart_irq.c
  * @brief   USART interrupt-driven transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

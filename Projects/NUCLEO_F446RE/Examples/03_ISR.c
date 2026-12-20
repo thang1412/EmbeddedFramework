@@ -1,5 +1,5 @@
 /**
- * @file    03_ISR.c
+ * @file    03_isr.c
  * @brief   External interrupt example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */

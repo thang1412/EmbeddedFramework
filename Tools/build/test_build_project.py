@@ -93,6 +93,26 @@ class ParseTests(unittest.TestCase):
             self.assertIn("EF_KEIL_TARGET=MISSING", str(caught.exception))
 
 
+class MaintainedProjectConfigTests(unittest.TestCase):
+    def test_nucleo_both_wrappers_compile_platform_system_source(self) -> None:
+        cproject = (
+            ROOT / "Projects" / PRODUCT / "CubeIDE" / ".cproject"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            'name="Platform/STM32/STM32F4/STM32F446RE/System"',
+            cproject,
+            "CubeIDE must compile the platform System source (SystemInit/CPACR)",
+        )
+        uvprojx = (
+            ROOT / "Projects" / PRODUCT / "Keil" / f"{PRODUCT}.uvprojx"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Platform\\STM32\\STM32F4\\STM32F446RE\\System\\system_stm32f446re.c",
+            uvprojx,
+            "Keil must compile the platform System source (SystemInit/CPACR)",
+        )
+
+
 class DiscoveryTests(unittest.TestCase):
     def test_single_product_is_auto_selected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -529,6 +549,58 @@ class MainTests(unittest.TestCase):
                 code, out, err = run_tool("--root", str(root), "--dry-run")
             self.assertEqual(code, 2)
             self.assertIn("--product", err)
+
+    def test_workspace_project_path_mismatch_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            product_dir = create_product(root)
+            project = builder.parse_cubeide(product_dir / "CubeIDE")
+            workspace = root / "ws"
+            marker = (
+                workspace
+                / ".metadata"
+                / ".plugins"
+                / "org.eclipse.core.resources"
+                / ".projects"
+                / project.name
+            )
+            marker.mkdir(parents=True)
+            location = marker / ".location"
+            location.write_bytes(b"URI//file:/C:/Other/Place")
+            with self.assertRaises(ValueError) as caught:
+                builder.workspace_needs_import(workspace, project.name, project.directory)
+            self.assertIn("different path", str(caught.exception))
+            recorded = str(project.directory).replace("\\", "/")
+            location.write_bytes(("URI//file:" + recorded + "-old").encode("utf-8"))
+            with self.assertRaises(ValueError):
+                builder.workspace_needs_import(workspace, project.name, project.directory)
+            location.write_bytes(
+                ("\x00OURI//file:/" + recorded.replace(" ", "%20")).encode("utf-8")
+            )
+            self.assertFalse(
+                builder.workspace_needs_import(workspace, project.name, project.directory)
+            )
+            location.unlink()
+            with self.assertRaises(ValueError) as caught:
+                builder.workspace_needs_import(workspace, project.name, project.directory)
+            self.assertIn(".location", str(caught.exception))
+
+    def test_git_missing_becomes_value_error(self) -> None:
+        with mock.patch.object(
+            builder.subprocess, "run", side_effect=FileNotFoundError("git")
+        ):
+            with self.assertRaises(ValueError) as caught:
+                builder.git_worktree_dirty(Path("."))
+        self.assertIn("cannot run git", str(caught.exception))
+
+    def test_require_clean_rejects_dirty_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_product(root)
+            with mock.patch.object(builder, "git_worktree_dirty", return_value=True):
+                code, _, err = run_tool("--root", str(root), "--dry-run", "--require-clean")
+            self.assertEqual(code, 2)
+            self.assertIn("working tree is dirty", err)
 
     def test_argument_validation(self) -> None:
         with self.assertRaises(argparse.ArgumentTypeError):

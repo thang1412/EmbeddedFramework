@@ -103,6 +103,10 @@ uv run python Tools/build/build_project.py --product NUCLEO_F446RE --toolchain c
   timed-out build is reported as FAIL.
 - `--dry-run` prints the resolved commands and paths without building or
   creating the workspace.
+- `--require-clean` fails when the git working tree is dirty, for release or
+  checksum-tag builds. CubeIDE workspaces are also checked against the
+  project's `.location` path so a stale workspace from another checkout is
+  rejected instead of silently reused.
 - The wrapper forwards every argument to `build_project.py`, uses `uv` when
   installed (otherwise the `python` on `PATH`), and prints the `Checksum:`
   trailers for the built `Output/` directories after a passing build.

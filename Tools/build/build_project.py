@@ -43,6 +43,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 from typing import Callable
 
 HERE = Path(__file__).resolve().parent
@@ -307,7 +308,28 @@ def resolve_workspace(project: CubeIdeProject) -> Path:
     return Path(tempfile.gettempdir()).resolve() / f"ef_cubeide_ws_{project.name}"
 
 
-def workspace_needs_import(workspace: Path, project_name: str) -> bool:
+def normalize_workspace_path(path: str) -> str:
+    value = unquote(path).strip().strip('"').replace("\\", "/")
+    if value.startswith("file:"):
+        value = value[5:]
+    while value.startswith("//"):
+        value = value[1:]
+    if re.match(r"^/[A-Za-z]:/", value):
+        value = value[1:]
+    return value.rstrip("/").casefold()
+
+
+def workspace_project_location(location: Path) -> str | None:
+    text = location.read_bytes().decode("utf-8", errors="ignore")
+    match = re.search(r"URI//file:([^\x00\r\n]+)", text)
+    if match is None:
+        match = re.search(r"file:([^\x00\r\n]+)", text)
+    return match.group(1) if match is not None else None
+
+
+def workspace_needs_import(
+    workspace: Path, project_name: str, project_dir: Path | None = None
+) -> bool:
     marker = (
         workspace
         / ".metadata"
@@ -316,7 +338,45 @@ def workspace_needs_import(workspace: Path, project_name: str) -> bool:
         / ".projects"
         / project_name
     )
-    return not marker.exists()
+    if not marker.exists():
+        return True
+    if project_dir is not None:
+        location = marker / ".location"
+        if not location.is_file():
+            raise ValueError(
+                f"workspace {workspace} project {project_name} has no readable "
+                ".location; use a fresh workspace or set EF_CUBEIDE_WORKSPACE"
+            )
+        recorded = workspace_project_location(location)
+        if recorded is None:
+            raise ValueError(
+                f"workspace {workspace} project {project_name} has an incomplete "
+                ".location; use a fresh workspace or set EF_CUBEIDE_WORKSPACE"
+            )
+        expected = normalize_workspace_path(str(project_dir.resolve()))
+        if normalize_workspace_path(recorded) != expected:
+            raise ValueError(
+                f"workspace {workspace} contains project {project_name} from "
+                "a different path; use a fresh workspace or set EF_CUBEIDE_WORKSPACE"
+            )
+    return False
+
+
+def git_worktree_dirty(root: Path) -> bool:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+        )
+    except OSError as exc:
+        raise ValueError(f"cannot run git under {root}: {exc}") from exc
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or f"exit code {completed.returncode}"
+        raise ValueError(f"cannot check git working tree under {root}: {detail}")
+    return bool(completed.stdout.strip())
 
 
 def cubeide_command(
@@ -512,7 +572,7 @@ def build_cubeide(
     print(f"CubeIDE configuration: {project.config}")
     print(f"CubeIDE workspace: {workspace}")
     for run in range(1, runs + 1):
-        needs_import = workspace_needs_import(workspace, project.name)
+        needs_import = workspace_needs_import(workspace, project.name, project.directory)
         if dry_run:
             needs_import = needs_import and run == 1
         command = cubeide_command(exe, workspace, project, needs_import)
@@ -648,12 +708,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print resolved commands without running a build",
     )
+    parser.add_argument(
+        "--require-clean",
+        action="store_true",
+        help="fail when the git working tree has uncommitted changes",
+    )
     parser.add_argument("--root", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else HERE.parents[1]
     toolchains = list(TOOLCHAINS) if args.toolchain == "all" else [args.toolchain]
     try:
+        if args.require_clean and git_worktree_dirty(root):
+            raise ValueError("git working tree is dirty; commit changes or omit --require-clean")
         product = resolve_product(root, args.product, toolchains)
         print(f"Product: {product}")
         product_dir = root / "Projects" / product

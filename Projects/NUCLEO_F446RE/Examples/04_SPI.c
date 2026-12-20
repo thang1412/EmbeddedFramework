@@ -52,7 +52,7 @@
 #define SPI_LINK_STAGE		2
 
 // global shared variable between main code and ISR
-uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile g_button_pressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -67,7 +67,7 @@ static void delay(void)
 
 void EXTI15_10_IRQHandler(void);
 
-void SPI2_GPIOInits(void)
+static void SPI2_GPIOInits(void)
 {
 	GPIO_Handle_t SPIPins;
 
@@ -97,7 +97,7 @@ void SPI2_GPIOInits(void)
 	(void)GPIO_Init(&SPIPins);
 }
 
-void SPI2_Inits(void)
+static void SPI2_Inits(void)
 {
 	SPI_Handle_t SPI2handle;
 
@@ -117,7 +117,7 @@ void SPI2_Inits(void)
 	(void)SPI_Init(&SPI2handle);
 }
 
-void Button_GPIOInits(void)
+static void Button_GPIOInits(void)
 {
 	GPIO_Handle_t GpioBtn;
 
@@ -383,8 +383,6 @@ int main(void)
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
 		}
 	}
-
-	return 0;
 
 }
 

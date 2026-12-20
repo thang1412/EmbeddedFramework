@@ -31,7 +31,7 @@
 #define MSG_COUNT		4U
 
 // global shared variable between main code and ISR
-uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile g_button_pressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -48,12 +48,12 @@ static void delay(void)
 	}
 }
 
-USART_Handle_t USART1Handle;
+static USART_Handle_t USART1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-void USART1_GPIOInits(void)
+static void USART1_GPIOInits(void)
 {
 	GPIO_Handle_t UsartPins;
 
@@ -75,7 +75,7 @@ void USART1_GPIOInits(void)
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-void USART1_Inits(void)
+static void USART1_Inits(void)
 {
 	USART1Handle.pUSARTx = USART1;
 	USART1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
@@ -90,7 +90,7 @@ void USART1_Inits(void)
 	(void)USART_Init(&USART1Handle);
 }
 
-void Button_GPIOInits(void)
+static void Button_GPIOInits(void)
 {
 	GPIO_Handle_t GpioBtn;
 
@@ -115,7 +115,7 @@ static void usart_send_line(const char *msg)
 
 	// both sends wait for TXE and TC under USART_TIMEOUT_LOOPS, so a dead line reports instead
 	// of hanging the demo
-	if ((USART_SendData(&USART1Handle, (uint8_t *)msg, len) != STATUS_OK) ||
+	if ((USART_SendData(&USART1Handle, (uint8_t *)(uintptr_t)msg, len) != STATUS_OK) ||
 			(USART_SendData(&USART1Handle, (uint8_t *)"\r\n", 2U) != STATUS_OK))
 	{
 		printf("usart1: transmit timed out\n");
@@ -176,7 +176,6 @@ int main(void)
 		}
 	}
 
-	return 0;
 }
 
 void EXTI15_10_IRQHandler(void)

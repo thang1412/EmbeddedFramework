@@ -49,18 +49,19 @@
 #define UPTIME_STR_MAX		16U
 
 // global shared variables between main code and the USART callbacks (ISR context)
-USART_Handle_t USART1Handle;
-uint32_t volatile g_uptime_seconds = 0;
-uint8_t volatile g_beacon_due = 0;
-uint8_t volatile g_rx_byte_ready = 0;
-uint8_t g_rx_byte = 0;
+static USART_Handle_t USART1Handle;
+static uint32_t volatile g_uptime_seconds = 0;
+static uint8_t volatile g_beacon_due = 0;
+static uint8_t volatile g_rx_byte_ready = 0;
+static uint8_t g_rx_byte = 0;
 
 // the byte echoed back over TX. Separate from g_rx_byte on purpose: g_rx_byte is re-armed as the
 // receive destination as soon as a byte is taken, so the in-flight echo needs its own storage that
 // the next receive cannot overwrite
-uint8_t g_echo_byte = 0;
+static uint8_t g_echo_byte = 0;
 
 void USART1_IRQHandler(void);
+void SysTick_Handler(void);
 
 /* @brief Arms SysTick to interrupt at SYSTICK_TICK_HZ from the HSI processor clock. */
 static void uptime_systick_init(void)
@@ -93,7 +94,7 @@ static void seconds_to_string(uint32_t total, char *buf)
 }
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-void USART1_GPIOInits(void)
+static void USART1_GPIOInits(void)
 {
 	GPIO_Handle_t UsartPins;
 
@@ -114,7 +115,7 @@ void USART1_GPIOInits(void)
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-void USART1_Inits(void)
+static void USART1_Inits(void)
 {
 	USART1Handle.pUSARTx = USART1;
 	USART1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
@@ -130,7 +131,7 @@ void USART1_Inits(void)
 }
 
 /* @brief Enables the USART1 interrupt line in the NVIC at the highest urgency. */
-void USART1_IRQConfig(void)
+static void USART1_IRQConfig(void)
 {
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_USART1, NVIC_IRQ_PRI0);
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_USART1, ENABLE);
@@ -140,7 +141,7 @@ void USART1_IRQConfig(void)
 static void queue_beacon(const char *line)
 {
 	// keep asking until the driver accepts the start, in case a transfer just closed
-	while (USART_SendDataIT(&USART1Handle, (uint8_t *)line, (uint32_t)strlen(line)) != USART_READY)
+	while (USART_SendDataIT(&USART1Handle, (uint8_t *)(uintptr_t)line, (uint32_t)strlen(line)) != USART_READY)
 	{
 	}
 }
@@ -200,7 +201,6 @@ int main(void)
 		}
 	}
 
-	return 0;
 }
 
 void USART1_IRQHandler(void)

@@ -8,11 +8,11 @@
 #include <stdio.h>
 
 // shared with the EXTI ISR, so it has to be volatile
-uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile g_button_pressed = 0;
 
-uint32_t g_button_press_count =0;
+static uint32_t g_button_press_count =0;
 
-void delay(void)
+static void delay(void)
 {
 	for (uint32_t i = 0; i < 250000U; i++);
 }
@@ -50,14 +50,13 @@ int main(void)
 		{
 			(void)GPIO_PinToggle(GPIOA,GPIO_PIN_NO_5);
 			g_button_press_count++;
-			printf("Button is pressed : %lu\n",g_button_press_count);
+			printf("Button is pressed : %lu\n", (unsigned long)g_button_press_count);
 			g_button_pressed = 0;
 			// re-arm the line only after the flag is cleared, so one press gives one toggle
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
 		}
 	}
 
-	return 0;
 }
 
 void EXTI15_10_IRQHandler(void)

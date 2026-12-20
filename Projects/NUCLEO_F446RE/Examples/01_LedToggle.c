@@ -6,7 +6,7 @@
 
 #include "stm32f446xx.h"
 
-void delay(void)
+static void delay(void)
 {
 	for(uint32_t i = 0; i < 500000U; i++);
 }
@@ -30,5 +30,4 @@ int main(void)
 		delay();
 	}
 
-	return 0;
 }

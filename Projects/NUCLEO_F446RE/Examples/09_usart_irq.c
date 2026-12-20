@@ -94,7 +94,7 @@ static void seconds_to_string(uint32_t total, char *buf)
 }
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-static void USART1_GPIOInits(void)
+static void usart1_gpio_inits(void)
 {
 	GPIO_Handle_t usart_pins;
 
@@ -115,7 +115,7 @@ static void USART1_GPIOInits(void)
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-static void USART1_Inits(void)
+static void usart1_inits(void)
 {
 	sUsart1Handle.usart_regs = USART1;
 	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
@@ -131,7 +131,7 @@ static void USART1_Inits(void)
 }
 
 /* @brief Enables the USART1 interrupt line in the NVIC at the highest urgency. */
-static void USART1_IRQConfig(void)
+static void usart1_irq_config(void)
 {
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_USART1, NVIC_IRQ_PRI0);
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_USART1, ENABLE);
@@ -152,13 +152,13 @@ int main(void)
 	static char beacon[UPTIME_STR_MAX + 16U];
 
 	//1. route PA9/PA10 to USART1 TX/RX
-	USART1_GPIOInits();
+	usart1_gpio_inits();
 
 	//2. program CR1/CR2/CR3/BRR while UE is still clear
-	USART1_Inits();
+	usart1_inits();
 
 	//3. enable the USART1 interrupt line before the peripheral starts raising it
-	USART1_IRQConfig();
+	usart1_irq_config();
 
 	//4. arm the 1 Hz uptime tick
 	uptime_systick_init();

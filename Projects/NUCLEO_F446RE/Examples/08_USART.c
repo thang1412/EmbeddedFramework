@@ -53,7 +53,7 @@ static USART_Handle_t sUsart1Handle;
 void EXTI15_10_IRQHandler(void);
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-static void USART1_GPIOInits(void)
+static void usart1_gpio_inits(void)
 {
 	GPIO_Handle_t usart_pins;
 
@@ -75,7 +75,7 @@ static void USART1_GPIOInits(void)
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-static void USART1_Inits(void)
+static void usart1_inits(void)
 {
 	sUsart1Handle.usart_regs = USART1;
 	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
@@ -90,7 +90,7 @@ static void USART1_Inits(void)
 	(void)USART_Init(&sUsart1Handle);
 }
 
-static void Button_GPIOInits(void)
+static void button_gpio_inits(void)
 {
 	GPIO_Handle_t button_gpio;
 
@@ -137,13 +137,13 @@ int main(void)
 	uint8_t msg_index = 0U;
 
 	//1. the button raises EXTI15_10 on the falling edge, main only runs the send
-	Button_GPIOInits();
+	button_gpio_inits();
 
 	//2. route PA9/PA10 to USART1 TX/RX
-	USART1_GPIOInits();
+	usart1_gpio_inits();
 
 	//3. program CR1/CR2/CR3/BRR while UE is still clear
-	USART1_Inits();
+	usart1_inits();
 
 	//4. set UE: the line can be driven from here on
 	(void)USART_PeripheralControl(USART1, ENABLE);

@@ -72,7 +72,7 @@ void EXTI15_10_IRQHandler(void);
 void I2C1_EV_IRQHandler(void);
 void I2C1_ER_IRQHandler(void);
 
-static void I2C1_GPIOInits(void)
+static void i2c1_gpio_inits(void)
 {
 	GPIO_Handle_t i2c_pins;
 
@@ -92,7 +92,7 @@ static void I2C1_GPIOInits(void)
 	(void)GPIO_Init(&i2c_pins);
 }
 
-static void I2C1_Inits(void)
+static void i2c1_inits(void)
 {
 	sI2c1Handle.i2c_regs = I2C1;
 	sI2c1Handle.config.ack_control = I2C_ACK_ENABLE;
@@ -103,7 +103,7 @@ static void I2C1_Inits(void)
 	(void)I2C_Init(&sI2c1Handle);
 }
 
-static void Button_GPIOInits(void)
+static void button_gpio_inits(void)
 {
 	GPIO_Handle_t button_gpio;
 
@@ -123,7 +123,7 @@ static void Button_GPIOInits(void)
 
 /* @brief Enables both I2C1 interrupt lines: the event line walks the transfer and the
  *  error line reports BERR, ARLO, AF, OVR and TIMEOUT, so both are needed. */
-static void I2C1_IRQConfig(void)
+static void i2c1_irq_config(void)
 {
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_I2C1_EV, NVIC_IRQ_PRI0);
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_I2C1_EV, ENABLE);
@@ -320,16 +320,16 @@ int main(void)
 	uint8_t command_index = 0U;
 
 	//1. the button raises EXTI15_10 on the falling edge, main only runs the command
-	Button_GPIOInits();
+	button_gpio_inits();
 
 	//2. route PB8/PB9 to I2C1 SCL/SDA
-	I2C1_GPIOInits();
+	i2c1_gpio_inits();
 
 	//3. program CCR/TRISE/OAR1 while PE is still cleared
-	I2C1_Inits();
+	i2c1_inits();
 
 	//4. enable the I2C1 event and error interrupt lines before the peripheral
-	I2C1_IRQConfig();
+	i2c1_irq_config();
 
 	//5. set PE: the bus can be taken from here on
 	(void)I2C_PeripheralControl(I2C1, ENABLE);

@@ -225,17 +225,20 @@ exactly one of them in the build:
 
 - CubeIDE: the source entries for `Tests/Integration/<BOARD>`, `Examples`, and
   `Src` are always present. Unselected files are named in the entry `excluding`
-  attribute (`01_LedToggle.c|...`). To build `08_USART.c`, remove it from the
-  `Examples` exclusion list and add `test_baseline.c` to the test entry's
-  exclusion list; alternatively right-click a file and use
-  **Resource Configurations > Exclude from Build**.
-- Keil: group `Application` holds `test_baseline.c` (included) and the
-  `Src/main.c` slot (excluded); group `Examples` holds the nine examples, all
-  with **Include in Target Build** cleared (`<IncludeInBuild>0</IncludeInBuild>`
-  in each `FileOption`). Right-click a file > **Options for File...** >
+  attribute (`01_LedToggle.c|...`). For NUCLEO_F446RE the default included
+  source is the product composition root `Src/main.c`;
+  `test_baseline.c`, `test_gpio.c`, and all examples stay excluded. To build
+  `test_gpio.c`, exclude `main.c` in the `Src` entry and remove
+  `test_gpio.c` from the integration-test exclusion list; to build
+  `08_USART.c`, remove it from the `Examples` exclusion list and add the
+  currently active source to its owner entry exclusion list; alternatively
+  right-click a file and use **Resource Configurations > Exclude from Build**.
+- Keil: group `Application` holds `test_baseline.c`, `test_gpio.c`, and the
+  `Src/main.c` slot; only the default `Src/main.c` is included, and the
+  integration tests are excluded with `<IncludeInBuild>0</IncludeInBuild>`.
+  Group `Examples` holds the nine examples, all with **Include in Target
+  Build** cleared. Right-click a file > **Options for File...** >
   **Properties** to tick or clear it.
-- `Src/main.c` is listed before the composition root exists; it stays excluded
-  until the file is created and selected.
 - Only one `main()` may be compiled at a time: two included application
   sources fail at link time.
 

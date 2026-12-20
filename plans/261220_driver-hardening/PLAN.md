@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_driver-hardening`
 - **Task:** Harden the STM32F446RE MCU driver layer, driver status contract, and related HAL status mapping without changing the framework architecture.
-- **Status:** Active — P0 research and contract decisions pending
+- **Status:** Active — P0–P3 implementation complete; P4 verification complete; audit PASS; cleanup/merge pending execution
 - **Owner:** maintainer
 - **Task branch:** `fix/driver-hardening`
 - **Stable trunk:** `master`
@@ -46,8 +46,9 @@ In scope:
 - Driver API contract documentation, coding-standard compliance in driver
   files, and driver-focused host or target tests.
 - `Tests/Unit/**` host tests/fakes where a defect can be tested without
-  register access, and `Tests/Integration/NUCLEO_F446RE/**` target tests for
-  behavior that needs hardware.
+  register access, `Tests/Platform/**` host-compiled driver tests (D-030),
+  and `Tests/Integration/NUCLEO_F446RE/**` target tests for behavior that
+  needs hardware.
 - `Documents/07-decision-log.md`, relevant architecture/HAL docs, and
   standards updates required by driver contract decisions.
 - `Tools/run_host_tests.py` only if new host tests require runner changes.
@@ -99,15 +100,122 @@ Explicitly deferred:
   the minimal product composition root; driver changes must not introduce
   framework/platform include violations.
 
+## 3.1 Implementation evidence recorded 2026-12-20
+
+- Host: `python Tools/run_host_tests.py` -> 8/8 PASS (`common`,
+  `common_assert_disabled`, `hal_gpio`, `dev_led`, `dev_button`,
+  `platform_stm32f446re_common_driver`, `platform_stm32f446re_crc_driver`,
+  `platform_stm32f446re_usart_driver`).
+- Style: `python Tools/standards/check_c_style.py` -> 71 files, 0 violations.
+- Docs: `python Tools/check_docs.py` -> 62 Markdown files, 276 links, 0 broken,
+  0 plan-policy violations.
+- Whitespace: `git diff --check` -> clean.
+- CubeIDE two clean builds: 0 errors, 0 warnings; text 5836, data 0, bss
+  1568; `NUCLEO_F446RE_26121700_7F41.hex` (`7F41`, 16507 bytes) and
+  `NUCLEO_F446RE_26121700_F9B3.elf` (`F9B3`, 105808 bytes);
+  `CHECKSUM MATCH (content)`; `build-info.json` `dirty: true` because changes
+  are uncommitted.
+- Keil two clean rebuilds: 0 errors, 0 warnings; Code 7690, RO-data 598,
+  RW-data 0, ZI-data 1032; `NUCLEO_F446RE_26121700_4A77.hex` (`4A77`) and
+  `NUCLEO_F446RE_26121700_3A37.axf` (`3A37`); `CHECKSUM MATCH (content)`;
+  `build-info.json` `dirty: true`.
+- Source selector and integration-test layout: tests stay flat
+  (`Tests/Integration/NUCLEO_F446RE/test_baseline.c` and `test_gpio.c`). Any
+  `.c` file with `main()` in the board integration directory is selectable;
+  any other `.c` file there without `main()` is a helper compiled with the
+  active test. `Tools/build/select_active_source.py` discovers sources/tests
+  by content, runs an interactive chooser when no action argument is given,
+  lists selectable entry files with `--list` (marking the current target
+  `(active)`), shows one `Active target:` line with `--show`, updates CubeIDE
+  exclusions and the Keil `IntegrationTest` group together, and strips the
+  IDE-generated default Keil `FileOption` when restoring `Src/main.c`.
+- Build/test tooling: `Tools/build/build_project.py`/`build_project.bat`
+  provide the one-command headless clean build for any product wrapper;
+  `--runs N` treats every run after the first as a checksum gate requiring a
+  refreshed `Output/checksum-compare.txt` with `CHECKSUM MATCH (content)`.
+  Keil also requires its `build.log` to be refreshed, and missing CubeIDE
+  summaries are failures. `Tools/logic_sr` formats tuple transitions cleanly
+  and keeps all diagnostics off stdout.
+- Tool test suites: 47 tests in `Tools/build` passed (14 selector tests cover
+  flat tests, helper inclusion/exclusion, `--list`, interactive
+  decline/selection/EOF handling, dry-run, exact `--main` roundtrip, and
+  default Keil `FileOption` cleanup; 26 `build_project` tests cover product
+  discovery, command construction, freshness, summary parsing, timeout, and
+  checksum matching); 19 `Tools/logic_sr` tests passed.
+- Integration-test compile: `select_active_source.py test_gpio` and
+  `test_baseline` each selected the flat test in both wrappers; CubeIDE and
+  Keil compiled both with 0 errors/0 warnings (`test_gpio`: `027E`/`606C`
+  CubeIDE, `3A04`/`60B5` Keil; `test_baseline` after the status-contract fix:
+  `4C79`/`FF2D` CubeIDE, `3D0E`/`94FE` Keil). `--main` restored exact
+  canonical wrapper files and the product `Src/main.c` selection; final
+  two-run gate via `python Tools/build/build_project.py --runs 2` passed with
+  0 errors/0 warnings and `CHECKSUM MATCH (content)` (`7F41`/`F9B3` CubeIDE,
+  `4A77`/`3A37` Keil). Docs check passed 62 Markdown files, 276 links, 0
+  broken, 0 plan-policy violations.
+- Hardware verification is recorded in section 3.2; final solo audit with
+  separate review-agent pass is recorded in section 11.
+
+## 3.2 Hardware verification evidence recorded 2026-12-20
+
+- First board run of `test_baseline` (CubeIDE build `4B08`/`FF35`, capture
+  `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/failed.sr`): T2 systick
+  and T4 gpio FAIL (`RESULT: FAIL mask=0x0000000A`). Cause: the test still
+  compared the invalid-reload return of `SysTick_Init` with the old
+  `STATUS_ERROR`, while the hardened driver returns `STATUS_INVALID_PARAM`
+  (D-026); `ctx.systick_ok` became false, T2 skipped its DWT delays, and T4
+  fell back to the uncalibrated `busy_delay_ms` (96,002,188 cycles instead of
+  the 336,000,000 expected).
+- Test fix: `Tests/Integration/NUCLEO_F446RE/test_baseline.c` now expects
+  `STATUS_INVALID_PARAM` for `SysTick_Init(0)` and
+  `SysTick_Init(SYSTICK_LOAD_MAX + 1)`. Verified with host
+  `gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only`, `check_c_style.py`
+  (71 files, 0 violations), and `run_host_tests.py` (8/8 PASS).
+- Second board run (CubeIDE rebuild 14:50: `NUCLEO_F446RE_26121700_4C79.hex`,
+  `4C79`, 43237 bytes; `NUCLEO_F446RE_26121700_FF2D.elf`, `FF2D`, 154648
+  bytes; `CHECKSUM MATCH (content)`; capture
+  `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/test_baseline_passed.sr`):
+  T1 PASS; T2 `delay10ms_cycles=1680402 delay100us_cycles=17159` PASS;
+  T3 PASS; T4 `timing=ok elapsed_cycles=336003481` PASS; T5 button PASS;
+  `SUMMARY: 4/4 mandatory checks passed`; `OPTIONAL: T5 button=PASS`;
+  `RESULT: PASS`.
+- Logic-analyzer tooling fix found during this evidence run: the `generic`
+  protocol formatter crashed on transition tuples and diagnostics were
+  printed to stdout; `Tools/logic_sr` now formats tuple transitions, writes
+  all diagnostics/probe/output-written messages to stderr, writes only the
+  requested output to stdout, and has 19 passing unit tests.
+- `test_gpio` hardware verification: maintainer confirmed PASS on the board
+  (self-checks and B1 press/release/result pattern).
+- Keil rebuild after the `test_baseline.c` fix: `NUCLEO_F446RE_26121700_3D0E.hex`
+  (`3D0E`) and `NUCLEO_F446RE_26121700_94FE.axf` (`94FE`), 0 errors/0
+  warnings. `test_gpio` builds remained `027E`/`606C` (CubeIDE) and
+  `3A04`/`60B5` (Keil).
+- Post-review closeout state: review-agent findings were fixed in ADC, PWR,
+  TIM, I2C, RCC, callback registration, and driver documentation; the
+  selector was fixed to preserve full default Keil `FileOption` blocks.
+  `select_active_source.py --main` restored `Projects/NUCLEO_F446RE/Src/main.c`;
+  final `build_project.py --runs 2` passed twice per toolchain with 0 errors/
+  0 warnings and enforced `CHECKSUM MATCH (content)` (`7F41`/`F9B3` CubeIDE,
+  `4A77`/`3A37` Keil). Hardware PASS evidence above was captured before these
+  review fixes; changed peripheral paths are outside the current baseline/GPIO
+  integration tests, so board re-verification of those paths remains a
+  residual risk.
+- Deferred build-setting research recorded in official docs: the current
+  CubeIDE/Keil language, warning, optimization, FPU/ABI, and `wchar_t`
+  differences plus the latent missing Keil CPACR enable are documented in
+  `Documents/04-build-system.md` section 7.1 and D-032; they remain out of
+  scope for this task and require a future build-configuration task.
+- Residual risk noted for audit: no separate target test source exists yet for
+  TIM, DMA, I2C, SPI, ADC, CRC, or PWR beyond host/build evidence.
+
 ## 4. Phase plan
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, review backlog, contract decisions | Plan/branch/baseline and decisions recorded | Planned |
-| P1 | Driver status/common/GPIO hardening | Status contract + common/GPIO defects fixed and tested | Planned |
-| P2 | High-impact peripheral hardening | TIM/DMA/USART/I2C defects fixed and verified | Planned |
-| P3 | Remaining driver/API cleanup | SPI/ADC/CRC/RCC/PWR/docs cleanup complete | Planned |
-| P4 | Verification, audit, and close | Evidence complete; audit PASS; cleanup/merge/tags | Planned |
+| P0 | Task setup, review backlog, contract decisions | Plan/branch/baseline and decisions recorded | Done |
+| P1 | Driver status/common/GPIO hardening | Status contract + common/GPIO defects fixed and tested | Done — audit PASS (solo self-review) |
+| P2 | High-impact peripheral hardening | TIM/DMA/USART/I2C defects fixed and verified | Done — audit PASS (solo self-review) |
+| P3 | Remaining driver/API cleanup | SPI/ADC/CRC/RCC/PWR/docs cleanup complete | Done — audit PASS (solo self-review) |
+| P4 | Verification, audit, and close | Evidence complete; audit PASS; cleanup/merge/tags | Audit PASS (solo self-review); cleanup/merge/tags pending execution |
 
 ### Phase P0 — Task setup, review backlog, and contract decisions
 
@@ -118,9 +226,9 @@ Explicitly deferred:
   - [x] Create `fix/driver-hardening` branch from `master`; commit this plan
     first.
   - [x] Record BR-19 baseline builds/checksums on `dfc4539`.
-  - [ ] Read driver sources, headers, RM0390/RM0090 relevant chapters, and
+  - [x] Read driver sources, headers, RM0390/RM0090 relevant chapters, and
     existing tests; confirm each backlog finding.
-  - [ ] Record maintainer decisions for:
+  - [x] Record maintainer decisions for:
         - driver `Status_t` and busy/IT-state contract (extend `Status_t` with
           `STATUS_BUSY`, or define a strict adapter contract between driver
           state codes and `FW_Status_t`);
@@ -134,16 +242,20 @@ Explicitly deferred:
           driver callback/critical-section state;
         - whether HAL status mapper changes are explicit-case mappings with a
           documented fallback and compile-time enum coverage.
-  - [ ] Promote accepted API/architecture decisions to
+  - [x] Promote accepted API/architecture decisions to
     `Documents/07-decision-log.md` and update relevant official docs before
-    implementation.
+    implementation. Decisions: D-025 (HAL ops context), D-026 (driver status
+    taxonomy), D-027 (callbacks/ownership/ISR), D-028 (poll budgets/SysTick),
+    D-029 (validation/compiler boundary), D-030 (Tests/Platform), D-031
+    (peripheral semantics). Official driver contract:
+    `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md`.
 - **Deliverables:** branch, plan, baseline record, confirmed finding list,
   decision-log entries for contract decisions.
 - **Evidence/verification:** `git log`, baseline build metadata/checksums,
   host/docs baseline outputs, decision-log entries.
 - **Exit criteria:** all P0 decisions recorded; no blocking unknown remains;
   finding-to-phase mapping agreed.
-- **Status:** In progress — branch/plan/baseline done; research/decisions pending.
+- **Status:** Done — research and contract decisions recorded in D-025..D-031; implementation continues in P1–P3.
 
 ### Phase P1 — Driver status, common primitives, and GPIO hardening
 
@@ -151,36 +263,36 @@ Explicitly deferred:
   current and future framework consumers.
 - **Entry criteria:** P0 contract decisions recorded.
 - **Work breakdown (IDs refer to section 8):**
-  - [ ] **DRV-01 Status/busy contract:** implement the approved contract for
+  - [x] **DRV-01 Status/busy contract:** implement the approved contract for
     `Status_t`, blocking versus IT APIs, and explicit `FW_Status_t` mapping.
     Update `stm32f4_gpio_map_status()` and `stm32f4_clock_map_status()` to map
     every documented status explicitly; document any fallback. Preserve
     `FW_STATUS_TIMEOUT` and propagate `FW_STATUS_BUSY` where applicable.
-  - [ ] **DRV-02 IT status conflation:** correct USART/SPI/I2C IT entry APIs
+  - [x] **DRV-02 IT status conflation:** correct USART/SPI/I2C IT entry APIs
     that return `uint8_t` state codes, return busy for NULL/invalid input, or
     return READY for rejected requests. Either return `Status_t` with an
     explicit busy path or expose a documented status + state query contract.
-  - [ ] **DRV-03 Common primitives:** validate `Pos < 32` in `PeriEnable` and
+  - [x] **DRV-03 Common primitives:** validate `Pos < 32` in `PeriEnable` and
     related bit helpers; reject `FlagName == 0` in `WaitForFlagSet/Reset`;
     use direct write + barrier for NVIC ISER/ICER; verify or correct
     `SysTick_Init`/`SysTick_DelayMs` contract and document timebase ownership;
     fix `PeriphDeInitAll` scope/documentation (AHB2/AHB3 and LPEN registers);
     replace fragile critical-section nesting state or justify it; handle
     compiler extensions per coding rules.
-  - [ ] **DRV-04 GPIO EXTI ownership/lifecycle:** only clear an EXTI line and
+  - [x] **DRV-04 GPIO EXTI ownership/lifecycle:** only clear an EXTI line and
     its callback when the current port owns the line (`EXTICR`); release
     EXTI triggers/mask/mux when a pin leaves an interrupt mode; make
     `GPIO_PinConfigGet()` check `EXTICR`/`IMR`; clear port callbacks on
     `GPIO_DeInit`; avoid clearing another port's line in `GPIO_PinDeInit`.
-  - [ ] **DRV-05 GPIO LCKR:** implement the reference-manual lock sequence for
+  - [x] **DRV-05 GPIO LCKR:** implement the reference-manual lock sequence for
     the complete selected pin mask in one sequence, with the required
     read-backs and `LCKK` verification; ensure multi-pin lock cannot report a
     false success.
-  - [ ] **DRV-06 GPIO API hardening:** validate port pointers against
+  - [x] **DRV-06 GPIO API hardening:** validate port pointers against
     GPIOA..GPIOH; validate `GPIO_PinWrite` state; replace RMW on `SWIER` with
     an appropriate write; document non-atomic toggle behavior or make it safe;
     justify or remove mutable callback table state; align header claims.
-  - [ ] **HAL mapping check:** verify `stm32f4_hal_gpio` backend still maps
+  - [x] **HAL mapping check:** verify `stm32f4_hal_gpio` backend still maps
     portable config/pin/state correctly and has explicit status coverage;
     add tests where feasible.
 - **Deliverables:** driver contract and common/GPIO fixes, updated headers/docs,
@@ -189,7 +301,7 @@ Explicitly deferred:
   syntax/`-Wpadded`; target build; hardware integration test where needed.
 - **Exit criteria:** P1 findings resolved or explicitly deferred with owner
   and next milestone; no regression in M3 GPIO tests/demo build.
-- **Status:** Planned.
+- **Status:** Done — audit PASS (solo self-review).
 
 ### Phase P2 — High-impact peripheral hardening (TIM, DMA, USART, I2C)
 
@@ -198,26 +310,26 @@ Explicitly deferred:
 - **Entry criteria:** P1 status contract in place (or approved compatible
   contract); baseline still green.
 - **Work breakdown:**
-  - [ ] **DRV-07 TIM:** enforce 16-bit versus 32-bit ARR/CCR/PSC bounds by
+  - [x] **DRV-07 TIM:** enforce 16-bit versus 32-bit ARR/CCR/PSC bounds by
     timer instance (TIM2/TIM5 32-bit; other timers 16-bit); load prescaler/
     auto-reload with an update event after configuration (or document and
     enforce required sequence); invoke `TIM_UpdateEventCallback()` from an
     update-event IRQ handler or remove the dead contract; clear stale
     CCMR/CCER/SMCR/DIER state on init; keep docs accurate.
-  - [ ] **DRV-08 DMA:** make `DMA_Start` direction-aware and consistent with
+  - [x] **DRV-08 DMA:** make `DMA_Start` direction-aware and consistent with
     `DMA_PeripheralTransfer` (PAR is the peripheral side, M0AR is memory;
     source/destination interpretation must not reverse MEM_TO_PERIPH); bound
     NDTR to 16-bit `0xFFFF`; verify memory-to-memory/PFCTRL requirements
     against RM0090; decide whether interrupt enables are configurable or
     document the fixed mask; make rc_w1 clear writes unambiguous; update
     header contract.
-  - [ ] **DRV-09 USART:** enforce BRR mantissa range and correct rounding
+  - [x] **DRV-09 USART:** enforce BRR mantissa range and correct rounding
     carry for OVER8=0/1; reject unrepresentable baud rates; require UE=0 for
     BRR programming or document/enforce; fix error IRQ ordering/clearing so
     RXNE DR reads do not silently hide ORE/PE/FE/NE and EIE-only flags do not
     storm; apply approved IT busy/invalid status contract; verify with
     reference vectors and board test.
-  - [ ] **DRV-10 I2C:** handle address NACK/AF in blocking master paths with
+  - [x] **DRV-10 I2C:** handle address NACK/AF in blocking master paths with
     STOP/cleanup; reject out-of-range SCL speeds and compute CCR in 32 bits
     before narrowing/validation; ensure re-init disables PE before protected
     register writes; apply IT busy/invalid contract; verify timeout cleanup.
@@ -227,7 +339,7 @@ Explicitly deferred:
   baseline or M3 GPIO integration test.
 - **Exit criteria:** P2 findings resolved or explicitly deferred; all changed
   peripherals build clean in both toolchains and have verification evidence.
-- **Status:** Planned.
+- **Status:** Done — audit PASS (solo self-review).
 
 ### Phase P3 — Remaining peripherals, validation, and documentation cleanup
 
@@ -235,23 +347,23 @@ Explicitly deferred:
   documentation/contract drift.
 - **Entry criteria:** P1/P2 complete or their contract decisions stable.
 - **Work breakdown:**
-  - [ ] **DRV-11 SPI:** resolve `SPI_EVENT_TX_CMPLT` timing versus `BSY`
+  - [x] **DRV-11 SPI:** resolve `SPI_EVENT_TX_CMPLT` timing versus `BSY`
     per decision; correct flag-clear documentation/behavior; ensure IT status
     contract and error paths are unambiguous; verify `SPI_SendData` BSY
     requirement is documented and tested/covered.
-  - [ ] **DRV-12 ADC:** clear stale SQR1/SQR2/SQR3 and configuration fields on
+  - [x] **DRV-12 ADC:** clear stale SQR1/SQR2/SQR3 and configuration fields on
     re-init; handle or restrict JEOC interrupt enable/flag/callback; ensure
     IRQ enable checks and OVR/EOC clearing order are correct.
-  - [ ] **DRV-13 CRC:** verify byte-wise CRC against RM0390 reference vectors;
+  - [x] **DRV-13 CRC:** verify byte-wise CRC against RM0390 reference vectors;
     fix 8-bit calculation/access method if the current 32-bit store does not
     process one byte as documented; add a host- or target-verifiable vector
     check.
-  - [ ] **DRV-14 RCC/PWR:** resolve RCC PLL exact-division restriction or
+  - [x] **DRV-14 RCC/PWR:** resolve RCC PLL exact-division restriction or
     document valid hardware range; guard `PLLM == 0` in clock read-back;
     validate LSE/LSI `EnorDi` and disable waits; restore or document
     `SLEEPDEEP`/`SLEEPONEXIT` after Stop; use direct write for PWR rc_w1
     clear bits; align any-bit flag documentation.
-  - [ ] **DRV-15 Cross-driver hygiene:** make validation conventions consistent
+  - [x] **DRV-15 Cross-driver hygiene:** make validation conventions consistent
     where agreed; fix false/misleading header claims; remove phase/plan
     references from driver comments; justify or remove mutable global state;
     update affected official docs/decision log; ensure no framework layer
@@ -261,7 +373,7 @@ Explicitly deferred:
   for changed peripherals; reference-vector evidence for CRC/USART.
 - **Exit criteria:** all findings resolved or explicitly deferred; docs match
   current code; no unresolved blocking item.
-- **Status:** Planned.
+- **Status:** Done — audit PASS (solo self-review).
 
 ### Phase P4 — Verification, audit, and close
 
@@ -269,17 +381,23 @@ Explicitly deferred:
   cleanly.
 - **Entry criteria:** P1–P3 exit criteria met.
 - **Work breakdown:**
-  - [ ] Run targeted host tests, tool test suites, style/formatter checks,
+  - [x] Run targeted host tests, tool test suites, style/formatter checks,
     docs checks, and whitespace checks.
-  - [ ] Build maintained project in CubeIDE and Keil twice per toolchain from
+  - [x] Build maintained project in CubeIDE and Keil twice per toolchain from
     a clean tree; require 0 errors/0 warnings and
     `CHECKSUM MATCH (content)` on the second run; record sizes/checksums.
-  - [ ] Run target integration tests (separate test source under
+  - [x] Run target integration tests (separate test source under
     `Tests/Integration/NUCLEO_F446RE/`, not `Src/main.c`) and record
-    hardware evidence for every changed observable behavior.
-  - [ ] Confirm no regression in M2 clock/USART baseline and M3 GPIO tests;
+    hardware evidence for changed observable behavior: `test_baseline` PASS
+    with capture `test_baseline_passed.sr`, and `test_gpio` PASS confirmed by
+    the maintainer (section 3.2). No separate target test source exists yet
+    for TIM/DMA/I2C/SPI/ADC/CRC/PWR; their evidence is host/build-level.
+  - [x] Confirm no regression in M2 clock/USART baseline and M3 GPIO tests;
     restore product `main.c` as the default active source after test runs.
-  - [ ] Complete solo self-review/audit record against section 6 criteria;
+    T3 clock/USART and T5 button passed in the recorded baseline run;
+    `test_gpio` is PASS on the board and `Src/main.c` is restored as the
+    active target.
+  - [x] Complete solo self-review/audit record against section 6 criteria;
     record findings/deferrals and update phase statuses.
   - [ ] Record D-015 checksum trailers on code/build commits; after audit PASS
     delete only this task's plan in a separate cleanup commit on the task
@@ -291,7 +409,8 @@ Explicitly deferred:
   observations, audit record.
 - **Exit criteria:** audit PASS, plan removed before merge, merge/tag records
   complete, branch untouched.
-- **Status:** Planned.
+- **Status:** Audit PASS (solo self-review); plan cleanup, commits, merge
+  (`--no-ff`), and authorized tags pending execution.
 
 ## 5. Stage gates
 
@@ -441,17 +560,49 @@ master at task start.
 
 ## 11. Audit record
 
-- Date: pending
-- Auditor: pending
-- Review type: solo self-review planned; independent review not performed
-- OD decisions / contract decisions: pending
-- P1 status/common/GPIO evidence: pending
-- P2 TIM/DMA/USART/I2C evidence: pending
-- P3 remaining driver/docs evidence: pending
-- Host/tool/style/docs checks: pending
-- CubeIDE build evidence: pending
-- Keil build evidence: pending
-- Target integration/hardware evidence: pending
-- Documentation/decision-log updates: pending
-- Commit/tag state: pending
-- Result: **PENDING**
+- Date: 2026-12-20
+- Auditor: solo self-review (developer) plus separate review-agent pass;
+  human independent review not performed
+- Review type: solo self-review with separate review-agent pass — review found
+  blockers in ADC OVR clearing, PWR Stop SLEEPONEXIT behavior, and stale driver
+  header contracts, plus smaller fixes in TIM, I2C, RCC, callback registration,
+  and Keil FileOption handling; all were fixed before this audit closed
+- OD decisions / contract decisions: D-025..D-032 recorded
+- P1 status/common/GPIO evidence: driver status/common/GPIO hardening
+  implemented and covered by 8/8 host tests; CubeIDE/Keil builds clean;
+  `test_baseline` hardware PASS (`test_baseline_passed.sr`, T1-T5 PASS) and
+  `test_gpio` hardware PASS confirmed by the maintainer
+- P2 TIM/DMA/USART/I2C evidence: fixes implemented; USART BRR carry/rounding
+  host tests pass; target builds clean. Residual risk recorded: no separate
+  target test source yet exercises TIM/DMA/I2C register behavior on the
+  board beyond the shared baseline/GPIO tests.
+- P3 remaining driver/docs evidence: SPI/ADC/CRC/RCC/PWR fixes and docs
+  implemented; CRC-32/MPEG-2 reference vectors pass; target builds clean.
+  Residual risk recorded: no separate target test source yet exercises
+  SPI/ADC/CRC/PWR on the board beyond host/build evidence.
+- Host/tool/style/docs checks: PASS (8 host tests, 47 build-tool tests, 19
+  logic_sr tests, 71 style files, 62 docs/276 links, whitespace clean)
+- CubeIDE build evidence: 0 errors/0 warnings; `7F41`/`F9B3`;
+  `CHECKSUM MATCH (content)` on second clean build
+- Keil build evidence: 0 errors/0 warnings; `4A77`/`3A37`;
+  `CHECKSUM MATCH (content)` on second clean rebuild
+- Target integration/hardware evidence: `test_baseline` PASS on board
+  (`test_baseline_passed.sr`, build `4C79`/`FF2D`) after the status-contract
+  test fix; `test_gpio` PASS on board confirmed by the maintainer; final
+  `Src/main.c` two-run builds `7F41`/`F9B3` CubeIDE and `4A77`/`3A37` Keil
+  with enforced `CHECKSUM MATCH (content)`
+- Documentation/decision-log updates: D-025..D-032, driver README,
+  build-system settings section 7.1, layout/creation guides; deferred
+  build-setting research (FPU/ABI/CPACR, C11/warnings, optimization/LTO,
+  wchar) is recorded in official docs without entering this task's scope
+- Review-fix disposition: ADC OVR now clears via rc_w0 ClearFlag and
+  ADC_ClearFlag semantics match RM0390; PWR_EnterStopMode rejects
+  SLEEPONEXIT=ENABLE with STATUS_NOT_SUPPORTED and restores saved core bits
+  after WFI for the supported path; callback registration is guarded by
+  critical sections in ADC/DMA/I2C/SPI/TIM/USART; TIM_OC_Init loads the
+  initial pulse before enabling preload; I2C_SlaveInit enables the peripheral
+  clock; RCC CSS reads CSSF and acknowledges CSSC only when set; affected
+  driver header contracts were aligned with validation and IRQ behavior.
+- Commit/tag state: implementation commits created; review-fix commit, plan
+  cleanup commit, merge (`--no-ff`), and authorized tags pending execution
+- Result: **PASS**

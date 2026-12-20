@@ -8,15 +8,15 @@
 
 /* One entry for PWR: hangs on APB1 */
 
-static const PeriClock_t sPwrClockTable[] =
+static const PeripheralClock_t sPwrClockTable[] =
 {
 	{ PWR, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_PWR, RCC_APB1RSTR_PWRRST },
 };
 
-Status_t PWR_PeriClockControl(uint8_t enable)
+Status_t PWR_PeripheralClockControl(uint8_t enable)
 {
 	// PWR hangs on APB1. PWREN is RCC_APB1ENR bit 28.
-	return PERIPH_CLOCK_CONTROL(sPwrClockTable, PWR, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sPwrClockTable, PWR, enable);
 }
 
 /* regulator control */
@@ -28,7 +28,7 @@ Status_t PWR_RegulatorLowPowerConfig(uint8_t regulator)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&PWR->CR, PWR_CR_LPDS,
+	return PeripheralEnable(&PWR->CR, PWR_CR_LPDS,
 		(regulator == PWR_REGULATOR_LOWPOWER) ? ENABLE : DISABLE);
 }
 
@@ -48,7 +48,7 @@ Status_t PWR_PVDConfig(uint8_t level)
 
 Status_t PWR_PVDCmd(uint8_t enable)
 {
-	return PeriEnable(&PWR->CR, PWR_CR_PVDE, enable);
+	return PeripheralEnable(&PWR->CR, PWR_CR_PVDE, enable);
 }
 
 uint8_t PWR_GetPVDOutputLevel(void)
@@ -62,7 +62,7 @@ uint8_t PWR_GetPVDOutputLevel(void)
 Status_t PWR_WakeupPinCmd(uint8_t enable)
 {
 	// EWUP1 is PWR_CSR bit 8: the WKUP1 pin on PA0 as a Standby wakeup source
-	return PeriEnable(&PWR->CSR, PWR_CSR_EWUP1, enable);
+	return PeripheralEnable(&PWR->CSR, PWR_CSR_EWUP1, enable);
 }
 
 /* Brown-out reset (BOR) */
@@ -71,7 +71,7 @@ Status_t PWR_BORConfig(uint8_t enable)
 {
 	// BRE is PWR_CSR bit 9. The threshold comes from the option bytes, this bit only decides
 	// whether a BOR event resets the MCU
-	return PeriEnable(&PWR->CSR, PWR_CSR_BRE, enable);
+	return PeripheralEnable(&PWR->CSR, PWR_CSR_BRE, enable);
 }
 
 /* flag helpers */
@@ -118,7 +118,7 @@ Status_t PWR_EnterSleepMode(uint8_t regulator)
 	Status_t ret;
 
 	(void)regulator;
-	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
+	ret = PeripheralEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -131,7 +131,7 @@ Status_t PWR_EnterSleepMode(uint8_t regulator)
 	}
 
 	// SLEEPDEEP = 0 keeps WFI in Sleep: the clocks stay on and any interrupt wakes the core
-	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, DISABLE);
+	ret = PeripheralEnable(scb_scr(), SCB_SCR_SLEEPDEEP, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -168,7 +168,7 @@ Status_t PWR_EnterStopMode(uint8_t regulator, uint8_t sleep_on_exit)
 	}
 
 	//2. PDDS = 0 selects Stop over Standby
-	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
+	ret = PeripheralEnable(&PWR->CR, PWR_CR_PDDS, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -182,18 +182,18 @@ Status_t PWR_EnterStopMode(uint8_t regulator, uint8_t sleep_on_exit)
 	}
 
 	//4. Save the core sleep bits, clear sleep_on_exit and set SLEEPDEEP for this Stop entry
-	old_scr = *SCB_SCR();
+	old_scr = *scb_scr();
 	new_scr = old_scr & ~mask;
 	new_scr |= (1U << SCB_SCR_SLEEPDEEP);
-	*SCB_SCR() = new_scr;
+	*scb_scr() = new_scr;
 
 	STM32F446_ASM_WFI();
 
 	//5. Restore the SLEEPDEEP/sleep_on_exit bits changed for this entry so a later WFI returns
 	// to Sleep mode unless the caller configures them again.
-	new_scr = *SCB_SCR();
+	new_scr = *scb_scr();
 	new_scr = (new_scr & ~mask) | (old_scr & mask);
-	*SCB_SCR() = new_scr;
+	*scb_scr() = new_scr;
 	return STATUS_OK;
 }
 
@@ -202,7 +202,7 @@ Status_t PWR_EnterStandbyMode(void)
 	Status_t ret;
 
 	// Standby switches the regulator off, so there is no regulator choice to make here
-	ret = PeriEnable(&PWR->CR, PWR_CR_PDDS, ENABLE);
+	ret = PeripheralEnable(&PWR->CR, PWR_CR_PDDS, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -216,7 +216,7 @@ Status_t PWR_EnterStandbyMode(void)
 	}
 
 	// waking from Standby restarts the MCU, so the return below is never observed
-	ret = PeriEnable(SCB_SCR(), SCB_SCR_SLEEPDEEP, ENABLE);
+	ret = PeripheralEnable(scb_scr(), SCB_SCR_SLEEPDEEP, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;

@@ -19,7 +19,7 @@ static void usart_read_frame(USART_Handle_t *usart_handle, uint8_t *buffer);
 
 /* One entry per instance: USART1 and USART6 hang on APB2, the rest on APB1 */
 
-static const PeriClock_t sUsartClockTable[] =
+static const PeripheralClock_t sUsartClockTable[] =
 {
 	{ USART1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_USART1EN, RCC_APB2RSTR_USART1RST },
 	{ USART2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_USART2EN, RCC_APB1RSTR_USART2RST },
@@ -29,7 +29,7 @@ static const PeriClock_t sUsartClockTable[] =
 	{ USART6, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_USART6EN, RCC_APB2RSTR_USART6RST },
 };
 
-Status_t USART_PeriClockControl(USART_RegDef_t *usart_regs, uint8_t enable)
+Status_t USART_PeripheralClockControl(USART_RegDef_t *usart_regs, uint8_t enable)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
 	if (!usart_instance_valid(usart_regs))
@@ -37,7 +37,7 @@ Status_t USART_PeriClockControl(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sUsartClockTable, usart_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sUsartClockTable, usart_regs, enable);
 }
 
 Status_t USART_Init(USART_Handle_t *usart_handle)
@@ -60,7 +60,7 @@ Status_t USART_Init(USART_Handle_t *usart_handle)
 	}
 
 	//1. The clock has to run before any register of the peripheral is written
-	ret = USART_PeriClockControl(usart_handle->usart_regs, ENABLE);
+	ret = USART_PeripheralClockControl(usart_handle->usart_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -69,7 +69,7 @@ Status_t USART_Init(USART_Handle_t *usart_handle)
 	//2. Disable the peripheral first: UE gates the write access to CR1 (word length, parity),
 	// CR2, CR3 and BRR, and a frame still in progress would otherwise be truncated halfway
 	// through the reconfiguration
-	ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_UE, DISABLE);
+	ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_UE, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -165,8 +165,8 @@ Status_t USART_DeInit(USART_RegDef_t *usart_regs)
 	}
 
 	// the reset leaves every register of the instance at its reset value; the clock enable is
-	// left as the application set it, see USART_PeriClockControl
-	return PERIPH_RESET(sUsartClockTable, usart_regs);
+	// left as the application set it, see USART_PeripheralClockControl
+	return PERIPHERAL_RESET(sUsartClockTable, usart_regs);
 }
 
 Status_t USART_ComputeBRR(uint32_t pclk_hz, uint32_t baud_rate, uint8_t over8, uint32_t *brr_reg)
@@ -274,7 +274,7 @@ Status_t USART_PeripheralControl(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR1, USART_CR1_UE, enable);
+	return PeripheralEnable(&usart_regs->CR1, USART_CR1_UE, enable);
 }
 
 Status_t USART_SendData(USART_Handle_t *usart_handle, uint8_t *tx_buffer, uint32_t len)
@@ -382,15 +382,15 @@ Status_t USART_SendDataIT(USART_Handle_t *usart_handle, uint8_t *tx_buffer, uint
 	usart_handle->tx_busy_state = USART_BUSY_IN_TX;
 
 	//2. enable TXEIE and TCIE; roll the staged transfer back if either write fails
-	ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, ENABLE);
+	ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, ENABLE);
 	if (ret == STATUS_OK)
 	{
-		ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, ENABLE);
+		ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, ENABLE);
 	}
 	if (ret != STATUS_OK)
 	{
-		(void)PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
-		(void)PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, DISABLE);
+		(void)PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
+		(void)PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, DISABLE);
 		usart_handle->tx_busy_state = USART_READY;
 		usart_handle->tx_buffer = NULL;
 		usart_handle->tx_len = 0U;
@@ -429,7 +429,7 @@ Status_t USART_ReceiveDataIT(USART_Handle_t *usart_handle, uint8_t *rx_buffer, u
 	usart_handle->rx_len = len;
 	usart_handle->rx_busy_state = USART_BUSY_IN_RX;
 
-	ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_RXNEIE, ENABLE);
+	ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_RXNEIE, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		usart_handle->rx_busy_state = USART_READY;
@@ -494,8 +494,8 @@ Status_t USART_CloseTransmission(USART_Handle_t *usart_handle)
 	}
 
 	primask = Driver_EnterCriticalSection();
-	ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
-	ret2 = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, DISABLE);
+	ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
+	ret2 = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TCIE, DISABLE);
 	usart_handle->tx_busy_state = USART_READY;
 	usart_handle->tx_buffer = NULL;
 	usart_handle->tx_len = 0U;
@@ -519,7 +519,7 @@ Status_t USART_CloseReception(USART_Handle_t *usart_handle)
 	}
 
 	primask = Driver_EnterCriticalSection();
-	ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_RXNEIE, DISABLE);
+	ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_RXNEIE, DISABLE);
 	usart_handle->rx_busy_state = USART_READY;
 	usart_handle->rx_buffer = NULL;
 	usart_handle->rx_len = 0U;
@@ -539,16 +539,16 @@ Status_t USART_DMAEnable(USART_RegDef_t *usart_regs, uint8_t rx_enable, uint8_t 
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&usart_regs->CR3, USART_CR3_DMAR, rx_enable);
+	ret = PeripheralEnable(&usart_regs->CR3, USART_CR3_DMAR, rx_enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&usart_regs->CR3, USART_CR3_DMAT, tx_enable);
+	ret = PeripheralEnable(&usart_regs->CR3, USART_CR3_DMAT, tx_enable);
 	if (ret != STATUS_OK)
 	{
-		(void)PeriEnable(&usart_regs->CR3, USART_CR3_DMAR,
+		(void)PeripheralEnable(&usart_regs->CR3, USART_CR3_DMAR,
 			(rx_enable == ENABLE) ? DISABLE : ENABLE);
 	}
 
@@ -564,7 +564,7 @@ Status_t USART_AdvancedConfig(USART_RegDef_t *usart_regs, uint8_t mode)
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&usart_regs->CR2, USART_CR2_LINEN, DISABLE);
+	ret = PeripheralEnable(&usart_regs->CR2, USART_CR2_LINEN, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -584,7 +584,7 @@ Status_t USART_AdvancedConfig(USART_RegDef_t *usart_regs, uint8_t mode)
 
 	if (mode == USART_ADVANCE_LIN)
 	{
-		return PeriEnable(&usart_regs->CR2, USART_CR2_LINEN, ENABLE);
+		return PeripheralEnable(&usart_regs->CR2, USART_CR2_LINEN, ENABLE);
 	}
 
 	if (mode == USART_ADVANCE_SMARTCARD)
@@ -607,7 +607,7 @@ Status_t USART_LINBreakDetectEnable(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR2, USART_CR2_LBDIE, enable);
+	return PeripheralEnable(&usart_regs->CR2, USART_CR2_LBDIE, enable);
 }
 
 Status_t USART_SmartCardMode(USART_RegDef_t *usart_regs, uint8_t enable)
@@ -617,7 +617,7 @@ Status_t USART_SmartCardMode(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR3, USART_CR3_SCEN, enable);
+	return PeripheralEnable(&usart_regs->CR3, USART_CR3_SCEN, enable);
 }
 
 Status_t USART_IRDAMode(USART_RegDef_t *usart_regs, uint8_t enable)
@@ -627,7 +627,7 @@ Status_t USART_IRDAMode(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR3, USART_CR3_IREN, enable);
+	return PeripheralEnable(&usart_regs->CR3, USART_CR3_IREN, enable);
 }
 
 Status_t USART_MultiprocessorWakeup(USART_RegDef_t *usart_regs, uint8_t enable)
@@ -637,7 +637,7 @@ Status_t USART_MultiprocessorWakeup(USART_RegDef_t *usart_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR1, USART_CR1_RWU, enable);
+	return PeripheralEnable(&usart_regs->CR1, USART_CR1_RWU, enable);
 }
 
 Status_t USART_LINBreakLengthConfig(USART_RegDef_t *usart_regs, uint8_t length)
@@ -647,7 +647,7 @@ Status_t USART_LINBreakLengthConfig(USART_RegDef_t *usart_regs, uint8_t length)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&usart_regs->CR2, USART_CR2_LBDL, (length != 0U) ? ENABLE : DISABLE);
+	return PeripheralEnable(&usart_regs->CR2, USART_CR2_LBDL, (length != 0U) ? ENABLE : DISABLE);
 }
 
 Status_t USART_GuardTimeConfig(USART_RegDef_t *usart_regs, uint8_t guard_time)
@@ -847,7 +847,7 @@ static void usart_txe_interrupt_handle(USART_Handle_t *usart_handle)
 	{
 		//2. every byte handed to DR, stop feeding: the still-set TXE flag must not re-enter
 		// here, the transfer is finished by the TC interrupt instead
-		ret = PeriEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
+		ret = PeripheralEnable(&usart_handle->usart_regs->CR1, USART_CR1_TXEIE, DISABLE);
 		if (ret != STATUS_OK)
 		{
 			return;

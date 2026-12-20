@@ -22,7 +22,7 @@ typedef struct
 static GPIO_IRQCallbackEntry_t sGpioIrqCallbackTable[GPIO_PIN_NO_15 + 1U];
 
 /* One entry per port: base address, AHB1 clock enable register and bit, AHB1 reset bit */
-static const PeriClock_t sGpioClockTable[] =
+static const PeripheralClock_t sGpioClockTable[] =
 {
 	{ GPIOA, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOAEN, RCC_AHB1RSTR_GPIOARST },
 	{ GPIOB, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOBEN, RCC_AHB1RSTR_GPIOBRST },
@@ -46,14 +46,14 @@ static bool gpio_exti_owned_by(const GPIO_RegDef_t *gpio_port, uint8_t pin_numbe
 static bool gpio_exti_line_active(uint8_t pin_number);
 static void gpio_callback_clear(uint8_t pin_number);
 
-Status_t GPIO_PeriClockControl(GPIO_RegDef_t *gpio_port, uint8_t enable)
+Status_t GPIO_PeripheralClockControl(GPIO_RegDef_t *gpio_port, uint8_t enable)
 {
 	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sGpioClockTable, gpio_port, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sGpioClockTable, gpio_port, enable);
 }
 
 Status_t GPIO_Init(GPIO_Handle_t *gpio_handle)
@@ -66,7 +66,7 @@ Status_t GPIO_Init(GPIO_Handle_t *gpio_handle)
 	}
 
 	// enable the peripheral clock, then hand the pin to the one configuration writer
-	ret = GPIO_PeriClockControl(gpio_handle->gpio_port, ENABLE);
+	ret = GPIO_PeripheralClockControl(gpio_handle->gpio_port, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -96,7 +96,7 @@ Status_t GPIO_InitMultiple(GPIO_RegDef_t *gpio_port, const GPIO_PinConfig_t *con
 	}
 
 	// Enable the port clock once for all pins
-	ret = GPIO_PeriClockControl(gpio_port, ENABLE);
+	ret = GPIO_PeripheralClockControl(gpio_port, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -125,7 +125,7 @@ Status_t GPIO_DeInit(GPIO_RegDef_t *gpio_port)
 	}
 
 	// pulse the port reset bit so every port register returns to its reset value.
-	ret = PERIPH_RESET(sGpioClockTable, gpio_port);
+	ret = PERIPHERAL_RESET(sGpioClockTable, gpio_port);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -665,7 +665,7 @@ Status_t GPIO_EventPinEnable(uint8_t pin_number)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&EXTI->EMR, pin_number, ENABLE);
+	return PeripheralEnable(&EXTI->EMR, pin_number, ENABLE);
 }
 
 Status_t GPIO_EventPinDisable(uint8_t pin_number)
@@ -675,7 +675,7 @@ Status_t GPIO_EventPinDisable(uint8_t pin_number)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&EXTI->EMR, pin_number, DISABLE);
+	return PeripheralEnable(&EXTI->EMR, pin_number, DISABLE);
 }
 
 Status_t GPIO_SWIERTrigger(uint8_t pin_number)
@@ -772,7 +772,7 @@ uint8_t GPIO_IsClockEnabled(GPIO_RegDef_t *gpio_port)
 		return 0U;
 	}
 
-	return PERIPH_IS_CLOCK_ENABLED(sGpioClockTable, gpio_port);
+	return PERIPHERAL_IS_CLOCK_ENABLED(sGpioClockTable, gpio_port);
 }
 
 uint8_t GPIO_GetExtiIrqNumber(uint8_t pin_number)

@@ -147,7 +147,7 @@ struct TIM_Handle_t
  */
 
 /*********************************************************************
- * @fn                TIM_PeriClockControl
+ * @fn                TIM_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of the TIMx peripheral in RCC. A timer must be
  *                    clocked before any of its registers is written. Blocking.
@@ -158,7 +158,7 @@ struct TIM_Handle_t
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL tim_regs, an invalid
  *                    instance, or enable other than ENABLE/DISABLE
 ******************************************************************************************/
-Status_t TIM_PeriClockControl(TIM_RegDef_t *tim_regs, uint8_t enable);
+Status_t TIM_PeripheralClockControl(TIM_RegDef_t *tim_regs, uint8_t enable);
 
 /*********************************************************************
  * @fn                TIM_Init

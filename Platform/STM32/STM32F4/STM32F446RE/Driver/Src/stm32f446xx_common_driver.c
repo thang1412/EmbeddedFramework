@@ -14,7 +14,7 @@ uint32_t Driver_GetVersion(void)
 void SCB_FPUEnable(void)
 {
 #if defined(__arm__)
-	(void)InsertBits(SCB_CPACR(), SCB_CPACR_FPU_MASK);
+	(void)InsertBits(scb_cpacr(), SCB_CPACR_FPU_MASK);
 	STM32F446_ASM_DSB();
 	STM32F446_ASM_ISB();
 #else
@@ -232,7 +232,7 @@ Status_t WaitForFlagReset(__vo uint32_t *status_reg, uint32_t flag_name, uint32_
 	return STATUS_OK;
 }
 
-Status_t PeriClockControl(const PeriClock_t *table, uint32_t count, const void *peripheral, uint8_t enable)
+Status_t PeripheralClockControl(const PeripheralClock_t *table, uint32_t count, const void *peripheral, uint8_t enable)
 {
 	uint32_t i;
 	if ((table == NULL) || (peripheral == NULL) || (count == 0U) ||
@@ -264,7 +264,7 @@ Status_t PeriClockControl(const PeriClock_t *table, uint32_t count, const void *
 	return STATUS_INVALID_PARAM;
 }
 
-uint8_t PeriIsClockEnabled(const PeriClock_t *table, uint32_t count, const void *peripheral)
+uint8_t PeripheralIsClockEnabled(const PeripheralClock_t *table, uint32_t count, const void *peripheral)
 {
 	uint32_t i;
 
@@ -273,7 +273,7 @@ uint8_t PeriIsClockEnabled(const PeriClock_t *table, uint32_t count, const void 
 		return 0U;
 	}
 
-	// the same row match PeriClockControl uses, so the answer cannot drift from what it writes
+	// the same row match PeripheralClockControl uses, so the answer cannot drift from what it writes
 	for (i = 0U; i < count; i++)
 	{
 		if (table[i].peripheral == peripheral)
@@ -290,7 +290,7 @@ uint8_t PeriIsClockEnabled(const PeriClock_t *table, uint32_t count, const void 
 	return 0U;
 }
 
-Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *peripheral)
+Status_t PeripheralReset(const PeripheralClock_t *table, uint32_t count, const void *peripheral)
 {
 	uint32_t i;
 	Status_t ret;
@@ -323,7 +323,7 @@ Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *periphe
 	return STATUS_INVALID_PARAM;
 }
 
-Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable)
+Status_t PeripheralEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable)
 {
 	if ((reg == NULL) || (bit_pos >= 32U) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
@@ -338,7 +338,7 @@ Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable)
 	return ClearBits(reg, (1U << bit_pos));
 }
 
-Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable)
+Status_t PeripheralControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable)
 {
 	if ((reg == NULL) || (mask == 0U) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
@@ -455,7 +455,7 @@ void Driver_ExitCriticalSection(uint32_t primask)
 	}
 }
 
-Status_t PeriphDeInitAll(void)
+Status_t PeripheralDeInitAll(void)
 {
 	// Disable every peripheral clock on AHB1/AHB2/AHB3/APB1/APB2, including the
 	// low-power enable aliases, so no peripheral can be clocked in sleep mode

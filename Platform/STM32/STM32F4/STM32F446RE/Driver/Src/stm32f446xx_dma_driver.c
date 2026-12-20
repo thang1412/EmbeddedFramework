@@ -10,7 +10,7 @@
 
 /* One entry per DMA instance: DMA1 on AHB1, DMA2 on AHB1 */
 
-static const PeriClock_t sDmaClockTable[] =
+static const PeripheralClock_t sDmaClockTable[] =
 {
 	{ DMA1, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_DMA1EN, RCC_AHB1RSTR_DMA1RST },
 	{ DMA2, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_DMA2EN, RCC_AHB1RSTR_DMA2RST },
@@ -21,7 +21,7 @@ static bool dma_handle_valid(const DMA_Handle_t *dma_handle);
 static uint32_t dma_stream_flag_mask(uint8_t stream_number);
 static void dma_notify(DMA_Handle_t *dma_handle, uint8_t event);
 
-Status_t DMA_PeriClockControl(DMA_RegDef_t *dma_regs, uint8_t enable)
+Status_t DMA_PeripheralClockControl(DMA_RegDef_t *dma_regs, uint8_t enable)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
 	if (!dma_instance_valid(dma_regs))
@@ -29,7 +29,7 @@ Status_t DMA_PeriClockControl(DMA_RegDef_t *dma_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sDmaClockTable, dma_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sDmaClockTable, dma_regs, enable);
 }
 
 /* Which status register holds a given stream's flags: 0 = LISR, 1 = HISR */
@@ -60,7 +60,7 @@ Status_t DMA_Init(DMA_Handle_t *dma_handle)
 		return STATUS_INVALID_PARAM;
 	}
 
-	Status_t ret = DMA_PeriClockControl(dma_handle->dma_regs, ENABLE);
+	Status_t ret = DMA_PeripheralClockControl(dma_handle->dma_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -100,7 +100,7 @@ Status_t DMA_DeInit(DMA_Handle_t *dma_handle)
 
 Status_t DMA_Config(DMA_Handle_t *dma_handle)
 {
-	const DMA_InitConfig_t *cfg;
+	const DMA_Config_t *cfg;
 	Status_t ret;
 	DMA_StreamRegDef_t *stream;
 
@@ -110,7 +110,7 @@ Status_t DMA_Config(DMA_Handle_t *dma_handle)
 	}
 
 	stream = dma_handle->stream;
-	cfg = &dma_handle->init_config;
+	cfg = &dma_handle->config;
 
 	// every field is range-checked against its macro group before a register is touched, so an
 	// out-of-range value cannot silently select a different request or transfer width
@@ -194,19 +194,19 @@ Status_t DMA_Config(DMA_Handle_t *dma_handle)
 		return ret;
 	}
 
-	ret = PeriEnable(&stream->CR, DMA_SXCR_CIRC, (uint8_t)cfg->mode);
+	ret = PeripheralEnable(&stream->CR, DMA_SXCR_CIRC, (uint8_t)cfg->mode);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&stream->CR, DMA_SXCR_MINC, (uint8_t)cfg->memory_inc);
+	ret = PeripheralEnable(&stream->CR, DMA_SXCR_MINC, (uint8_t)cfg->memory_inc);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&stream->CR, DMA_SXCR_PINC, (uint8_t)cfg->peripheral_inc);
+	ret = PeripheralEnable(&stream->CR, DMA_SXCR_PINC, (uint8_t)cfg->peripheral_inc);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -228,14 +228,14 @@ Status_t DMA_Config(DMA_Handle_t *dma_handle)
 		return ret;
 	}
 
-	ret = PeriEnable(&stream->FCR, DMA_SXFCR_DMDIS, (uint8_t)cfg->fifo_mode);
+	ret = PeripheralEnable(&stream->FCR, DMA_SXFCR_DMDIS, (uint8_t)cfg->fifo_mode);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//5. A FIFO error can only occur while the FIFO is enabled, so FEIE follows DMDIS
-	return PeriEnable(&stream->FCR, DMA_SXFCR_FEIE,
+	return PeripheralEnable(&stream->FCR, DMA_SXFCR_FEIE,
 		(cfg->fifo_mode == DMA_FIFO_ENABLE) ? ENABLE : DISABLE);
 }
 
@@ -251,7 +251,7 @@ Status_t DMA_Start(DMA_Handle_t *dma_handle, uint32_t src_address, uint32_t dst_
 	}
 
 	stream = dma_handle->stream;
-	dir = dma_handle->init_config.direction;
+	dir = dma_handle->config.direction;
 
 	// the addresses and the length can only be programmed while the stream is disabled
 	if ((stream->CR & (1U << DMA_SXCR_EN)) != 0U)
@@ -292,7 +292,7 @@ Status_t DMA_Start(DMA_Handle_t *dma_handle, uint32_t src_address, uint32_t dst_
 	}
 
 	// EN, the stream serves the request of its peripheral from here on
-	return PeriEnable(&stream->CR, DMA_SXCR_EN, ENABLE);
+	return PeripheralEnable(&stream->CR, DMA_SXCR_EN, ENABLE);
 }
 
 Status_t DMA_Stop(DMA_Handle_t *dma_handle)
@@ -305,7 +305,7 @@ Status_t DMA_Stop(DMA_Handle_t *dma_handle)
 	}
 
 	// disable the stream, then wait for the hardware to acknowledge with a bounded budget
-	ret = PeriEnable(&dma_handle->stream->CR, DMA_SXCR_EN, DISABLE);
+	ret = PeripheralEnable(&dma_handle->stream->CR, DMA_SXCR_EN, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -329,12 +329,12 @@ Status_t DMA_PeripheralTransfer(DMA_Handle_t *dma_handle, uint32_t periph_addr, 
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (dma_handle->init_config.direction == DMA_DIR_PERIPH_TO_MEM)
+	if (dma_handle->config.direction == DMA_DIR_PERIPH_TO_MEM)
 	{
 		return DMA_Start(dma_handle, periph_addr, mem_addr, length);
 	}
 
-	if (dma_handle->init_config.direction == DMA_DIR_MEM_TO_PERIPH)
+	if (dma_handle->config.direction == DMA_DIR_MEM_TO_PERIPH)
 	{
 		return DMA_Start(dma_handle, mem_addr, periph_addr, length);
 	}

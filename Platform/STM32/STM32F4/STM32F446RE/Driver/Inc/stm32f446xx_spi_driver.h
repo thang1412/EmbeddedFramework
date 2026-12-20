@@ -171,12 +171,12 @@ struct SPI_Handle_t
  */
 
 /*********************************************************************
- * @fn                SPI_PeriClockControl
+ * @fn                SPI_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of SPIx in the RCC enable register: SPI1
  *                    and SPI4 hang on APB2, SPI2 and SPI3 on APB1. The clock must be running
  *                    before any register of the peripheral is written. Blocking. A thin wrapper
- *                    over PeriClockControl through PERIPH_CLOCK_CONTROL, so the clock table
+ *                    over PeripheralClockControl through PERIPHERAL_CLOCK_CONTROL, so the clock table
  *                    stays private to this driver.
  *
  * @param[in]         spi_regs: base address of the SPI peripheral (SPI1 ... SPI4)
@@ -189,7 +189,7 @@ struct SPI_Handle_t
  *                    STATUS_INVALID_PARAM: only those four instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see SPI_DeInit.
  */
-Status_t SPI_PeriClockControl(SPI_RegDef_t *spi_regs, uint8_t enable);
+Status_t SPI_PeripheralClockControl(SPI_RegDef_t *spi_regs, uint8_t enable);
 
 /*********************************************************************
  * @fn                SPI_Init

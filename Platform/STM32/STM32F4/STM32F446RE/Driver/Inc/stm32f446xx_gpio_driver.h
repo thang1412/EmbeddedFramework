@@ -128,7 +128,7 @@ typedef struct
  */
 
 /*********************************************************************
- * @fn                GPIO_PeriClockControl
+ * @fn                GPIO_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of the GPIO port in RCC->AHB1ENR. A port
  *                    must be clocked before any of its registers is written. Blocking, no
@@ -140,7 +140,7 @@ typedef struct
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM if gpio_port is NULL or not
  *                    one of GPIOA ... GPIOH, or enable is neither ENABLE nor DISABLE
  */
-Status_t GPIO_PeriClockControl(GPIO_RegDef_t *gpio_port, uint8_t enable);
+Status_t GPIO_PeripheralClockControl(GPIO_RegDef_t *gpio_port, uint8_t enable);
 
 /*
  * Init and De-init

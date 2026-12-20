@@ -12,22 +12,22 @@
 
 /* One entry for CRC: hangs on AHB1 */
 
-static const PeriClock_t sCrcClockTable[] =
+static const PeripheralClock_t sCrcClockTable[] =
 {
 	{ CRC, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_CRCEN, RCC_AHB1RSTR_CRCRST },
 };
 
-Status_t CRC_PeriClockControl(uint8_t enable)
+Status_t CRC_PeripheralClockControl(uint8_t enable)
 {
 	// CRC hangs on AHB1, CRCEN is RCC_AHB1ENR bit 12
-	return PERIPH_CLOCK_CONTROL(sCrcClockTable, CRC, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sCrcClockTable, CRC, enable);
 }
 
 Status_t CRC_Reset(void)
 {
 	// RESET is CRC_CR bit 0, writing it back to 0 is what the hardware does on its own, so the
 	// single bit is set through the shared helper
-	return PeriEnable(&CRC->CR, CRC_CR_RESET, ENABLE);
+	return PeripheralEnable(&CRC->CR, CRC_CR_RESET, ENABLE);
 }
 
 Status_t CRC_Config(uint8_t poly_size, uint8_t rev_in, uint8_t rev_out)

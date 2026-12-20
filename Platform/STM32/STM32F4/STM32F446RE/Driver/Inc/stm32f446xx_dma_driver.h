@@ -205,7 +205,7 @@ typedef struct
 	uint32_t	direction;							// Possible values from @DMA_DATA_DIRECTION
 	uint32_t	peripheral_burst;					// Possible values from @DMA_BURST
 	uint32_t	memory_burst;						// Possible values from @DMA_BURST
-} DMA_InitConfig_t;
+} DMA_Config_t;
 
 /*
  * @DMA_EVENTS
@@ -231,7 +231,7 @@ struct DMA_Handle_t
 {
 	DMA_StreamRegDef_t	*stream; // Stream base address (S0-S7 of DMA1/DMA2)
 	DMA_RegDef_t *dma_regs; // DMA1 or DMA2 base address
-	DMA_InitConfig_t	init_config;
+	DMA_Config_t	config;
 	uint32_t stream_number; // Stream number 0-7
 	DMA_Callback_t callback; // Optional per-handle event callback
 	void *user_context; // Opaque context passed to callback
@@ -244,19 +244,19 @@ struct DMA_Handle_t
 /* Peripheral Clock setup */
 
 /*********************************************************************
- * @fn                DMA_PeriClockControl
+ * @fn                DMA_PeripheralClockControl
  *
  * @brief             Enables or disables the AHB1 clock of DMAx through the shared clock
  *                    helper, so DMA1 and DMA2 need no separate code path. One register write,
- *                    no polling. A thin wrapper over PeriClockControl through
- *                    PERIPH_CLOCK_CONTROL, so the clock table stays private to this driver.
+ *                    no polling. A thin wrapper over PeripheralClockControl through
+ *                    PERIPHERAL_CLOCK_CONTROL, so the clock table stays private to this driver.
  *
- * @param[in]         dma_regs: DMA1 or DMA2, NULL is rejected by PeriClockControl
+ * @param[in]         dma_regs: DMA1 or DMA2, NULL is rejected by PeripheralClockControl
  * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM when dma_regs is not DMA1/DMA2 or enable is invalid
  */
-Status_t DMA_PeriClockControl(DMA_RegDef_t *dma_regs, uint8_t enable);
+Status_t DMA_PeripheralClockControl(DMA_RegDef_t *dma_regs, uint8_t enable);
 
 /* Init and De-init */
 
@@ -267,7 +267,7 @@ Status_t DMA_PeriClockControl(DMA_RegDef_t *dma_regs, uint8_t enable);
  *
  * @brief             Validates the handle, enables the DMAx clock and hands the configuration
  *                    to DMA_Config. The handle must already carry dma_regs, stream, stream_number
- *                    and init_config. Blocking for the register writes only.
+ *                    and config. Blocking for the register writes only.
  *
  * @param[in]         dma_handle: pointer to DMA_Handle_t with the stream and its settings
  *
@@ -294,10 +294,10 @@ Status_t DMA_DeInit(DMA_Handle_t *dma_handle);
 /*********************************************************************
  * @fn                DMA_Config
  *
- * @brief             Clears CR and FCR, then writes every field of SxCR from init_config
+ * @brief             Clears CR and FCR, then writes every field of SxCR from config
  *                    (channel, bursts, priority, increments, sizes, direction, mode) and the four
  *                    interrupt enables (TC, HT, TE, DME), then FTH and DMDIS of SxFCR, and arms
- *                    FEIE when the FIFO is enabled, one ModifyField, PeriEnable or InsertBits
+ *                    FEIE when the FIFO is enabled, one ModifyField, PeripheralEnable or InsertBits
  *                    call per field. Refuses to program a stream that is still enabled.
  *
  * @Note              Memory-to-memory needs the FIFO enabled and circular mode off (RM0090), so a

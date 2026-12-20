@@ -206,7 +206,7 @@ static FW_Status_t stm32f4_gpio_init(void *context)
 		return FW_STATUS_OK;
 	}
 
-	driver_status = GPIO_PeriClockControl(ctx->port, ENABLE);
+	driver_status = GPIO_PeripheralClockControl(ctx->port, ENABLE);
 	if (driver_status != STATUS_OK)
 	{
 		return STM32F4_HAL_StatusFromDriver(driver_status);

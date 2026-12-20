@@ -50,7 +50,7 @@ Status_t RCC_HSEConfig(uint8_t enable)
 	// HSEON is a plain read-write bit, so the set and the clear are one primitive call each
 	Status_t ret;
 
-	ret = PeriEnable(&RCC->CR, RCC_CR_HSEON, enable);
+	ret = PeripheralEnable(&RCC->CR, RCC_CR_HSEON, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -101,7 +101,7 @@ Status_t RCC_LSEConfig(uint8_t enable)
 	}
 
 	// LSEON only takes a write once the backup domain is unprotected (PWR_CR DBP).
-	ret = PeriEnable(&RCC->BDCR, RCC_BDCR_LSEON, enable);
+	ret = PeripheralEnable(&RCC->BDCR, RCC_BDCR_LSEON, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -129,7 +129,7 @@ Status_t RCC_LSIConfig(uint8_t enable)
 	}
 
 	// LSION lives in RCC_CSR, so the enable and the ready flag share one register.
-	ret = PeriEnable(&RCC->CSR, RCC_CSR_LSION, enable);
+	ret = PeripheralEnable(&RCC->CSR, RCC_CSR_LSION, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -153,12 +153,12 @@ Status_t RCC_ClockSecuritySystemEnable(void)
 {
 	// CSSON is a plain read-write bit in RCC_CR: the hardware then switches SYSCLK to HSI and
 	// raises an NMI on its own when HSE stops
-	return PeriEnable(&RCC->CR, RCC_CR_CSSON, ENABLE);
+	return PeripheralEnable(&RCC->CR, RCC_CR_CSSON, ENABLE);
 }
 
 Status_t RCC_ClockSecuritySystemDisable(void)
 {
-	return PeriEnable(&RCC->CR, RCC_CR_CSSON, DISABLE);
+	return PeripheralEnable(&RCC->CR, RCC_CR_CSSON, DISABLE);
 }
 
 uint8_t RCC_GetClockSecuritySystemFlag(void)
@@ -267,7 +267,7 @@ Status_t RCC_PLLCmd(uint8_t enable)
 	// PLLON is a plain read-write bit, so the set and the clear are one primitive call each
 	Status_t ret;
 
-	ret = PeriEnable(&RCC->CR, RCC_CR_PLLON, enable);
+	ret = PeripheralEnable(&RCC->CR, RCC_CR_PLLON, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;

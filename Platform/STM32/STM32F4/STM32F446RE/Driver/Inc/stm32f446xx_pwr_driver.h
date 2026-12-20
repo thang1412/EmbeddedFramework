@@ -51,12 +51,12 @@
 
 /* Peripheral Clock setup */
 /*********************************************************************
- * @fn                PWR_PeriClockControl
+ * @fn                PWR_PeripheralClockControl
  *
  * @brief             Enables or disables the APB1 clock of the PWR unit. PWREN is
  *                    RCC_APB1ENR bit 28. One register write, no polling. Every other PWR_*
  *                    call needs the clock on, so this runs first. A thin wrapper
- *                    over PeriClockControl through PERIPH_CLOCK_CONTROL, so the
+ *                    over PeripheralClockControl through PERIPHERAL_CLOCK_CONTROL, so the
  *                    clock table stays private to this driver.
  *
  * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
@@ -64,7 +64,7 @@
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM when enable is not
  *                    ENABLE or DISABLE
  */
-Status_t PWR_PeriClockControl(uint8_t enable);
+Status_t PWR_PeripheralClockControl(uint8_t enable);
 
 /* regulator control */
 /*********************************************************************
@@ -186,7 +186,7 @@ Status_t PWR_ClearFlag(uint32_t flag);
  * @fn                PWR_EnterSleepMode
  *
  * @brief             Clears PDDS, selects the main regulator with PWR_RegulatorLowPowerConfig,
- *                    clears SLEEPDEEP through SCB_SCR and executes WFI, which puts the core in
+ *                    clears SLEEPDEEP through scb_scr() and executes WFI, which puts the core in
  *                    Sleep mode: clocks stay on and every interrupt wakes it. The regulator
  *                    argument is accepted for a symmetric API and ignored, Sleep keeps the
  *                    regulator running. Does not return until the next interrupt arrives.
@@ -202,7 +202,7 @@ Status_t PWR_EnterSleepMode(uint8_t regulator);
  *
  * @brief             Selects the regulator with PWR_RegulatorLowPowerConfig, clears PDDS to pick
  *                    Stop mode, clears a stale wakeup flag through CWUF, saves the core sleep
- *                    bits, clears SLEEPONEXIT and sets SLEEPDEEP through SCB_SCR, and executes
+ *                    bits, clears SLEEPONEXIT and sets SLEEPDEEP through scb_scr(), and executes
  *                    WFI. All clocks except LSI and LSE stop, so the wakeup source has to be an
  *                    EXTI line that keeps its clock in Stop mode. After wakeup the prior
  *                    SLEEPDEEP and SLEEPONEXIT bits are restored.
@@ -222,7 +222,7 @@ Status_t PWR_EnterStopMode(uint8_t regulator, uint8_t sleep_on_exit);
  * @fn                PWR_EnterStandbyMode
  *
  * @brief             Sets PDDS for Standby, clears the wakeup flag with a write of 1 to CWUF and
- *                    sets SLEEPDEEP through SCB_SCR before WFI. In Standby the regulator is off,
+ *                    sets SLEEPDEEP through scb_scr() before WFI. In Standby the regulator is off,
  *                    SRAM and the registers lose their content and the wakeup behaves like a
  *                    reset, so this function does not return to the caller.
  *

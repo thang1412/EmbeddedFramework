@@ -220,7 +220,7 @@ typedef struct
  */
 
 /*********************************************************************
- * @fn                ADC_PeriClockControl
+ * @fn                ADC_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of the ADCx peripheral in RCC. An ADC must be clocked
  *                    before any of its registers is written. Blocking.
@@ -231,7 +231,7 @@ typedef struct
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid ADC
  *                    instance or enable other than ENABLE/DISABLE
 ******************************************************************************************/
-Status_t ADC_PeriClockControl(ADC_RegDef_t *adc_regs, uint8_t enable);
+Status_t ADC_PeripheralClockControl(ADC_RegDef_t *adc_regs, uint8_t enable);
 
 /*
  * Init and De-init

@@ -41,20 +41,20 @@
 /* Peripheral Clock setup */
 
 /*********************************************************************
- * @fn                CRC_PeriClockControl
+ * @fn                CRC_PeripheralClockControl
  *
  * @brief             Enables or disables the AHB1 clock of the CRC unit. CRCEN is
  *                    RCC_AHB1ENR bit 12. One register write, no polling. Every other CRC_*
  *                    call needs the clock on, so this runs first.
- *                    A thin wrapper over the shared PeriClockControl primitive
- *                    through PERIPH_CLOCK_CONTROL, so the clock table stays
+ *                    A thin wrapper over the shared PeripheralClockControl primitive
+ *                    through PERIPHERAL_CLOCK_CONTROL, so the clock table stays
  *                    private to this driver.
  *
  * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
  *
- * @return            STATUS_OK from PERIPH_CLOCK_CONTROL (PeriClockControl).
+ * @return            STATUS_OK from PERIPHERAL_CLOCK_CONTROL (PeripheralClockControl).
  */
-Status_t CRC_PeriClockControl(uint8_t enable);
+Status_t CRC_PeripheralClockControl(uint8_t enable);
 
 /* Reset and configuration */
 

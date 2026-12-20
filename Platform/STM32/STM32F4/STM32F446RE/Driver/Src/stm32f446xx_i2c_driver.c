@@ -27,14 +27,14 @@ static Status_t i2c_wait_addr(I2C_Handle_t *i2c_handle);
 
 /* One entry per instance: I2C1, I2C2 and I2C3 all hang on APB1 */
 
-static const PeriClock_t sI2cClockTable[] =
+static const PeripheralClock_t sI2cClockTable[] =
 {
 	{ I2C1, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_I2C1EN, RCC_APB1RSTR_I2C1RST },
 	{ I2C2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_I2C2EN, RCC_APB1RSTR_I2C2RST },
 	{ I2C3, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_I2C3EN, RCC_APB1RSTR_I2C3RST },
 };
 
-Status_t I2C_PeriClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
+Status_t I2C_PeripheralClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
 	if (!i2c_instance_valid(i2c_regs))
@@ -42,7 +42,7 @@ Status_t I2C_PeriClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sI2cClockTable, i2c_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sI2cClockTable, i2c_regs, enable);
 }
 
 Status_t I2C_Init(I2C_Handle_t *i2c_handle)
@@ -101,14 +101,14 @@ Status_t I2C_Init(I2C_Handle_t *i2c_handle)
 	}
 
 	//1. The clock must run before any register write.
-	ret = I2C_PeriClockControl(i2c_handle->i2c_regs, ENABLE);
+	ret = I2C_PeripheralClockControl(i2c_handle->i2c_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//2. PE must be cleared before CR1, OAR1, CCR and TRISE are reconfigured.
-	ret = PeriEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, DISABLE);
+	ret = PeripheralEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -165,14 +165,14 @@ Status_t I2C_SlaveInit(I2C_Handle_t *i2c_handle)
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = I2C_PeriClockControl(i2c_handle->i2c_regs, ENABLE);
+	ret = I2C_PeripheralClockControl(i2c_handle->i2c_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//1. PE must be 0 for OAR1 and CR1 writes.
-	ret = PeriEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, DISABLE);
+	ret = PeripheralEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -186,7 +186,7 @@ Status_t I2C_SlaveInit(I2C_Handle_t *i2c_handle)
 	}
 
 	//3. reserved bit 14 must read as one.
-	ret = PeriEnable(&i2c_handle->i2c_regs->OAR1, I2C_OAR1_RESERVED14, ENABLE);
+	ret = PeripheralEnable(&i2c_handle->i2c_regs->OAR1, I2C_OAR1_RESERVED14, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -206,7 +206,7 @@ Status_t I2C_SlaveInit(I2C_Handle_t *i2c_handle)
 	}
 
 	//5. Enable the peripheral last.
-	return PeriEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, ENABLE);
+	return PeripheralEnable(&i2c_handle->i2c_regs->CR1, I2C_CR1_PE, ENABLE);
 }
 
 Status_t I2C_DeInit(I2C_RegDef_t *i2c_regs)
@@ -216,7 +216,7 @@ Status_t I2C_DeInit(I2C_RegDef_t *i2c_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(sI2cClockTable, i2c_regs);
+	return PERIPHERAL_RESET(sI2cClockTable, i2c_regs);
 }
 
 Status_t I2C_PeripheralControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
@@ -226,7 +226,7 @@ Status_t I2C_PeripheralControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&i2c_regs->CR1, I2C_CR1_PE, enable);
+	return PeripheralEnable(&i2c_regs->CR1, I2C_CR1_PE, enable);
 }
 
 Status_t I2C_ManageAcking(I2C_RegDef_t *i2c_regs, uint8_t enable)
@@ -236,7 +236,7 @@ Status_t I2C_ManageAcking(I2C_RegDef_t *i2c_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&i2c_regs->CR1, I2C_CR1_ACK, enable);
+	return PeripheralEnable(&i2c_regs->CR1, I2C_CR1_ACK, enable);
 }
 
 Status_t I2C_NoiseFilterConfig(I2C_RegDef_t *i2c_regs, uint8_t digital_filter, uint8_t analog_filter_off)
@@ -259,7 +259,7 @@ Status_t I2C_AddressingMode(I2C_RegDef_t *i2c_regs, uint8_t mode)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&i2c_regs->OAR1, I2C_OAR1_ADDMODE, mode);
+	return PeripheralEnable(&i2c_regs->OAR1, I2C_OAR1_ADDMODE, mode);
 }
 
 Status_t I2C_DMAEnable(I2C_RegDef_t *i2c_regs, uint8_t enable)
@@ -269,7 +269,7 @@ Status_t I2C_DMAEnable(I2C_RegDef_t *i2c_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&i2c_regs->CR2, I2C_CR2_DMAEN, enable);
+	return PeripheralEnable(&i2c_regs->CR2, I2C_CR2_DMAEN, enable);
 }
 
 Status_t I2C_MasterSendData(I2C_Handle_t *i2c_handle, uint8_t *tx_buffer, uint32_t len,
@@ -424,7 +424,7 @@ Status_t I2C_GenerateStopCondition(I2C_RegDef_t *i2c_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
+	return PeripheralEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
 }
 
 Status_t I2C_MasterSendDataIT(I2C_Handle_t *i2c_handle, uint8_t *tx_buffer, uint32_t len,
@@ -866,12 +866,12 @@ static void i2c_abort_master(I2C_Handle_t *i2c_handle)
 	(void)ClearBits(&i2c_regs->SR1, (1U << I2C_SR1_AF));
 	if ((i2c_regs->SR2 & (1U << I2C_SR2_MSL)) != 0U)
 	{
-		(void)PeriEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
+		(void)PeripheralEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
 	}
 
 	if (i2c_handle->config.ack_control == I2C_ACK_ENABLE)
 	{
-		(void)PeriEnable(&i2c_regs->CR1, I2C_CR1_ACK, ENABLE);
+		(void)PeripheralEnable(&i2c_regs->CR1, I2C_CR1_ACK, ENABLE);
 	}
 }
 
@@ -895,7 +895,7 @@ static Status_t i2c_wait_addr(I2C_Handle_t *i2c_handle)
 			(void)ClearBits(&i2c_regs->SR1, (1U << I2C_SR1_AF));
 			if ((i2c_regs->SR2 & (1U << I2C_SR2_MSL)) != 0U)
 			{
-				(void)PeriEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
+				(void)PeripheralEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
 			}
 			return STATUS_ERROR;
 		}
@@ -1115,7 +1115,7 @@ static Status_t i2c_close_transfer(I2C_Handle_t *i2c_handle)
 /* @brief Arms or drops the event, buffer and error interrupts as a group. */
 static Status_t i2c_interrupts_control(I2C_RegDef_t *i2c_regs, uint8_t enable)
 {
-	return PeriControlMask(&i2c_regs->CR2, (1U << I2C_CR2_ITEVTEN) | (1U << I2C_CR2_ITBUFEN) |
+	return PeripheralControlMask(&i2c_regs->CR2, (1U << I2C_CR2_ITEVTEN) | (1U << I2C_CR2_ITBUFEN) |
 		(1U << I2C_CR2_ITERREN), enable);
 }
 

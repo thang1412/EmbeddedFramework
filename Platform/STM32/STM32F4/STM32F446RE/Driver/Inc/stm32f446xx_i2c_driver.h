@@ -154,12 +154,12 @@ struct I2C_Handle_t
  */
 
 /*********************************************************************
- * @fn                I2C_PeriClockControl
+ * @fn                I2C_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of I2Cx in RCC_APB1ENR: I2C1, I2C2 and I2C3
  *                    all hang on APB1. The clock must be running before any register of the
  *                    peripheral is written. Blocking, no interrupt involvement. A thin
- *                    wrapper over PeriClockControl through PERIPH_CLOCK_CONTROL, so the
+ *                    wrapper over PeripheralClockControl through PERIPHERAL_CLOCK_CONTROL, so the
  *                    clock table stays private to this driver.
  *
  * @param[in]         i2c_regs: base address of the I2C peripheral (I2C1 ... I2C3)
@@ -172,7 +172,7 @@ struct I2C_Handle_t
  *                    STATUS_INVALID_PARAM: only those three instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see I2C_DeInit.
  */
-Status_t I2C_PeriClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable);
+Status_t I2C_PeripheralClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable);
 
 /*
  * Init and De-init

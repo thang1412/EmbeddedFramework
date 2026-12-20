@@ -14,14 +14,14 @@ static void adc_notify(ADC_Handle_t *adc_handle, uint8_t event);
 
 /* One entry per instance: ADC1, ADC2 and ADC3 all hang on APB2 */
 
-static const PeriClock_t sAdcClockTable[] =
+static const PeripheralClock_t sAdcClockTable[] =
 {
 	{ ADC1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_ADC1EN, RCC_APB2RSTR_ADC1RST },
 	{ ADC2, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_ADC2EN, RCC_APB2RSTR_ADC2RST },
 	{ ADC3, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_ADC3EN, RCC_APB2RSTR_ADC3RST },
 };
 
-Status_t ADC_PeriClockControl(ADC_RegDef_t *adc_regs, uint8_t enable)
+Status_t ADC_PeripheralClockControl(ADC_RegDef_t *adc_regs, uint8_t enable)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
 	if (!adc_instance_valid(adc_regs))
@@ -29,7 +29,7 @@ Status_t ADC_PeriClockControl(ADC_RegDef_t *adc_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sAdcClockTable, adc_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sAdcClockTable, adc_regs, enable);
 }
 
 Status_t ADC_Init(ADC_Handle_t *adc_handle)
@@ -52,7 +52,7 @@ Status_t ADC_Init(ADC_Handle_t *adc_handle)
 	}
 
 	//1. the ADC must be clocked before any of its registers is written
-	ret = ADC_PeriClockControl(adc_handle->adc_regs, ENABLE);
+	ret = ADC_PeripheralClockControl(adc_handle->adc_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -62,7 +62,7 @@ Status_t ADC_Init(ADC_Handle_t *adc_handle)
 	cfg = &adc_handle->config;
 
 	//2. power down and clear all configuration state from any previous session
-	ret = PeriEnable(&adc_regs->CR2, ADC_CR2_ADON, DISABLE);
+	ret = PeripheralEnable(&adc_regs->CR2, ADC_CR2_ADON, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -133,7 +133,7 @@ Status_t ADC_DeInit(ADC_RegDef_t *adc_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(sAdcClockTable, adc_regs);
+	return PERIPHERAL_RESET(sAdcClockTable, adc_regs);
 }
 
 Status_t ADC_PeripheralControl(ADC_RegDef_t *adc_regs, uint8_t enable)
@@ -145,7 +145,7 @@ Status_t ADC_PeripheralControl(ADC_RegDef_t *adc_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&adc_regs->CR2, ADC_CR2_ADON, enable);
+	ret = PeripheralEnable(&adc_regs->CR2, ADC_CR2_ADON, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -285,7 +285,7 @@ Status_t ADC_ScanModeConfig(ADC_RegDef_t *adc_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&adc_regs->CR1, ADC_CR1_SCAN, enable);
+	return PeripheralEnable(&adc_regs->CR1, ADC_CR1_SCAN, enable);
 }
 
 Status_t ADC_StartConversion(ADC_RegDef_t *adc_regs)
@@ -296,7 +296,7 @@ Status_t ADC_StartConversion(ADC_RegDef_t *adc_regs)
 	}
 
 	// SWSTART in CR2 is the software trigger for the regular channel.
-	return PeriEnable(&adc_regs->CR2, ADC_CR2_SWSTART, ENABLE);
+	return PeripheralEnable(&adc_regs->CR2, ADC_CR2_SWSTART, ENABLE);
 }
 
 uint16_t ADC_ReadData(ADC_RegDef_t *adc_regs)
@@ -386,7 +386,7 @@ Status_t ADC_StartInjectedConversion(ADC_RegDef_t *adc_regs)
 	}
 
 	// JSWSTART in CR2 is the software trigger of the injected group
-	return PeriEnable(&adc_regs->CR2, ADC_CR2_JSWSTART, ENABLE);
+	return PeripheralEnable(&adc_regs->CR2, ADC_CR2_JSWSTART, ENABLE);
 }
 
 uint16_t ADC_ReadInjectedData(ADC_RegDef_t *adc_regs, uint8_t injected_channel)
@@ -418,7 +418,7 @@ Status_t ADC_InterruptControl(ADC_RegDef_t *adc_regs, uint32_t interrupt, uint8_
 	}
 
 	// the enables are CR1 bits taken as one mask, so they go through the mask helper
-	return PeriControlMask(&adc_regs->CR1, interrupt, enable);
+	return PeripheralControlMask(&adc_regs->CR1, interrupt, enable);
 }
 
 Status_t ADC_AnalogWatchdogConfig(ADC_RegDef_t *adc_regs, uint8_t channel, uint8_t regular,
@@ -441,20 +441,20 @@ Status_t ADC_AnalogWatchdogConfig(ADC_RegDef_t *adc_regs, uint8_t channel, uint8
 	}
 
 	//2. AWDSGL keeps the watchdog on that single channel instead of every channel
-	ret = PeriEnable(&adc_regs->CR1, ADC_CR1_AWDSGL, ENABLE);
+	ret = PeripheralEnable(&adc_regs->CR1, ADC_CR1_AWDSGL, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//3. AWDEN and JAWDEN decide which group the watchdog watches
-	ret = PeriEnable(&adc_regs->CR1, ADC_CR1_AWDEN, regular);
+	ret = PeripheralEnable(&adc_regs->CR1, ADC_CR1_AWDEN, regular);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&adc_regs->CR1, ADC_CR1_JAWDEN, injected);
+	return PeripheralEnable(&adc_regs->CR1, ADC_CR1_JAWDEN, injected);
 }
 
 uint8_t ADC_GetAnalogWatchdogFlag(ADC_RegDef_t *adc_regs)
@@ -500,25 +500,25 @@ Status_t ADC_DMAConfig(ADC_RegDef_t *adc_regs, uint8_t enable, uint8_t dma_disab
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&adc_regs->CR2, ADC_CR2_DMA, enable);
+	ret = PeripheralEnable(&adc_regs->CR2, ADC_CR2_DMA, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&adc_regs->CR2, ADC_CR2_DDS, dma_disable_selection);
+	return PeripheralEnable(&adc_regs->CR2, ADC_CR2_DDS, dma_disable_selection);
 }
 
 Status_t ADC_EnableTemperatureSensor(void)
 {
 	// TSVREFE lives in the shared ADC_CCR; the instance is a fixed address, so only the bit is
 	// validated by the primitive
-	return PeriEnable(&ADC_COMMON->CCR, ADC_CCR_TSVREFE, ENABLE);
+	return PeripheralEnable(&ADC_COMMON->CCR, ADC_CCR_TSVREFE, ENABLE);
 }
 
 Status_t ADC_DisableTemperatureSensor(void)
 {
-	return PeriEnable(&ADC_COMMON->CCR, ADC_CCR_TSVREFE, DISABLE);
+	return PeripheralEnable(&ADC_COMMON->CCR, ADC_CCR_TSVREFE, DISABLE);
 }
 
 void ADC_IRQHandling(ADC_Handle_t *adc_handle)

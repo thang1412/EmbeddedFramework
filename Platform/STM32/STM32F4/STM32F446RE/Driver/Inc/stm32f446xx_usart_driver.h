@@ -183,13 +183,13 @@ struct USART_Handle_t
  */
 
 /*********************************************************************
- * @fn                USART_PeriClockControl
+ * @fn                USART_PeripheralClockControl
  *
  * @brief             Enables or disables the clock of USARTx in the RCC enable register:
  *                    USART1 and USART6 hang on APB2, USART2, USART3, UART4 and UART5 on
  *                    APB1. The clock must be running before any register of the peripheral
- *                    is written. Blocking. A thin wrapper over PeriClockControl through
- *                    PERIPH_CLOCK_CONTROL, so the clock table stays private to this driver.
+ *                    is written. Blocking. A thin wrapper over PeripheralClockControl through
+ *                    PERIPHERAL_CLOCK_CONTROL, so the clock table stays private to this driver.
  *
  * @param[in]         usart_regs: base address of the USART peripheral (USART1 ... USART6)
  * @param[in]         enable: ENABLE sets the peripheral clock, DISABLE clears it
@@ -201,7 +201,7 @@ struct USART_Handle_t
  *                    returns STATUS_INVALID_PARAM: only those six instances have a clock enable bit.
  *                    The peripheral registers are not reset here, see USART_DeInit.
  */
-Status_t USART_PeriClockControl(USART_RegDef_t *usart_regs, uint8_t enable);
+Status_t USART_PeripheralClockControl(USART_RegDef_t *usart_regs, uint8_t enable);
 
 /*
  * Init and De-init

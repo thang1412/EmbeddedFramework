@@ -23,7 +23,7 @@ static uint32_t tim_period_max(const TIM_RegDef_t *tim_regs);
 static void tim_notify(TIM_Handle_t *tim_handle, uint8_t event, uint8_t channel);
 
 /* One entry per instance: TIM1 and TIM8 to TIM11 hang on APB2, the rest on APB1 */
-static const PeriClock_t sTimClockTable[] =
+static const PeripheralClock_t sTimClockTable[] =
 {
 	{ TIM1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_TIM1EN, RCC_APB2RSTR_TIM1RST },
 	{ TIM2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_TIM2EN, RCC_APB1RSTR_TIM2RST },
@@ -41,14 +41,14 @@ static const PeriClock_t sTimClockTable[] =
 	{ TIM14, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_TIM14EN, RCC_APB1RSTR_TIM14RST },
 };
 
-Status_t TIM_PeriClockControl(TIM_RegDef_t *tim_regs, uint8_t enable)
+Status_t TIM_PeripheralClockControl(TIM_RegDef_t *tim_regs, uint8_t enable)
 {
 	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sTimClockTable, tim_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sTimClockTable, tim_regs, enable);
 }
 
 Status_t TIM_Init(TIM_Handle_t *tim_handle)
@@ -72,7 +72,7 @@ Status_t TIM_Init(TIM_Handle_t *tim_handle)
 	}
 
 	//1. the timer must be clocked before any of its registers is written
-	ret = TIM_PeriClockControl(tim_regs, ENABLE);
+	ret = TIM_PeripheralClockControl(tim_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -116,7 +116,7 @@ Status_t TIM_DeInit(TIM_RegDef_t *tim_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(sTimClockTable, tim_regs);
+	return PERIPHERAL_RESET(sTimClockTable, tim_regs);
 }
 
 Status_t TIM_SetPrescaler(TIM_RegDef_t *tim_regs, uint32_t prescaler)
@@ -148,7 +148,7 @@ Status_t TIM_GenerateUpdateEvent(TIM_RegDef_t *tim_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&tim_regs->EGR, TIM_EGR_UG, ENABLE);
+	return PeripheralEnable(&tim_regs->EGR, TIM_EGR_UG, ENABLE);
 }
 
 Status_t TIM_CounterControl(TIM_RegDef_t *tim_regs, uint8_t enable)
@@ -158,7 +158,7 @@ Status_t TIM_CounterControl(TIM_RegDef_t *tim_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&tim_regs->CR1, TIM_CR1_CEN, enable);
+	return PeripheralEnable(&tim_regs->CR1, TIM_CR1_CEN, enable);
 }
 
 Status_t TIM_RepetitionCounterConfig(TIM_RegDef_t *tim_regs, uint32_t repetition)
@@ -212,13 +212,13 @@ Status_t TIM_BreakDeadTimeConfig(TIM_RegDef_t *tim_regs, uint32_t dead_time, uin
 	}
 
 	//2. BKE arms the break input, AOE decides whether MOE comes back after a break
-	ret = PeriEnable(&tim_regs->BDTR, TIM_BDTR_BKE, break_enable);
+	ret = PeripheralEnable(&tim_regs->BDTR, TIM_BDTR_BKE, break_enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&tim_regs->BDTR, TIM_BDTR_AOE, automatic_output);
+	return PeripheralEnable(&tim_regs->BDTR, TIM_BDTR_AOE, automatic_output);
 }
 
 Status_t TIM_OC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t mode, uint32_t pulse)
@@ -286,7 +286,7 @@ Status_t TIM_OC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t mode, uint
 		return ret;
 	}
 
-	ret = PeriEnable(&tim_regs->CCER, pos_enable, ENABLE);
+	ret = PeripheralEnable(&tim_regs->CCER, pos_enable, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -332,7 +332,7 @@ Status_t TIM_PWM_Init(TIM_Handle_t *tim_handle, uint8_t channel, uint8_t mode, u
 
 	if (tim_is_advanced(tim_handle->tim_regs))
 	{
-		ret = PeriEnable(&tim_handle->tim_regs->BDTR, TIM_BDTR_MOE, ENABLE);
+		ret = PeripheralEnable(&tim_handle->tim_regs->BDTR, TIM_BDTR_MOE, ENABLE);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -409,13 +409,13 @@ Status_t TIM_IC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t polarity, 
 		return ret;
 	}
 
-	ret = PeriEnable(&tim_regs->CCER, pos_polarity, polarity);
+	ret = PeripheralEnable(&tim_regs->CCER, pos_polarity, polarity);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&tim_regs->CCER, pos_enable, ENABLE);
+	return PeripheralEnable(&tim_regs->CCER, pos_enable, ENABLE);
 }
 
 uint32_t TIM_IC_GetCapture(TIM_RegDef_t *tim_regs, uint8_t channel)
@@ -455,13 +455,13 @@ Status_t TIM_EncoderInterface(TIM_RegDef_t *tim_regs, uint8_t mode)
 		return ret;
 	}
 
-	ret = PeriEnable(&tim_regs->CCER, TIM_CCER_CC1P, DISABLE);
+	ret = PeripheralEnable(&tim_regs->CCER, TIM_CCER_CC1P, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&tim_regs->CCER, TIM_CCER_CC2P, DISABLE);
+	return PeripheralEnable(&tim_regs->CCER, TIM_CCER_CC2P, DISABLE);
 }
 
 Status_t TIM_InterruptControl(TIM_RegDef_t *tim_regs, uint32_t interrupt, uint8_t enable)
@@ -473,7 +473,7 @@ Status_t TIM_InterruptControl(TIM_RegDef_t *tim_regs, uint32_t interrupt, uint8_
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriControlMask(&tim_regs->DIER, interrupt, enable);
+	return PeripheralControlMask(&tim_regs->DIER, interrupt, enable);
 }
 
 uint8_t TIM_GetFlagStatus(TIM_RegDef_t *tim_regs, uint32_t flag)

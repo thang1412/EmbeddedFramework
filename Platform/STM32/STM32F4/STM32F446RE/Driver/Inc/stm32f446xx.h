@@ -1515,16 +1515,16 @@ typedef struct
 #define SCB_SCR_ADDR		0xE000ED10U
 
 /*********************************************************************
- * @fn                SCB_SCR
+ * @fn                scb_scr
  *
  * @brief             Returns a pointer to the Cortex-M4 System Control
  *                    Register (SCB->SCR), which holds SLEEPONEXIT and
- *                    SLEEPDEEP. Pass it to PeriEnable or ClearBits with
+ *                    SLEEPDEEP. Pass it to PeripheralEnable or ClearBits with
  *                    SCB_SCR_SLEEPONEXIT or SCB_SCR_SLEEPDEEP.
  *
- * @return            Pointer to SCB_SCR
+ * @return            Pointer to scb_scr()
  */
-static inline __vo uint32_t* SCB_SCR(void)
+static inline __vo uint32_t* scb_scr(void)
 {
 	return (__vo uint32_t *)SCB_SCR_ADDR;
 }
@@ -1546,15 +1546,15 @@ static inline __vo uint32_t* SCB_SCR(void)
 #define SCB_CPACR_ADDR		0xE000ED88U
 
 /*********************************************************************
- * @fn                SCB_CPACR
+ * @fn                scb_cpacr
  *
  * @brief             Returns a pointer to the Cortex-M4 Coprocessor
  *                    Access Control Register (SCB->CPACR), which grants
  *                    access to CP10 and CP11 for the FPU.
  *
- * @return            Pointer to SCB_CPACR
+ * @return            Pointer to scb_cpacr()
  */
-static inline __vo uint32_t* SCB_CPACR(void)
+static inline __vo uint32_t* scb_cpacr(void)
 {
 	return (__vo uint32_t *)SCB_CPACR_ADDR;
 }

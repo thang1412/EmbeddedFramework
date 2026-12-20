@@ -138,7 +138,7 @@ static void slave_led_init(void)
 	led_gpio.pin_config.output_type = GPIO_OP_TYPE_PP;
 	led_gpio.pin_config.pull = GPIO_NO_PUPD;
 
-	(void)GPIO_PeriClockControl(GPIOA, ENABLE);
+	(void)GPIO_PeripheralClockControl(GPIOA, ENABLE);
 	(void)GPIO_Init(&led_gpio);
 }
 

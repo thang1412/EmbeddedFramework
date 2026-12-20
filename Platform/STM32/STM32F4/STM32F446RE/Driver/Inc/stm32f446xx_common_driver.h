@@ -198,17 +198,17 @@ typedef struct
 	__vo uint32_t	*reset_reg;					// RCC AHB1RSTR, APB1RSTR or APB2RSTR holding the reset bit
 	uint32_t		enable_pos;					// Enable bit position, an RCC_AHB1ENR_BITS or APB sibling value
 	uint32_t		reset_pos;					// Reset bit position, an RCC_AHB1RSTR_BITS or APB sibling value
-}PeriClock_t;
+}PeripheralClock_t;
 
 /*********************************************************************
- * @fn                PeriClockControl
+ * @fn                PeripheralClockControl
  *
  * @brief             Enables or disables the RCC clock of one peripheral instance through the
  *                    table row that matches peripheral. The row names the RCC enable register and
  *                    the bit position, so every driver carries only its own table and the
  *                    lookup lives here once. Blocking, no interrupt involvement.
  *
- * @param[in]         table: pointer to the driver table of PeriClock_t rows
+ * @param[in]         table: pointer to the driver table of PeripheralClock_t rows
  * @param[in]         count: number of rows in table, must not be 0
  * @param[in]         peripheral: base address of the peripheral instance to clock
  * @param[in]         enable: ENABLE sets the enable bit, DISABLE clears it;
@@ -220,17 +220,17 @@ typedef struct
  * @Note              An instance missing from the table is left untouched and reported, so a
  *                    peripheral that has no clock bit cannot silently run unclocked.
  */
-Status_t PeriClockControl(const PeriClock_t *table, uint32_t count, const void *peripheral, uint8_t enable);
+Status_t PeripheralClockControl(const PeripheralClock_t *table, uint32_t count, const void *peripheral, uint8_t enable);
 
 /*********************************************************************
- * @fn                PeriIsClockEnabled
+ * @fn                PeripheralIsClockEnabled
  *
  * @brief             Reports whether the RCC clock of one peripheral instance is enabled. The
  *                    row of peripheral in table names the enable register and the bit position,
- *                    exactly as PeriClockControl uses them, so the answer cannot drift from
+ *                    exactly as PeripheralClockControl uses them, so the answer cannot drift from
  *                    what the driver switches. is_read only, blocking, no interrupt involvement.
  *
- * @param[in]         table: pointer to the driver table of PeriClock_t rows
+ * @param[in]         table: pointer to the driver table of PeripheralClock_t rows
  * @param[in]         count: number of rows in table, must not be 0
  * @param[in]         peripheral: base address of the peripheral instance to query
  *
@@ -238,32 +238,32 @@ Status_t PeriClockControl(const PeriClock_t *table, uint32_t count, const void *
  *                    or a peripheral that has no row in table
  *
  * @Note              An instance missing from the table is reported as not clocked, for the
- *                    same reason PeriClockControl reports it instead of silently doing nothing.
+ *                    same reason PeripheralClockControl reports it instead of silently doing nothing.
  */
-uint8_t PeriIsClockEnabled(const PeriClock_t *table, uint32_t count, const void *peripheral);
+uint8_t PeripheralIsClockEnabled(const PeripheralClock_t *table, uint32_t count, const void *peripheral);
 
 /*********************************************************************
- * @fn                PeriReset
+ * @fn                PeripheralReset
  *
  * @brief             Resets one peripheral instance by pulsing the RCC reset bit of its table
  *                    row: the bit is set and cleared again in the same call, so the peripheral
  *                    leaves the call holding its reset values instead of staying in reset.
  *                    Blocking, no interrupt involvement.
  *
- * @param[in]         table: pointer to the driver table of PeriClock_t rows
+ * @param[in]         table: pointer to the driver table of PeripheralClock_t rows
  * @param[in]         count: number of rows in table, must not be 0
  * @param[in]         peripheral: base address of the peripheral instance to reset
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL table or peripheral,
  *                    a count of 0, or a peripheral that has no row in table
  *
- * @Note              The clock enable is not touched, the caller keeps what PeriClockControl
+ * @Note              The clock enable is not touched, the caller keeps what PeripheralClockControl
  *                    set. The peripheral has to be configured again to run after the reset.
  */
-Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *peripheral);
+Status_t PeripheralReset(const PeripheralClock_t *table, uint32_t count, const void *peripheral);
 
 /*********************************************************************
- * @fn                PeriEnable
+ * @fn                PeripheralEnable
  *
  * @brief             Sets or clears one single bit of a register through a read-modify-write,
  *                    so a driver turns its peripheral on or off without an inline if/else and
@@ -281,10 +281,10 @@ Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *periphe
  * @Note              bit_pos is validated against the 32-bit register width; an
  *                    out-of-range position writes nothing.
  */
-Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable);
+Status_t PeripheralEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable);
 
 /*********************************************************************
- * @fn                PeriControlMask
+ * @fn                PeripheralControlMask
  *
  * @brief             Sets or clears every bit selected by mask in one register through a
  *                    read-modify-write, so a driver arms or drops a group of enable bits (the
@@ -299,10 +299,10 @@ Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable);
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM if reg is NULL,
  *                    mask is 0, or enable is not ENABLE/DISABLE
  *
- * @Note              PeriEnable takes a bit position and shifts it, so passing it a mask writes
+ * @Note              PeripheralEnable takes a bit position and shifts it, so passing it a mask writes
  *                    every bit except the ones asked for; a multi-bit group belongs here.
  */
-Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable);
+Status_t PeripheralControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable);
 
 /*
  * Single-field register write helper
@@ -424,7 +424,7 @@ Status_t WaitForFlagReset(__vo uint32_t *status_reg, uint32_t flag_name, uint32_
  */
 
 /*********************************************************************
- * @fn                __ISB
+ * @fn                isb
  *
  * @brief             Instruction Synchronization Barrier: flushes the
  *                    processor pipeline so that every instruction after
@@ -434,13 +434,13 @@ Status_t WaitForFlagReset(__vo uint32_t *status_reg, uint32_t flag_name, uint32_
  *
  * @return            None
  */
-static inline void __ISB(void)
+static inline void isb(void)
 {
 	STM32F446_ASM_ISB();
 }
 
 /*********************************************************************
- * @fn                __DSB
+ * @fn                dsb
  *
  * @brief             data Synchronization Barrier: completes every
  *                    explicit memory access before the barrier before
@@ -451,13 +451,13 @@ static inline void __ISB(void)
  *
  * @return            None
  */
-static inline void __DSB(void)
+static inline void dsb(void)
 {
 	STM32F446_ASM_DSB();
 }
 
 /*********************************************************************
- * @fn                __DMB
+ * @fn                dmb
  *
  * @brief             data Memory Barrier: orders memory accesses so
  *                    that no access after the barrier can be observed
@@ -466,7 +466,7 @@ static inline void __DSB(void)
  *
  * @return            None
  */
-static inline void __DMB(void)
+static inline void dmb(void)
 {
 	STM32F446_ASM_DMB();
 }
@@ -477,7 +477,7 @@ static inline void __DMB(void)
  */
 
 /*********************************************************************
- * @fn                BitBand
+ * @fn                bit_band
  *
  * @brief             Returns the bit-banded alias address of one bit
  *                    of one word. Bit-banding lets a single store to
@@ -494,7 +494,7 @@ static inline void __DMB(void)
  *                    an out-of-region address yields a harmless but
  *                    wrong alias address.
  */
-static inline __vo uint32_t* BitBand(uint32_t addr, uint32_t bit)
+static inline __vo uint32_t* bit_band(uint32_t addr, uint32_t bit)
 {
 	uint32_t base, offset;
 
@@ -513,7 +513,7 @@ static inline __vo uint32_t* BitBand(uint32_t addr, uint32_t bit)
 }
 
 /*********************************************************************
- * @fn                BitBandSet
+ * @fn                bit_band_set
  *
  * @brief             Atomically sets one bit of one word through the
  *                    bit-band alias. Equivalent to an atomic
@@ -524,13 +524,13 @@ static inline __vo uint32_t* BitBand(uint32_t addr, uint32_t bit)
  *
  * @return            None
  */
-static inline void BitBandSet(uint32_t addr, uint32_t bit)
+static inline void bit_band_set(uint32_t addr, uint32_t bit)
 {
-	*(BitBand(addr, bit)) = 1U;
+	*(bit_band(addr, bit)) = 1U;
 }
 
 /*********************************************************************
- * @fn                BitBandClear
+ * @fn                bit_band_clear
  *
  * @brief             Atomically clears one bit of one word through the
  *                    bit-band alias. Equivalent to an atomic
@@ -541,13 +541,13 @@ static inline void BitBandSet(uint32_t addr, uint32_t bit)
  *
  * @return            None
  */
-static inline void BitBandClear(uint32_t addr, uint32_t bit)
+static inline void bit_band_clear(uint32_t addr, uint32_t bit)
 {
-	*(BitBand(addr, bit)) = 0U;
+	*(bit_band(addr, bit)) = 0U;
 }
 
 /*********************************************************************
- * @fn                BitBandGet
+ * @fn                bit_band_get
  *
  * @brief             Reads one bit of one word through the bit-band
  *                    alias. Returns 1 if the bit is set, 0 otherwise.
@@ -557,9 +557,9 @@ static inline void BitBandClear(uint32_t addr, uint32_t bit)
  *
  * @return            1 if the bit is set, 0 otherwise
  */
-static inline uint32_t BitBandGet(uint32_t addr, uint32_t bit)
+static inline uint32_t bit_band_get(uint32_t addr, uint32_t bit)
 {
-	return (*(BitBand(addr, bit)) != 0U) ? 1U : 0U;
+	return (*(bit_band(addr, bit)) != 0U) ? 1U : 0U;
 }
 
 /*********************************************************************
@@ -600,7 +600,7 @@ uint32_t Driver_EnterCriticalSection(void);
 void Driver_ExitCriticalSection(uint32_t primask);
 
 /*********************************************************************
- * @fn                PeriphDeInitAll
+ * @fn                PeripheralDeInitAll
  *
  * @brief             De-initialises every peripheral clock and reset block:
  *                    disables all peripheral clocks in RCC_AHB1ENR, RCC_AHB2ENR,
@@ -611,69 +611,69 @@ void Driver_ExitCriticalSection(uint32_t primask);
  *
  * @return            STATUS_OK.
  */
-Status_t PeriphDeInitAll(void);
+Status_t PeripheralDeInitAll(void);
 
 /*
  * Peripheral clock, reset and clock-state macros
  *
- * Every peripheral driver repeats the same wrapper around PeriClockControl,
- * PeriIsClockEnabled and PeriReset: NULL-check the port, count the rows of its
+ * Every peripheral driver repeats the same wrapper around PeripheralClockControl,
+ * PeripheralIsClockEnabled and PeripheralReset: NULL-check the port, count the rows of its
  * own clock table, call the common helper. The three macros fold the table
  * lookup into one expansion. They are used inside each driver's own .c, where
- * the table is in scope, and the public X_PeriClockControl function stays
+ * the table is in scope, and the public X_PeripheralClockControl function stays
  * declared in the header so application code can still call it.
  *
  * Usage inside a driver:
- *   static const PeriClock_t XXX_ClockTable[] = { ... };
- *   return PERIPH_CLOCK_CONTROL(XXX_ClockTable, pX, enable);
- *   return PERIPH_IS_CLOCK_ENABLED(XXX_ClockTable, pX);
- *   return PERIPH_RESET(XXX_ClockTable, pX);
+ *   static const PeripheralClock_t XXX_ClockTable[] = { ... };
+ *   return PERIPHERAL_CLOCK_CONTROL(XXX_ClockTable, pX, enable);
+ *   return PERIPHERAL_IS_CLOCK_ENABLED(XXX_ClockTable, pX);
+ *   return PERIPHERAL_RESET(XXX_ClockTable, pX);
  */
 
 /*********************************************************************
- * @fn                PERIPH_CLOCK_CONTROL
+ * @fn                PERIPHERAL_CLOCK_CONTROL
  *
  * @brief             Enables or disables the RCC clock of one peripheral
  *                    instance through its driver-specific clock table.
  *
- * @param[in]         table: name of the driver's PeriClock_t array
+ * @param[in]         table: name of the driver's PeripheralClock_t array
  * @param[in]         peripheral: base address of the peripheral instance
  * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
  *
- * @return            STATUS_OK or a status from PeriClockControl
+ * @return            STATUS_OK or a status from PeripheralClockControl
  */
-#define PERIPH_CLOCK_CONTROL(table,		peripheral, enable) \
-										PeriClockControl(table, sizeof(table) / sizeof((table)[0]), peripheral, enable)
+#define PERIPHERAL_CLOCK_CONTROL(table,		peripheral, enable) \
+											PeripheralClockControl(table, sizeof(table) / sizeof((table)[0]), peripheral, enable)
 
 /*********************************************************************
- * @fn                PERIPH_RESET
+ * @fn                PERIPHERAL_RESET
  *
  * @brief             Pulses the RCC reset of one peripheral instance
  *                    through its driver-specific clock table, so every
  *                    register of the instance returns to its reset
  *                    value. Blocking, it waits for the reset to land.
  *
- * @param[in]         table: name of the driver's PeriClock_t array
+ * @param[in]         table: name of the driver's PeripheralClock_t array
  * @param[in]         peripheral: base address of the peripheral instance
  *
- * @return            STATUS_OK or a status from PeriReset
+ * @return            STATUS_OK or a status from PeripheralReset
  */
-#define PERIPH_RESET(table,		peripheral) \
-								PeriReset(table, sizeof(table) / sizeof((table)[0]), (const void *)(peripheral))
+#define PERIPHERAL_RESET(table,		peripheral) \
+									PeripheralReset(table, sizeof(table) / sizeof((table)[0]), (const void *)(peripheral))
 
 /*********************************************************************
- * @fn                PERIPH_IS_CLOCK_ENABLED
+ * @fn                PERIPHERAL_IS_CLOCK_ENABLED
  *
  * @brief             Reports whether the RCC clock of one peripheral
  *                    instance is enabled, through its driver-specific
  *                    clock table. is_read only.
  *
- * @param[in]         table: name of the driver's PeriClock_t array
+ * @param[in]         table: name of the driver's PeripheralClock_t array
  * @param[in]         peripheral: base address of the peripheral instance
  *
  * @return            1 when the clock is enabled, 0 otherwise
  */
-#define PERIPH_IS_CLOCK_ENABLED(table,		peripheral) \
-											PeriIsClockEnabled(table, sizeof(table) / sizeof((table)[0]), peripheral)
+#define PERIPHERAL_IS_CLOCK_ENABLED(table,		peripheral) \
+												PeripheralIsClockEnabled(table, sizeof(table) / sizeof((table)[0]), peripheral)
 
 #endif /* INC_STM32F446XX_COMMON_DRIVER_H_ */

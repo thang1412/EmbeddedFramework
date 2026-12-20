@@ -20,7 +20,7 @@ static void spi_notify(SPI_Handle_t *spi_handle, uint8_t event);
 
 /* One entry per instance: SPI1 and SPI4 hang on APB2, SPI2 and SPI3 on APB1 */
 
-static const PeriClock_t sSpiClockTable[] =
+static const PeripheralClock_t sSpiClockTable[] =
 {
 	{ SPI1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_SPI1EN, RCC_APB2RSTR_SPI1RST },
 	{ SPI2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_SPI2EN, RCC_APB1RSTR_SPI2RST },
@@ -28,7 +28,7 @@ static const PeriClock_t sSpiClockTable[] =
 	{ SPI4, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_SPI4EN, RCC_APB2RSTR_SPI4RST },
 };
 
-Status_t SPI_PeriClockControl(SPI_RegDef_t *spi_regs, uint8_t enable)
+Status_t SPI_PeripheralClockControl(SPI_RegDef_t *spi_regs, uint8_t enable)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
 	if (!spi_instance_valid(spi_regs))
@@ -36,7 +36,7 @@ Status_t SPI_PeriClockControl(SPI_RegDef_t *spi_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(sSpiClockTable, spi_regs, enable);
+	return PERIPHERAL_CLOCK_CONTROL(sSpiClockTable, spi_regs, enable);
 }
 
 Status_t SPI_Init(SPI_Handle_t *spi_handle)
@@ -61,7 +61,7 @@ Status_t SPI_Init(SPI_Handle_t *spi_handle)
 
 	// peripheral clock enable
 
-	ret = SPI_PeriClockControl(spi_handle->spi_regs, ENABLE);
+	ret = SPI_PeripheralClockControl(spi_handle->spi_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -81,7 +81,7 @@ Status_t SPI_Init(SPI_Handle_t *spi_handle)
 	// BR, CPOL, CPHA and DFF cannot change at all, the buffers and the busy states of an
 	// interrupted IT transfer (a still-busy tx_state would refuse every later SPI_SendDataIT),
 	// plus I2SMOD, which would hand the register file of this driver to the I2S block
-	ret = PeriEnable(&spi_handle->spi_regs->CR1, SPI_CR1_SPE, DISABLE);
+	ret = PeripheralEnable(&spi_handle->spi_regs->CR1, SPI_CR1_SPE, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -179,7 +179,7 @@ Status_t SPI_DeInit(SPI_RegDef_t *spi_regs)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(sSpiClockTable, spi_regs);
+	return PERIPHERAL_RESET(sSpiClockTable, spi_regs);
 }
 
 Status_t SPI_PeripheralControl(SPI_RegDef_t *spi_regs, uint8_t enable)
@@ -189,7 +189,7 @@ Status_t SPI_PeripheralControl(SPI_RegDef_t *spi_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&spi_regs->CR1, SPI_CR1_SPE, enable);
+	return PeripheralEnable(&spi_regs->CR1, SPI_CR1_SPE, enable);
 }
 
 Status_t SPI_SSOEConfig(SPI_RegDef_t *spi_regs, uint8_t enable)
@@ -199,7 +199,7 @@ Status_t SPI_SSOEConfig(SPI_RegDef_t *spi_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&spi_regs->CR2, SPI_CR2_SSOE, enable);
+	return PeripheralEnable(&spi_regs->CR2, SPI_CR2_SSOE, enable);
 }
 
 Status_t SPI_SlaveSelect(SPI_RegDef_t *spi_regs, uint8_t enable)
@@ -209,7 +209,7 @@ Status_t SPI_SlaveSelect(SPI_RegDef_t *spi_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&spi_regs->CR1, SPI_CR1_SSI, enable);
+	return PeripheralEnable(&spi_regs->CR1, SPI_CR1_SSI, enable);
 }
 
 Status_t SPI_SendData(SPI_RegDef_t *spi_regs, uint8_t *tx_buffer, uint32_t len)
@@ -295,7 +295,7 @@ Status_t SPI_SendDataIT(SPI_Handle_t *spi_handle, uint8_t *tx_buffer, uint32_t l
 	spi_handle->tx_len = len;
 	spi_handle->tx_state = SPI_BUSY_IN_TX;
 
-	ret = PeriEnable(&spi_handle->spi_regs->CR2, SPI_CR2_TXEIE, ENABLE);
+	ret = PeripheralEnable(&spi_handle->spi_regs->CR2, SPI_CR2_TXEIE, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		spi_handle->tx_buffer = NULL;
@@ -329,7 +329,7 @@ Status_t SPI_ReceiveDataIT(SPI_Handle_t *spi_handle, uint8_t *rx_buffer, uint32_
 	spi_handle->rx_len = len;
 	spi_handle->rx_state = SPI_BUSY_IN_RX;
 
-	ret = PeriEnable(&spi_handle->spi_regs->CR2, SPI_CR2_RXNEIE, ENABLE);
+	ret = PeripheralEnable(&spi_handle->spi_regs->CR2, SPI_CR2_RXNEIE, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		spi_handle->rx_buffer = NULL;
@@ -388,7 +388,7 @@ Status_t SPI_CloseTransmission(SPI_Handle_t *spi_handle)
 	}
 
 	primask = Driver_EnterCriticalSection();
-	ret = PeriEnable(&spi_handle->spi_regs->CR2, SPI_CR2_TXEIE, DISABLE);
+	ret = PeripheralEnable(&spi_handle->spi_regs->CR2, SPI_CR2_TXEIE, DISABLE);
 	spi_handle->tx_buffer = NULL;
 	spi_handle->tx_len = 0U;
 	spi_handle->tx_state = SPI_READY;
@@ -408,7 +408,7 @@ Status_t SPI_CloseReception(SPI_Handle_t *spi_handle)
 	}
 
 	primask = Driver_EnterCriticalSection();
-	ret = PeriEnable(&spi_handle->spi_regs->CR2, SPI_CR2_RXNEIE, DISABLE);
+	ret = PeripheralEnable(&spi_handle->spi_regs->CR2, SPI_CR2_RXNEIE, DISABLE);
 	spi_handle->rx_buffer = NULL;
 	spi_handle->rx_len = 0U;
 	spi_handle->rx_state = SPI_READY;
@@ -428,16 +428,16 @@ Status_t SPI_DMAEnable(SPI_RegDef_t *spi_regs, uint8_t rx_enable, uint8_t tx_ena
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&spi_regs->CR2, SPI_CR2_RXDMAEN, rx_enable);
+	ret = PeripheralEnable(&spi_regs->CR2, SPI_CR2_RXDMAEN, rx_enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&spi_regs->CR2, SPI_CR2_TXDMAEN, tx_enable);
+	ret = PeripheralEnable(&spi_regs->CR2, SPI_CR2_TXDMAEN, tx_enable);
 	if (ret != STATUS_OK)
 	{
-		(void)PeriEnable(&spi_regs->CR2, SPI_CR2_RXDMAEN,
+		(void)PeripheralEnable(&spi_regs->CR2, SPI_CR2_RXDMAEN,
 			(rx_enable == ENABLE) ? DISABLE : ENABLE);
 	}
 
@@ -466,13 +466,13 @@ Status_t SPI_CRCConfig(SPI_RegDef_t *spi_regs, uint8_t enable, uint8_t next_fram
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = PeriEnable(&spi_regs->CR1, SPI_CR1_CRCEN, enable);
+	ret = PeripheralEnable(&spi_regs->CR1, SPI_CR1_CRCEN, enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&spi_regs->CR1, SPI_CR1_CRCNEXT, next_frame_as_crc);
+	return PeripheralEnable(&spi_regs->CR1, SPI_CR1_CRCNEXT, next_frame_as_crc);
 }
 
 Status_t SPI_TIMode(SPI_RegDef_t *spi_regs, uint8_t enable)
@@ -482,7 +482,7 @@ Status_t SPI_TIMode(SPI_RegDef_t *spi_regs, uint8_t enable)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&spi_regs->CR2, SPI_CR2_FRF, enable);
+	return PeripheralEnable(&spi_regs->CR2, SPI_CR2_FRF, enable);
 }
 
 void SPI_IRQHandling(SPI_Handle_t *handle)

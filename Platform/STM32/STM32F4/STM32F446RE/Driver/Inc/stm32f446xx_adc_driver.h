@@ -398,7 +398,7 @@ uint16_t ADC_ReadData(ADC_RegDef_t *adc_regs);
  *
  * @brief             Reads the common data register (CDR), which packs the results of a dual or
  *                    triple regular simultaneous conversion: the low half holds the first
- *                    converter, the high half the second. is_read only.
+ *                    converter, the high half the second. Read only.
  *
  * @return            the 32-bit CDR value
  *

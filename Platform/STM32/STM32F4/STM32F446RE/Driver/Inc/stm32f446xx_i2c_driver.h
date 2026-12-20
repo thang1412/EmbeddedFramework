@@ -168,7 +168,7 @@ struct I2C_Handle_t
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid I2C
  *                    instance or enable other than ENABLE/DISABLE
  *
- * @Note              A i2c_regs outside I2C1 ... I2C3 has no row in the clock table, so it returns
+ * @Note              An i2c_regs outside I2C1 ... I2C3 has no row in the clock table, so it returns
  *                    STATUS_INVALID_PARAM: only those three instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see I2C_DeInit.
  */
@@ -237,7 +237,7 @@ Status_t I2C_SlaveInit(I2C_Handle_t *i2c_handle);
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid I2C
  *                    instance
  *
- * @Note              A i2c_regs outside I2C1 ... I2C3 is not reset and returns STATUS_INVALID_PARAM. The
+ * @Note              An i2c_regs outside I2C1 ... I2C3 is not reset and returns STATUS_INVALID_PARAM. The
  *                    peripheral clock is
  *                    left enabled, and the handle of a transfer in progress is not touched, so
  *                    an interrupted IT transfer keeps its BUSY state until the application

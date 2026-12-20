@@ -185,7 +185,7 @@ struct SPI_Handle_t
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid SPI
  *                    instance or enable other than ENABLE/DISABLE
  *
- * @Note              A spi_regs outside SPI1 ... SPI4 has no row in the clock table, so it returns
+ * @Note              An spi_regs outside SPI1 ... SPI4 has no row in the clock table, so it returns
  *                    STATUS_INVALID_PARAM: only those four instances have a clock enable bit. The
  *                    peripheral registers are not reset here, see SPI_DeInit.
  */
@@ -237,7 +237,7 @@ Status_t SPI_Init(SPI_Handle_t *spi_handle);
  *                    TXEIE and RXNEIE included, return to their reset value. Close an
  *                    interrupted interrupt transfer with SPI_CloseTransmission or
  *                    SPI_CloseReception, or let the next SPI_Init reset both states, before the
- *                    handle is used again. A spi_regs outside SPI1 ... SPI4 returns STATUS_INVALID_PARAM
+ *                    handle is used again. An spi_regs outside SPI1 ... SPI4 returns STATUS_INVALID_PARAM
  *                    and is not reset.
  */
 Status_t SPI_DeInit(SPI_RegDef_t *spi_regs);

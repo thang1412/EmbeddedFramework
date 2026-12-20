@@ -113,7 +113,7 @@ Status_t PWR_PVDCmd(uint8_t enable);
  * @fn                PWR_GetPVDOutputLevel
  *
  * @brief             Reads PVDO from CSR, which the hardware drives from the comparison of VDD
- *                    against the programmed threshold. is_read only, no polling.
+ *                    against the programmed threshold. Read-only, no polling.
  *
  * @return            1 when VDD is below the threshold, 0 when it is above it
  */
@@ -156,7 +156,7 @@ Status_t PWR_BORConfig(uint8_t enable);
  * @fn                PWR_GetFlagStatus
  *
  * @brief             Reads PWR_CSR and tests the given mask through the shared GetFlagStatus
- *                    primitive. is_read only, it does not clear the flag.
+ *                    primitive. Read-only, it does not clear the flag.
  *
  * @param[in]         flag: PWR_FLAG_* mask to test, several flags may be ORed
  *

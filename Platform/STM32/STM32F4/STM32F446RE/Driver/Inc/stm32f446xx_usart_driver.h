@@ -197,7 +197,7 @@ struct USART_Handle_t
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid USART
  *                    instance or enable other than ENABLE/DISABLE
  *
- * @Note              A usart_regs outside USART1 ... USART6 has no row in the clock table, so it
+ * @Note              An usart_regs outside USART1 ... USART6 has no row in the clock table, so it
  *                    returns STATUS_INVALID_PARAM: only those six instances have a clock enable bit.
  *                    The peripheral registers are not reset here, see USART_DeInit.
  */
@@ -247,7 +247,7 @@ Status_t USART_Init(USART_Handle_t *usart_handle);
  * @Note              The peripheral clock keeps running and a handle that points at usart_regs
  *                    is not touched: tx_busy_state and rx_busy_state keep the value they had.
  *                    USART_Init resets them on the next configuration, so an interrupted
- *                    interrupt transfer cannot block the new session. A usart_regs outside
+ *                    interrupt transfer cannot block the new session. An usart_regs outside
  *                    USART1 ... USART6 returns STATUS_INVALID_PARAM and is not reset.
  */
 Status_t USART_DeInit(USART_RegDef_t *usart_regs);

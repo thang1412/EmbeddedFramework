@@ -769,14 +769,14 @@ timeout through that timebase rather than passing a hidden driver loop count.
 ## D-029 — Driver validation and compiler-abstraction boundary
 
 **Context.** The imported driver uses GCC/Clang attributes and inline assembly,
-has mixed validation conventions (`EnorDi` accepts any nonzero value, some
+has mixed validation conventions (`enable` accepts any nonzero value, some
 shifts are unvalidated), and has mutable nesting state for critical sections.
 The MCU Driver layer cannot include Framework Common headers, so it needs a
 platform-local compiler abstraction documented separately from framework
 `common_compiler.h`.
 
 **Decision.** Driver public APIs validate ports, pins, instances, ranges,
-pointers, and mode arguments before register access; `EnorDi` arguments accept
+pointers, and mode arguments before register access; `enable` arguments accept
 only `ENABLE` or `DISABLE`; a rejected argument returns `STATUS_INVALID_PARAM`
 and an unsupported hardware configuration returns `STATUS_NOT_SUPPORTED`.
 Compiler extensions are confined to the platform compiler header, guarded for

@@ -228,7 +228,7 @@ Status_t PeripheralClockControl(const PeripheralClock_t *table, uint32_t count, 
  * @brief             Reports whether the RCC clock of one peripheral instance is enabled. The
  *                    row of peripheral in table names the enable register and the bit position,
  *                    exactly as PeripheralClockControl uses them, so the answer cannot drift from
- *                    what the driver switches. is_read only, blocking, no interrupt involvement.
+ *                    what the driver switches. Read-only, blocking, no interrupt involvement.
  *
  * @param[in]         table: pointer to the driver table of PeripheralClock_t rows
  * @param[in]         count: number of rows in table, must not be 0
@@ -624,10 +624,10 @@ Status_t PeripheralDeInitAll(void);
  * declared in the header so application code can still call it.
  *
  * Usage inside a driver:
- *   static const PeripheralClock_t XXX_ClockTable[] = { ... };
- *   return PERIPHERAL_CLOCK_CONTROL(XXX_ClockTable, pX, enable);
- *   return PERIPHERAL_IS_CLOCK_ENABLED(XXX_ClockTable, pX);
- *   return PERIPHERAL_RESET(XXX_ClockTable, pX);
+ *   static const PeripheralClock_t sXxxClockTable[] = { ... };
+ *   return PERIPHERAL_CLOCK_CONTROL(sXxxClockTable, peripheral_regs, enable);
+ *   return PERIPHERAL_IS_CLOCK_ENABLED(sXxxClockTable, peripheral_regs);
+ *   return PERIPHERAL_RESET(sXxxClockTable, peripheral_regs);
  */
 
 /*********************************************************************
@@ -666,7 +666,7 @@ Status_t PeripheralDeInitAll(void);
  *
  * @brief             Reports whether the RCC clock of one peripheral
  *                    instance is enabled, through its driver-specific
- *                    clock table. is_read only.
+ *                    clock table. Read only.
  *
  * @param[in]         table: name of the driver's PeripheralClock_t array
  * @param[in]         peripheral: base address of the peripheral instance

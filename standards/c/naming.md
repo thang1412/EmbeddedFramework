@@ -71,12 +71,15 @@ variables and easy to recognize in debugger live-watch windows. Function-local
 `static` variables stay `lower_snake_case`; if a value needs continuous debug
 observation, prefer a file-scope `s...` variable or a documented snapshot.
 
-Existing legacy names that do not match this policy (for example old Platform
-Driver or Example names) are migrated only when that module is refactored
-(D-006 and D-034); do not mix a bulk rename with a behavior change. Memory-mapped
-register field names in `stm32f446xx.h` mirror the reference-manual register
-names and are exempt from struct-member casing; vendor runtime wrappers and
-the exported `PREFIX_Peripheral_Ops` table pattern are also retained.
+Project-owned C sources, headers, tests, examples, and example file names were
+migrated to this policy under D-034; future code must follow it. Do not mix a
+bulk rename with a behavior change. Memory-mapped register field names in
+`stm32f446xx.h` mirror the reference-manual register names and are exempt from
+struct-member casing; vendor runtime wrappers and the exported
+`PREFIX_Peripheral_Ops` table pattern are also retained. Static inline helper
+functions follow the static-function rule (`lower_snake_case`), and public API
+abbreviations are spelled out where practical (for example
+`PeripheralClockControl`, not `PeriClockControl`).
 
 Layer prefixes:
 

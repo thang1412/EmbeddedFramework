@@ -445,7 +445,7 @@ Status_t DMA_RegisterCallback(DMA_Handle_t *dma_handle, DMA_Callback_t callback,
  * @fn                DMA_GetFlagStatus
  *
  * @brief             Reads one flag of one stream from LISR or HISR through the shared
- *                    GetFlagStatus primitive. Streams 0-3 report in LISR, 4-7 in HISR. is_read
+ *                    GetFlagStatus primitive. Streams 0-3 report in LISR, 4-7 in HISR. Read
  *                    only, it does not clear the flag.
  *
  * @param[in]         dma_regs: DMA1 or DMA2, NULL returns FLAG_RESET

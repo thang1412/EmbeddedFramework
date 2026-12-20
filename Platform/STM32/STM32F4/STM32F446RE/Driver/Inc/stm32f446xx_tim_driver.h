@@ -398,7 +398,7 @@ Status_t TIM_IC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t polarity, 
 /*********************************************************************
  * @fn                TIM_IC_GetCapture
  *
- * @brief             is_read the captured value of a channel.
+ * @brief             Read the captured value of a channel.
  *
  * @param[in]         tim_regs: base address of the TIM peripheral
  * @param[in]         channel: TIM_CHANNEL_1 .. _4

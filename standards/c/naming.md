@@ -2,6 +2,7 @@
 
 Part of the [C Coding Standard](../c-coding-standard.md). Load this file when
 choosing file, type, function, macro, enum, guard, or variable names.
+Automated enforcement: [check_c_naming.py](../../Tools/standards/check_c_naming.py).
 
 ## File naming
 

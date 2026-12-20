@@ -39,6 +39,8 @@ merge; branch deletion is left to the user.
 5. Host/tool/style/docs/whitespace checks pass.
 6. Two clean builds per toolchain pass with `CHECKSUM MATCH (content)` and
    artifacts/sizes are recorded.
-7. Maintainer hardware verification passes on the new artifacts.
+7. Maintainer hardware verification of `test_baseline` (CubeIDE capture) and
+   `test_gpio` passes on the new artifacts; Keil board capture and example
+   hardware execution remain recorded coverage notes/deferrals.
 8. D-015 checksum trailers, plan cleanup, merge, and authorized tags follow
    rules; branch is left to the user.

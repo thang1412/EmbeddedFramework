@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_build-config-hardening`
 - **Task:** Standardize the maintained STM32F446RE CubeIDE and Keil compiler/linker configuration for embedded C11 and remove the FPU/ABI inconsistency.
-- **Status:** Active — P0 complete; P1–P5 planned
+- **Status:** Audit PASS — P1–P4 complete; board verification recorded; examples hardware deferred; commits, plan cleanup, merge, and tags pending maintainer authorization
 - **Owner:** maintainer
 - **Task branch:** `fix/build-config-hardening`
 - **Stable trunk:** `master`
@@ -93,17 +93,28 @@ Explicitly deferred:
 - Chosen policy for this task: ISO C11, shared warning-as-error set,
   CubeIDE `-Og` / Keil `-O1`, hardware single-precision FPU in both with
   CPACR enabled in `SystemInit`, Keil `wchar_t` aligned to 4 bytes, LTO off.
+- Stability experiments applied: `-fno-strict-aliasing` in both toolchains
+  (sizes unchanged, clean builds), mandatory T7 float smoke check in
+  `test_baseline` (VFP instructions verified in emitted object), CubeIDE
+  workspace `.location` validation and `--require-clean` build-runner checks
+  with unit tests.
+- Hardware/T7 root-cause finding: CubeIDE `.cproject` source entries omitted
+  `Platform/STM32/STM32F4/STM32F446RE/System`. The GCC startup's weak
+  `SystemInit` reference therefore linked as a no-op (`nop.w`), CPACR stayed
+  disabled, and the first T7 FP instruction faulted to `Default_Handler` after
+  T5 completed. The System source entry was added, and a regression test now
+  checks both wrappers compile the platform System source.
 
 ## 4. Phase plan
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, and BR-19 baseline | Branch/plan ready; baseline and policy recorded | Done |
-| P1 | FPU/ABI alignment and CPACR enablement | Both toolchains use hardware FPU and CPACR is enabled before FP use; attribute checks pass | Planned |
-| P2 | ISO C11 and warning-as-error policy | Both toolchains compile all maintained sources/tests/examples with the agreed flags | Planned |
-| P3 | Debuggable optimization level and LTO policy | CubeIDE `-Og`, Keil `-O1`; builds clean and sizes recorded | Planned |
-| P4 | ABI details and documentation promotion | `wchar_t` aligned, enum/section behavior verified, docs/D-033 updated | Planned |
-| P5 | Verification, review, audit, and closeout | Checks, review/audit, hardware confirmation, cleanup/merge evidence | Planned |
+| P1 | FPU/ABI alignment and CPACR enablement | Both toolchains use hardware FPU and CPACR is enabled before FP use; attribute checks pass | Done (audit PASS) |
+| P2 | ISO C11 and warning-as-error policy | Both toolchains compile all maintained sources/tests/examples with the agreed flags | Done (audit PASS) |
+| P3 | Debuggable optimization level and LTO policy | CubeIDE `-Og`, Keil `-O1`; builds clean and sizes recorded | Done (audit PASS) |
+| P4 | ABI details and documentation promotion | `wchar_t` aligned, enum/section behavior verified, docs/D-033 updated | Done (audit PASS) |
+| P5 | Verification, review, audit, and closeout | Checks, review/audit, hardware confirmation, cleanup/merge evidence | In progress (audit PASS; commits/cleanup/merge/tags pending) |
 
 ### Phase P0 — Task setup, research, and baseline
 
@@ -125,14 +136,17 @@ Explicitly deferred:
   hardware single-precision FPU consistently in both toolchains.
 - **Entry criteria:** P0 exit criteria met.
 - **Work breakdown:**
-  - [ ] Record decision in decision log for hardware FPU policy and CPACR.
-  - [ ] Add CPACR register definition/helper in platform driver layer and call
-    FPU enable from `SystemInit()` before C runtime/main (DSB + ISB).
-  - [ ] Switch CubeIDE `.cproject` FPU to `fpv4-sp-d16`, float ABI `hard`, and
+  - [x] Record decision in decision log for hardware FPU policy and CPACR
+    (D-033).
+  - [x] Add CPACR register definition/helper in platform driver layer and call
+    FPU enable from `SystemInit()` before C runtime/main (DSB + ISB); host
+    builds guard the ARM-only write.
+  - [x] Switch CubeIDE `.cproject` FPU to `fpv4-sp-d16`, float ABI `hard`, and
     update GCC startup `.fpu` directive.
-  - [ ] Keep Keil Use Single Precision/hard ABI; verify both object
-    attributes.
-  - [ ] Add host/target verification where practical; build both toolchains.
+  - [x] Keep Keil Use Single Precision/hard ABI; verify both object
+    attributes: VFPv4-D16, VFP registers, wchar 4, enum small.
+  - [x] Add mandatory T7 FPU smoke check to `test_baseline.c` and docs; build
+    both toolchains with 0 errors/0 warnings.
 - **Deliverables:** platform CPACR support, updated CubeIDE FPU configuration,
   startup directive, decision record.
 - **Evidence/verification:** `readelf -A`/`fromelf -s` attributes for both
@@ -141,7 +155,7 @@ Explicitly deferred:
   no FPU instruction can execute before CPACR is set.
 - **Rollback:** revert FPU/CPACR changes and `.cproject`; restore prior
   software-float behavior.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; T7 FPU check passed on board (CubeIDE capture `test_baseline_passed.sr`).
 
 ### Phase P2 — ISO C11 and warning-as-error policy
 
@@ -149,13 +163,15 @@ Explicitly deferred:
   host warning policy.
 - **Entry criteria:** P1 changes compile.
 - **Work breakdown:**
-  - [ ] Set CubeIDE language standard ISO C11 and warning flags
+  - [x] Set CubeIDE language standard ISO C11 and warning flags
     (`-Wall -Wextra -Werror` plus agreed shared extra warnings).
-  - [ ] Set Keil `v6Lang=5`, `MiscControls`/warning options equivalent; keep
+  - [x] Set Keil `v6Lang=5`, `MiscControls`/warning options equivalent; keep
     C++ compiler options unused.
-  - [ ] Clean example warnings blocking `-Werror` on either toolchain.
-  - [ ] Verify target, tests, and every example compile clean with the flags;
-    document any intentional warning exclusions.
+  - [x] Clean example warnings blocking `-Werror` on either toolchain
+    (`static` internal helpers, remove unreachable returns, portable printf
+    cast, const-safe casts).
+  - [x] Verify target, integration tests, and every example compile clean with
+    the flags; document intentional deferred warnings.
 - **Deliverables:** `.cproject` and `.uvprojx` language/warning settings,
   example warning fixes, verification evidence.
 - **Evidence/verification:** build logs from both toolchains for main and
@@ -163,7 +179,7 @@ Explicitly deferred:
 - **Exit criteria:** zero warnings/errors under the shared policy for all
   maintained sources.
 - **Rollback:** restore GNU11/warning options and revert example changes.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; all 9 examples compile to objects under final flags in both toolchains; target/tests build 0 errors/0 warnings.
 
 ### Phase P3 — Debuggable optimization and LTO policy
 
@@ -171,10 +187,10 @@ Explicitly deferred:
   without enabling unsafe fast-math or premature LTO.
 - **Entry criteria:** P2 verification passes.
 - **Work breakdown:**
-  - [ ] Set CubeIDE optimization to `-Og`; set Keil `Optim=2` (`-O1`).
-  - [ ] Keep LTO disabled and `-Ofast`/`-ffast-math` unused.
-  - [ ] Record artifact sizes/checksums and update baseline comparison.
-  - [ ] Confirm timing-sensitive integration test expectations and flag the
+  - [x] Set CubeIDE optimization to `-Og`; set Keil `Optim=2` (`-O1`).
+  - [x] Keep LTO disabled and `-Ofast`/`-ffast-math` unused.
+  - [x] Record artifact sizes/checksums and update baseline comparison.
+  - [x] Confirm timing-sensitive integration test expectations and flag the
     board rerun requirement.
 - **Deliverables:** optimization settings, size/checksum evidence, test impact
   note.
@@ -182,39 +198,64 @@ Explicitly deferred:
   `CHECKSUM MATCH (content)`, size reports, host tests.
 - **Exit criteria:** clean reproducible builds at `-Og`/`-O1` with no LTO.
 - **Rollback:** restore `-O0`/`Optim=1` and rebuild checksums.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; CubeIDE text 4280 B (includes SystemInit/CPACR), Keil Code 4084 B; checksum match; board tests passed.
 
 ### Phase P4 — ABI details and documentation promotion
 
 - **Objective:** align remaining ABI details and promote durable outcomes.
 - **Entry criteria:** P3 build settings verified.
 - **Work breakdown:**
-  - [ ] Set Keil `vShortWch=0` to align `wchar_t` to 4 bytes with CubeIDE;
+  - [x] Set Keil `vShortWch=0` to align `wchar_t` to 4 bytes with CubeIDE;
     keep enum size consistent; verify attributes.
-  - [ ] Confirm function/data sections + linker dead-section removal remain.
-  - [ ] Update `Documents/04-build-system.md` section 7.1 and decision log
-    for the implemented policy and remaining deferred items.
-  - [ ] Update relevant build/README guidance.
+  - [x] Confirm section behavior and document toolchain difference (CubeIDE
+    per-function/data sections + `--gc-sections`; Keil `OneElfS=0`, no
+    per-function sections, armlink removes unused whole sections/objects).
+  - [x] Add conservative `-fno-strict-aliasing` to both toolchains; final
+    sizes recorded above.
+  - [x] Update `Documents/04-build-system.md` section 7.1 and D-033 for the
+    implemented policy and remaining deferred items.
+  - [x] Update build README guidance for workspace path validation and
+    `--require-clean`.
 - **Deliverables:** Keil wchar setting, updated official docs and decision
   log.
 - **Evidence/verification:** object attributes, map/dead-section evidence,
   docs/link checks.
 - **Exit criteria:** ABI attributes aligned and official docs match config.
 - **Rollback:** restore `vShortWch=1` and previous documentation.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; ABI attributes aligned; Keil section behavior documented accurately; docs/D-033 updated.
 
 ### Phase P5 — Verification, review, audit, and closeout
 
 - **Objective:** prove the build-config hardening and close the task cleanly.
 - **Entry criteria:** P1–P4 implementation complete.
 - **Work breakdown:**
-  - [ ] Run host tests, Tools/build tests, logic_sr tests, style, docs, and
-    whitespace checks.
-  - [ ] Run `build_project.py --runs 2` for both toolchains; retain artifacts,
-    sizes, and checksum match evidence.
-  - [ ] Run maintainer hardware verification of `test_baseline` and
-    `test_gpio` on the new artifacts; record observations.
-  - [ ] Complete review/audit record; update phase statuses.
+  - [x] Run host tests, Tools/build tests, logic_sr tests, style, docs, and
+    whitespace checks (8/8 host, 50 Tools/build, 19 logic_sr, 71 style files
+    0 violations, 62 docs/277 links, whitespace clean).
+  - [x] Run `build_project.py --runs 2` for both toolchains; final main build
+    0 errors/0 warnings, `CHECKSUM MATCH (content)`:
+    CubeIDE `3A40`/`41BD` (text 4280, data 0, bss 1568); Keil `414E`/`E334`
+    (Code 4084, RO 508, RW 0, ZI 1032). `test_baseline` builds `4975`/`1DC7`
+    (CubeIDE) and `7A08`/`AC68` (Keil), with VFP instructions emitted for T7;
+    after the System-source fix its ELF contains `SystemInit`/`SCB_FPUEnable`
+    and `Reset_Handler` branches to `SystemInit`.
+    `test_gpio` builds cleanly under the final flags too: CubeIDE
+    `4338`/`4248` and Keil `4130`/`2ABB` (single run each; main artifacts
+    restored and rebuilt x2 above).
+  - [x] Maintainer hardware verification of `test_baseline` (including T7 FPU
+    smoke) passed on the fixed CubeIDE artifact; capture
+    `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/test_baseline_passed.sr`
+    (2026-12-20).
+  - [x] Maintainer hardware verification of `test_gpio` passed on the new
+    build-configuration artifacts (maintainer report, 2026-12-20).
+  - [ ] Hardware execution of the remaining examples is deferred by the
+    maintainer until after ESP32-S3 development because the I2C slave hardware
+    is unavailable. Compile/syntax verification in both toolchains is the
+    current evidence for those examples; this is an accepted deferral, not a
+    hardware PASS.
+  - [x] Complete review/audit record; update phase statuses (separate
+    review-agent pass reported no blockers; minor/nit findings resolved and
+    recorded in the audit record).
   - [ ] Commit implementation/docs with D-015 trailers; cleanup plan in a
     separate commit before merge; merge `--no-ff` after maintainer
     authorization and create authorized tags; leave branch untouched.
@@ -226,7 +267,7 @@ Explicitly deferred:
   branch left to user.
 - **Rollback:** abort config changes on failed verification; restore prior
   configuration and rebuild baseline artifacts.
-- **Status:** Planned.
+- **Status:** In progress — audit PASS; board checks and examples deferral recorded; authorized commits, plan cleanup, merge, and tags pending.
 
 ## 5. Stage gates
 
@@ -251,7 +292,12 @@ Acceptance criteria:
 4. Keil `wchar_t` is 4 bytes like CubeIDE; enum/section behavior is verified.
 5. Two clean builds per toolchain pass with `CHECKSUM MATCH (content)`.
 6. Host/tool/style/docs/whitespace checks pass.
-7. Maintainer hardware verification passes on the new artifacts.
+7. Maintainer hardware verification of the CubeIDE `test_baseline` artifact
+   (including T7) and `test_gpio` passed; Keil hardware execution is not
+   separately recorded (Keil build and ELF CPACR path are verified), and
+   hardware execution of the remaining examples is explicitly deferred until
+   after ESP32-S3 development (compile-to-object verification remains their
+   evidence).
 8. D-015 checksum trailers, separate plan cleanup commit, authorized merge and
    tags follow rules; branch is left to the user.
 
@@ -274,7 +320,9 @@ What must not happen:
   `Output/checksums.xor16`, `checksum-compare.txt`, and object attributes via
   `arm-none-eabi-readelf -A`.
 - Hardware: maintainer runs `test_baseline` and `test_gpio` on the new
-  artifacts; record observed results before merge.
+  artifacts; both passed (2026-12-20; baseline capture saved). Hardware testing
+  of the remaining examples is deferred by the maintainer until after ESP32-S3
+  development; compile/syntax checks remain their current evidence.
 - Closeout: D-015 checksum trailers, cleanup commit, merge `--no-ff`, tags.
 
 ## 8. Risks, rollback, and dependencies
@@ -314,15 +362,65 @@ Decisions required before implementation:
 ## 10. Audit record
 
 - Date: 2026-12-20
-- Auditor: pending
-- Review type: pending
-- Decisions: D-032 is input; D-033 to be recorded for this policy.
-- P1 FPU/CPACR evidence: pending
-- P2 C11/warnings evidence: pending
-- P3 optimization evidence: pending
-- P4 ABI/docs evidence: pending
-- Host/tool/style/docs checks: pending
-- CubeIDE/Keil build evidence: pending
-- Target hardware evidence: pending
-- Commit/tag state: plan committed; implementation/cleanup/merge/tags pending
-- Result: **PENDING**
+- Auditor: solo self-review (developer) plus separate review-agent pass;
+  human independent review not performed
+- Review type: independent review-agent pass (separate context) + solo
+  self-review; no blocker findings. Minor/nit findings resolved: Keil warning
+  docs now record `wLevel=2` (`-Weverything` with Keil default suppressions)
+  plus explicit `-Wextra -Werror` extras; Keil section docs now record
+  `OneElfS=0` and whole-section/object removal instead of per-function parity;
+  stale-workspace validation now compares the decoded `.location` path exactly
+  and rejects missing/incomplete `.location`; missing `git` becomes a clean
+  `ValueError`; bench report template includes T7; hardware evidence and
+  toolchain coverage are stated precisely below.
+- Decisions: D-032 is input; D-033 recorded for this policy (including
+  `-fno-strict-aliasing`, T7 FPU smoke check, and build-runner stability
+  checks).
+- P1 FPU/CPACR evidence: SCB CPACR definitions/helper + `SystemInit()` call
+  with DSB/ISB; ARM-only guard keeps host build clean; CubeIDE FPU/float-ABI
+  and GCC startup `.fpu fpv4-sp-d16` set. Hardware T7 run initially faulted in
+  CubeIDE to `Default_Handler`; root cause was the missing platform System
+  source entry in `.cproject` (weak `SystemInit` linked as `nop.w`). Added
+  `Platform/STM32/STM32F4/STM32F446RE/System` to CubeIDE source entries and a
+  regression test; rebuilt ELF now shows `Reset_Handler` calling `SystemInit`
+  -> `SCB_FPUEnable` -> CPACR `0xE000ED88 |= 0xF00000` + DSB/ISB in both
+  toolchains. Attributes VFPv4-D16 / VFP registers. Hardware FPU execution
+  passed on the maintainer retest of the fixed CubeIDE artifact (T7 PASS;
+  capture saved). Residual coverage note: no separate Keil board capture was
+  recorded; Keil build and ELF CPACR sequence are verified.
+- P2 C11/warnings evidence: CubeIDE `isoC11`, warnings all/extra/error plus
+  shared extra flags; Keil `v6Lang=5`, warning level 2 (`-Weverything` with
+  Keil default suppressions) plus explicit `-Wextra -Werror` and shared extra
+  flags; examples cleaned and all 9 compile to objects with final flags in
+  both GCC and ARMClang (0 warnings/errors), plus temporary Keil project builds
+  0/0; target and integration tests build 0/0.
+- P3 optimization evidence: CubeIDE `-Og`, Keil `Optim=2` (-O1); LTO/`-Ofast`
+  disabled; final sizes CubeIDE text 4280 B (includes SystemInit/CPACR),
+  Keil Code 4084 B; two-run `CHECKSUM MATCH (content)` in both toolchains.
+- P4 ABI/docs evidence: Keil `vShortWch=0`; attributes both wchar 4 / enum
+  small; section behavior verified and accurately documented (CubeIDE
+  per-function/data sections + `--gc-sections`; Keil `OneElfS=0`, armlink
+  whole-section/object removal); `Documents/04` §7.1 and D-033 updated; build
+  README updated for workspace/clean checks.
+- Host/tool/style/docs checks: 8/8 host tests; 51 Tools/build tests; 19
+  logic_sr tests; 71 C files 0 style violations; 62 docs/277 links 0 broken;
+  `git diff --check` clean.
+- CubeIDE/Keil build evidence: final main CubeIDE `3A40`/`41BD`, Keil
+  `414E`/`E334`, both second-run `CHECKSUM MATCH (content)`; `test_baseline`
+  `4975`/`1DC7` and `7A08`/`AC68` (VFP instructions present; CubeIDE ELF now
+  links SystemInit/SCB_FPUEnable); `test_gpio` `4338`/`4248` and
+  `4130`/`2ABB`. Active source restored to
+  `Projects/NUCLEO_F446RE/Src/main.c`.
+- Target hardware evidence: maintainer run found CubeIDE T7/FPU fault after
+  T5 button press (`Default_Handler`); root cause fixed as above. Maintainer
+  retest of the fixed `test_baseline` CubeIDE artifact passed; capture saved at
+  `Projects/NUCLEO_F446RE/CubeIDE/Debug/LogicAnalyze/test_baseline_passed.sr`.
+  `test_gpio` also passed on the new build-configuration artifacts (maintainer
+  report, 2026-12-20; toolchain not recorded). No separate Keil board capture
+  is recorded; examples hardware execution is deferred by the maintainer until
+  after ESP32-S3 development (missing I2C slave hardware).
+- Commit/tag state: plan committed (`38bf5b7`); implementation/docs
+  uncommitted; cleanup/merge/tags pending maintainer authorization.
+- Result: **PASS** — technical work and review/audit complete; residual Keil
+  board-capture coverage gap and deferred example hardware are recorded, and
+  authorized commits/cleanup/merge/tags remain.

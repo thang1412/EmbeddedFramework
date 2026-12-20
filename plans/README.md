@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                                     | Status                              | Scope                                                        |
 | -------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
-| [261220_naming-checker](261220_naming-checker/PLAN.md)   | Active — P0 research complete; P1 implementation pending | Automated C naming checker and self-tests on the variable-scope branch |
+| [261220_naming-checker](261220_naming-checker/PLAN.md)   | Active — audit PASS; cleanup/merge pending | Automated C naming checker and self-tests on the variable-scope branch |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

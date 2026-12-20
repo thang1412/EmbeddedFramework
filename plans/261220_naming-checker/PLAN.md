@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_naming-checker`
 - **Task:** Add an automated checker for the repository C naming policy (D-034/naming.md) on the existing `refactor/variable-scope-policy` branch, with tests and verification before merge.
-- **Status:** Active — P0 research complete; P1 implementation pending
+- **Status:** Active — P1 implemented; review/audit PASS; cleanup/merge pending
 - **Owner:** maintainer
 - **Task branch:** `refactor/variable-scope-policy` (maintainer-directed continuation on the same branch)
 - **Stable trunk:** `master` (pre-merge baseline `8cc909f`)
@@ -63,8 +63,8 @@ Out of scope:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Research current checker, naming rules, and tool design | Gaps, rule mapping, exclusions recorded | Done |
-| P1 | Implement naming checker, tests, and docs | Tool and self-tests pass; repo scan is clean | Planned |
-| P2 | Verify, review, audit, cleanup, and authorized merge | All checks pass; audit PASS; plan removed before merge | Planned |
+| P1 | Implement naming checker, tests, and docs | Tool and self-tests pass; repo scan is clean | Done (audit PASS) |
+| P2 | Verify, review, audit, cleanup, and authorized merge | All checks pass; audit PASS; plan removed before merge | In progress (audit PASS; cleanup/merge pending) |
 
 ### Phase P0 — Task setup and research
 
@@ -88,39 +88,39 @@ Out of scope:
 - **Objective:** add `check_c_naming.py`, self-tests, and documentation.
 - **Entry criteria:** P0 exit criteria met.
 - **Work breakdown:**
-  - [ ] Implement `NAM-01` file names (snake_case; examples `<NN>_<name>.c`;
+  - [x] Implement `NAM-01` file names (snake_case; examples `<NN>_<name>.c`;
     vendor excluded).
-  - [ ] Implement `NAM-02` file-scope `static` -> `s` + PascalCase and external
+  - [x] Implement `NAM-02` file-scope `static` -> `s` + PascalCase and external
     globals -> `g` + PascalCase (exported `*_Ops` exception).
-  - [ ] Implement `NAM-03` variable/parameter/struct-field/function-local
+  - [x] Implement `NAM-03` variable/parameter/struct-field/function-local
     snake_case and reject CamelCase/Hungarian identifiers.
-  - [ ] Implement `NAM-04` static/static-inline function lower_snake_case and
+  - [x] Implement `NAM-04` static/static-inline function lower_snake_case and
     public API/type/macro shape checks with explicit ISR/handler/ABI
     exceptions.
-  - [ ] Respect vendor paths from `Platform/THIRD_PARTY.md` (Startup, Linker,
+  - [x] Respect vendor paths from `Platform/THIRD_PARTY.md` (Startup, Linker,
     Runtime, CMSIS) and the project-owned register-map field exception in
     `stm32f446xx.h`; never modify vendor files.
-  - [ ] Add `test_check_c_naming.py` fixtures for each rule, exclusions,
+  - [x] Add `test_check_c_naming.py` fixtures for each rule, exclusions,
     `--list-rules`, exit codes, and path errors.
-  - [ ] Update `Tools/standards/README.md` and `standards/c/checks.md`.
+  - [x] Update `Tools/standards/README.md` and `standards/c/checks.md`.
 - **Deliverables:** checker, tests, docs.
 - **Evidence/verification:** `python -m unittest discover -s Tools/standards
   -p "test_*.py"`; `python Tools/standards/check_c_naming.py`; style/doc checks.
 - **Exit criteria:** tool and tests pass; actual repository scan reports zero
   violations.
 - **Rollback:** revert the tool/test/doc commit; no runtime files touched.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; tool/tests/docs implemented; repo scan clean.
 
 ### Phase P2 — Verify, review, audit, cleanup, and merge
 
 - **Objective:** prove the tool is safe/useful and close the task cleanly.
 - **Entry criteria:** P1 exit criteria met.
 - **Work breakdown:**
-  - [ ] Run full relevant verification (host tests, Tools/build, logic_sr,
+  - [x] Run full relevant verification (host tests, Tools/build, logic_sr,
     style, naming checker, tools tests, docs, whitespace, clean target builds
     if needed).
-  - [ ] Perform separate review-agent/solo self-review; fix findings.
-  - [ ] Update the plan audit record with evidence and result.
+  - [x] Perform separate review-agent/solo self-review; fix findings.
+  - [x] Update the plan audit record with evidence and result.
   - [ ] Delete only this task's plan directory in a separate cleanup commit;
     reset plans index.
   - [ ] Merge `--no-ff` into `master` only after verification passes; leave the
@@ -130,7 +130,7 @@ Out of scope:
   evidence; `git diff --check`.
 - **Exit criteria:** review/audit PASS, plan removed before merge, branch
   untouched, vendor files untouched.
-- **Status:** Planned.
+- **Status:** In progress — audit PASS; cleanup and authorized merge pending.
 
 ## 5. Stage gates
 
@@ -192,9 +192,28 @@ tags only with explicit authorization.
 ## 10. Audit record
 
 - Date: 2026-12-20
-- Auditor: pending
-- Review type: pending
-- Policy/tool evidence: pending
-- Test/verification evidence: pending
-- Commit/tag state: plan commit follows; tool/cleanup/merge pending
-- Result: **PENDING**
+- Auditor: solo self-review (developer); separate human/independent review not
+  performed
+- Review type: solo self-review against repository tooling, vendor scope, and
+  naming policy; no findings remaining. Initial false-positive cases in the
+  top-level declaration parser (multi-line prototypes, same-line array
+  initializers, ops-table collection) were corrected before commit.
+- Policy/tool evidence: `Tools/standards/check_c_naming.py` implements
+  NAM-01 file names, NAM-02 file-scope `s`/`g` prefixes, NAM-03 external
+  globals plus exported `*_Ops` exception, NAM-04 lower_snake_case variable/
+  parameter/field/function-local naming (no Hungarian), and NAM-05 static/
+  static-inline function naming with public layer-prefixed inline API
+  exception; `--list-rules`, path errors, vendor-path exclusion, and
+  `stm32f446xx.h` register-map exception verified.
+- Test/verification evidence: `Tools/standards` self-tests 60 tests OK;
+  `check_c_naming.py` scans 71 project-owned files with 0 violations;
+  `check_c_style.py` 71 files 0 violations; host tests 8/8; Tools/build 51
+  tests OK; logic_sr 19 tests OK; docs 62 files/281 links 0 broken; `git diff
+  --check` clean; vendor-path diff empty; `standards/c/naming.md`,
+  `standards/c/checks.md`, and `Tools/standards/README.md` updated. Final
+  clean two-run target build and merge evidence to be recorded in merge
+  commit after cleanup.
+- Commit/tag state: plan `8209b4a`; tool/test/docs `b2f0d35`; cleanup and
+  merge pending; no tags created.
+- Result: **PASS** — tool is implemented, tested, and verified; cleanup and
+  authorized merge follow.

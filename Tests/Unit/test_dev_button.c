@@ -7,10 +7,11 @@
  * hold, release, invalid params, and long time gaps / time wrap.
  */
 
-#include "hal/hal_gpio.h"
-#include "dev/dev_button.h"
-#include "fake_hal_gpio.h"
 #include "common/common_status.h"
+#include "dev/dev_button.h"
+#include "hal/hal_gpio.h"
+
+#include "fake_hal_gpio.h"
 
 static int report_fail(const char *what)
 {
@@ -104,8 +105,14 @@ int main(void)
 		return report_fail("press t0");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_RELEASED) return report_fail("still released t0");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_RELEASED)
+	{
+		return report_fail("still released t0");
+	}
 
 	/* Time 30: still within debounce window. */
 	if (set_level_and_process(&fake, &button, HAL_GPIO_LOW, 30U) != 0)
@@ -113,8 +120,14 @@ int main(void)
 		return report_fail("press t30");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_RELEASED) return report_fail("still released t30");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_RELEASED)
+	{
+		return report_fail("still released t30");
+	}
 
 	/* Time 50: debounce elapsed -> now pressed. */
 	if (set_level_and_process(&fake, &button, HAL_GPIO_LOW, 50U) != 0)
@@ -122,8 +135,14 @@ int main(void)
 		return report_fail("press t50");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_PRESSED) return report_fail("pressed t50");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_PRESSED)
+	{
+		return report_fail("pressed t50");
+	}
 
 	/* --- Hold: stays pressed. --- */
 	if (set_level_and_process(&fake, &button, HAL_GPIO_LOW, 100U) != 0)
@@ -131,8 +150,14 @@ int main(void)
 		return report_fail("hold t100");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_PRESSED) return report_fail("still pressed t100");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_PRESSED)
+	{
+		return report_fail("still pressed t100");
+	}
 
 	/* --- Release: pin goes HIGH (inactive). --- */
 	/* Time 150: level changes to released. */
@@ -141,8 +166,14 @@ int main(void)
 		return report_fail("release t150");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_PRESSED) return report_fail("still pressed t150");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_PRESSED)
+	{
+		return report_fail("still pressed t150");
+	}
 
 	/* Time 200: debounce elapsed -> released. */
 	if (set_level_and_process(&fake, &button, HAL_GPIO_HIGH, 200U) != 0)
@@ -150,8 +181,14 @@ int main(void)
 		return report_fail("release t200");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_RELEASED) return report_fail("released t200");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_RELEASED)
+	{
+		return report_fail("released t200");
+	}
 
 	/* --- Bounce rejected: rapid changes within debounce window. --- */
 	/* Time 250: pressed. */
@@ -175,8 +212,14 @@ int main(void)
 		return report_fail("bounce t290");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_RELEASED) return report_fail("bounce rejected");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_RELEASED)
+	{
+		return report_fail("bounce rejected");
+	}
 
 	/* Time 320: 50ms after last change -> pressed. */
 	if (set_level_and_process(&fake, &button, HAL_GPIO_LOW, 320U) != 0)
@@ -184,8 +227,14 @@ int main(void)
 		return report_fail("bounce settle t320");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_PRESSED) return report_fail("pressed after bounce");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_PRESSED)
+	{
+		return report_fail("pressed after bounce");
+	}
 
 	/* --- Time wrap: near uint32_t max. --- */
 	/* Release at near-max time. */
@@ -200,8 +249,14 @@ int main(void)
 		return report_fail("wrap after");
 	}
 	st = Dev_Button_GetState(&button, &state);
-	if (st != FW_STATUS_OK) return report_fail("get state");
-	if (state != Dev_ButtonState_RELEASED) return report_fail("released after wrap");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("get state");
+	}
+	if (state != Dev_ButtonState_RELEASED)
+	{
+		return report_fail("released after wrap");
+	}
 
 	/* --- Process propagates the HAL read status. --- */
 	if (fake_gpio_set_status(&fake, 3U, FW_STATUS_TIMEOUT) != FW_STATUS_OK)

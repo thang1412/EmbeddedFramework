@@ -26,14 +26,13 @@
 
 #include "common/common_status.h"
 #include "common/common_types.h"
+#include "dev/dev_button.h"
+#include "dev/dev_led.h"
 
 #include "bsp_nucleo_f446re.h"
 #include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
 #include "stm32f446xx_common_driver.h"
-
-#include "dev/dev_button.h"
-#include "dev/dev_led.h"
 
 /*
  * @TEST_GPIO_TIMING

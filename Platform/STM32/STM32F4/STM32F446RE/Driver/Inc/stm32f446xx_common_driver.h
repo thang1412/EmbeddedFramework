@@ -494,9 +494,10 @@ static inline void dmb(void)
  *                    an out-of-region address yields a harmless but
  *                    wrong alias address.
  */
-static inline __vo uint32_t* bit_band(uint32_t addr, uint32_t bit)
+static inline __vo uint32_t *bit_band(uint32_t addr, uint32_t bit)
 {
-	uint32_t base, offset;
+	uint32_t base;
+	uint32_t offset;
 
 	if ((addr >= SRAM1_BASEADDR) && (addr < (SRAM1_BASEADDR + 0x100000)))
 	{

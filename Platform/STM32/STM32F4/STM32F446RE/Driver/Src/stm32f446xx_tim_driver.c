@@ -225,7 +225,9 @@ Status_t TIM_OC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t mode, uint
 {
 	__vo uint32_t *ccmr_reg;
 	__vo uint32_t *ccr_reg;
-	uint32_t pos_mode, pos_pe, pos_enable;
+	uint32_t pos_mode;
+	uint32_t pos_pe;
+	uint32_t pos_enable;
 	Status_t ret;
 
 	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4) ||
@@ -345,7 +347,11 @@ Status_t TIM_PWM_Init(TIM_Handle_t *tim_handle, uint8_t channel, uint8_t mode, u
 Status_t TIM_IC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t polarity, uint8_t prescaler, uint8_t filter)
 {
 	__vo uint32_t *ccmr_reg;
-	uint32_t pos_select, pos_psc, pos_filter, pos_polarity, pos_enable;
+	uint32_t pos_select;
+	uint32_t pos_psc;
+	uint32_t pos_filter;
+	uint32_t pos_polarity;
+	uint32_t pos_enable;
 	Status_t ret;
 
 	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4) ||

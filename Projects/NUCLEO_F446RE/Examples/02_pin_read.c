@@ -8,7 +8,9 @@
 
 static void delay(void)
 {
-	for(uint32_t i = 0; i < 250000U; i++);
+	for (uint32_t i = 0; i < 250000U; i++)
+	{
+	}
 }
 
 int main(void)
@@ -41,5 +43,4 @@ int main(void)
 			(void)GPIO_PinToggle(GPIOA, GPIO_PIN_NO_5);
 		}
 	}
-
 }

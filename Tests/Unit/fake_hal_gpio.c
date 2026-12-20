@@ -215,12 +215,23 @@ FW_Status_t fake_gpio_set_status(fake_gpio_t *fake, uint8_t op,
 
 	switch (op)
 	{
-		case 0U: fake->init_status = status; break;
-		case 1U: fake->configure_status = status; break;
-		case 2U: fake->write_status = status; break;
-		case 3U: fake->read_status = status; break;
-		case 4U: fake->toggle_status = status; break;
-		default: break;
+		case 0U:
+			fake->init_status = status;
+			break;
+		case 1U:
+			fake->configure_status = status;
+			break;
+		case 2U:
+			fake->write_status = status;
+			break;
+		case 3U:
+			fake->read_status = status;
+			break;
+		case 4U:
+			fake->toggle_status = status;
+			break;
+		default:
+			break;
 	}
 
 	return FW_STATUS_OK;
@@ -243,12 +254,23 @@ FW_Status_t fake_gpio_set_null_op(fake_gpio_t *fake, uint8_t op)
 
 	switch (op)
 	{
-		case 0U: fake->ops.init = NULL; break;
-		case 1U: fake->ops.configure = NULL; break;
-		case 2U: fake->ops.write = NULL; break;
-		case 3U: fake->ops.read = NULL; break;
-		case 4U: fake->ops.toggle = NULL; break;
-		default: break;
+		case 0U:
+			fake->ops.init = NULL;
+			break;
+		case 1U:
+			fake->ops.configure = NULL;
+			break;
+		case 2U:
+			fake->ops.write = NULL;
+			break;
+		case 3U:
+			fake->ops.read = NULL;
+			break;
+		case 4U:
+			fake->ops.toggle = NULL;
+			break;
+		default:
+			break;
 	}
 
 	return FW_STATUS_OK;

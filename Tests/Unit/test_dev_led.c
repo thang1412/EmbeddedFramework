@@ -4,10 +4,11 @@
  * @ingroup tests_unit
  */
 
-#include "hal/hal_gpio.h"
-#include "dev/dev_led.h"
-#include "fake_hal_gpio.h"
 #include "common/common_status.h"
+#include "dev/dev_led.h"
+#include "hal/hal_gpio.h"
+
+#include "fake_hal_gpio.h"
 
 static int report_fail(const char *what)
 {

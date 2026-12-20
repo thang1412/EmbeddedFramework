@@ -4,9 +4,10 @@
  * @ingroup project_nucleo_f446re_examples
  */
 
-#include "stm32f446xx.h"
 #include <stdio.h>
 #include <string.h>
+
+#include "stm32f446xx.h"
 
 /*
  * USART1 blocking transmit demo. USART1 (PA9/PA10) is used instead of USART2 (PA2/PA3) because
@@ -175,7 +176,6 @@ int main(void)
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, ENABLE);
 		}
 	}
-
 }
 
 void EXTI15_10_IRQHandler(void)

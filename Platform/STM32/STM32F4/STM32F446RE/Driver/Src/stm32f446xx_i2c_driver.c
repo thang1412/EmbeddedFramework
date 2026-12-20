@@ -718,7 +718,8 @@ void I2C_EV_IRQHandling(I2C_Handle_t *i2c_handle)
 
 void I2C_ER_IRQHandling(I2C_Handle_t *i2c_handle)
 {
-	uint32_t temp1, temp2;
+	uint32_t temp1;
+	uint32_t temp2;
 
 	if ((i2c_handle == NULL) || !i2c_instance_valid(i2c_handle->i2c_regs))
 	{

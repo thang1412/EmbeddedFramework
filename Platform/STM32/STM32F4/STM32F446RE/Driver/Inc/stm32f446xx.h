@@ -1524,7 +1524,7 @@ typedef struct
  *
  * @return            Pointer to scb_scr()
  */
-static inline __vo uint32_t* scb_scr(void)
+static inline __vo uint32_t *scb_scr(void)
 {
 	return (__vo uint32_t *)SCB_SCR_ADDR;
 }
@@ -1554,7 +1554,7 @@ static inline __vo uint32_t* scb_scr(void)
  *
  * @return            Pointer to scb_cpacr()
  */
-static inline __vo uint32_t* scb_cpacr(void)
+static inline __vo uint32_t *scb_cpacr(void)
 {
 	return (__vo uint32_t *)SCB_CPACR_ADDR;
 }

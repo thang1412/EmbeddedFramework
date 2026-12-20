@@ -33,7 +33,9 @@ Auto-fixed by the formatter (`fmt_c_style.py --write` or `check_c_style.py --fix
 Not auto-fixed (the checker reports them for manual correction): missing or
 wrong Doxygen file header/@ingroup, missing header guard, forbidden or `..`
 relative includes, lines over 120 columns, empty comments, TODO without owner,
-step numbering, and semantic rules (file content, macro groups, API docs).
+step numbering, Allman/mandatory control braces, statement/declaration/pointer/
+cast/operator spacing, include group order, public header API documentation,
+and header static-variable/brace-padding rules (CST-11..CST-15).
 
 Paths may be passed explicitly to check files or directories. Default scope is
 all project-owned `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`,
@@ -63,6 +65,11 @@ all project-owned `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`,
 | CST-08 | Inline comment shape (`// text` or `//N. text`) and owned `TODO(owner)` |
 | CST-09 | Numbered step comments `//N.` start at 1 and increment inside each function |
 | CST-10 | TAB column alignment follows `Tools/standards/fmt_c_style.py` |
+| CST-11 | Allman brace placement and mandatory braces for control statements |
+| CST-12 | One statement/declaration per line, pointer star binding, cast/operator spacing |
+| CST-13 | Include group order (matching header, C standard, Framework public, platform/private, vendor/CMSIS) with blank-line separation |
+| CST-14 | Public header function doc blocks use Doxygen `/** ... */`, `@brief`, every parameter named by `@param` with no unknown names, and `@return` for non-void functions |
+| CST-15 | No file-scope `static` variables in headers outside `static inline` functions; no blank line directly after `{` or before `}` |
 
 `check_c_naming.py` separately checks the naming policy in
 [../../standards/c/naming.md](../../standards/c/naming.md) and D-034. It reports

@@ -42,6 +42,11 @@ at `Tools/standards/check_c_style.py`; the naming checker lives at
 | CST-08 | Inline comment shape (`// text` or `//N. text`) and owned `TODO(owner)` |
 | CST-09 | Numbered step comments `//N.` start at 1 and increment inside each function |
 | CST-10 | TAB column alignment follows `Tools/standards/fmt_c_style.py` |
+| CST-11 | Allman brace placement; every `if`/`else`/`for`/`while`/`switch`/`do` body is braced |
+| CST-12 | One statement/declaration per line; pointer `*` binds to the name; no space after a cast; spaces around binary operators |
+| CST-13 | Include groups in order (matching header, C standard, Framework public, platform/private, vendor/CMSIS) separated by blank lines |
+| CST-14 | Public header function doc blocks use Doxygen `/** ... */`, include `@brief`, document every parameter with `@param` without naming unknown parameters, and include `@return` for non-void functions |
+| CST-15 | No file-scope `static` variables in headers outside `static inline` functions; no blank line directly after `{` or before `}` |
 | NAM-01 | Project-owned C/H file names use lowercase snake_case; examples use `NN_<name>.c` |
 | NAM-02 | File-scope `static` variables use `s` + PascalCase |
 | NAM-03 | External global variables use `g` + PascalCase (exported `*_Ops` tables excepted) |
@@ -70,7 +75,11 @@ spacing, literal shape/suffix normalization, and `//` comment shape. The
 checker still reports content/semantic findings that need human judgement
 (missing or wrong file header/@ingroup, guard, forbidden/relative include,
 line over 120 columns, empty comment, TODO owner, step numbering, macro-group
-semantics, API documentation).
+semantics, Allman/mandatory braces, statement/declaration/operator/cast
+spacing, include group order, header API documentation, and header static
+state or brace padding). CST-11..CST-15 are conservative token/line-based
+checks for the documented violations; they are not a full C parser, so
+unusual syntax may be skipped to avoid false positives.
 
 ## Scope, third-party files, and changes
 

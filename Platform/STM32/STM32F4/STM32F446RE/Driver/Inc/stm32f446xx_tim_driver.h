@@ -512,14 +512,15 @@ void TIM_CCInterruptHandler(TIM_Handle_t *tim_handle, uint8_t channel);
 __weak void TIM_UpdateEventCallback(TIM_Handle_t *tim_handle);
 
 /*********************************************************************
- * @fn                TIM_CaptureCompareCallback
+ * @fn                TIM_RegisterCallback
  *
- * @brief             Weak callback called on capture/compare event.
+ * @brief             Stores the per-handle update callback and user context atomically.
  *
  * @param[in]         tim_handle: handle of the TIM instance
- * @param[in]         channel: channel that captured/compared
+ * @param[in]         callback: callback invoked on update events; may be NULL
+ * @param[in]         user_context: opaque pointer passed to callback; ignored when callback is NULL
  *
- * @return            None
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL or invalid handle
  */
 Status_t TIM_RegisterCallback(TIM_Handle_t *tim_handle, TIM_Callback_t callback,
 	void *user_context);
@@ -537,6 +538,16 @@ Status_t TIM_RegisterCallback(TIM_Handle_t *tim_handle, TIM_Callback_t callback,
  */
 void TIM_UpdateInterruptHandler(TIM_Handle_t *tim_handle);
 
+/*********************************************************************
+ * @fn                TIM_CaptureCompareCallback
+ *
+ * @brief             Weak callback called on capture/compare event.
+ *
+ * @param[in]         tim_handle: handle of the TIM instance
+ * @param[in]         channel: channel that captured/compared
+ *
+ * @return            None
+ */
 __weak void TIM_CaptureCompareCallback(TIM_Handle_t *tim_handle, uint8_t channel);
 
 #endif /* INC_STM32F446XX_TIM_DRIVER_H_ */

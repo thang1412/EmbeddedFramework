@@ -4,9 +4,10 @@
  * @ingroup project_nucleo_f446re_examples
  */
 
-#include "stm32f446xx.h"
 #include <stdio.h>
 #include <string.h>
+
+#include "stm32f446xx.h"
 
 /*
  * I2C1 slave answering the command protocol of 05_i2c.c / 06_i2c_irq.c. The command
@@ -329,7 +330,6 @@ int main(void)
 		sSensorValue++;
 		delay();
 	}
-
 }
 
 void I2C_ApplicationEventCallback(I2C_Handle_t *i2c_handle, uint8_t event)

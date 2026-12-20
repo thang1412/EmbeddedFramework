@@ -69,30 +69,30 @@
 #define I2C_LEN_ID_READ			1U
 
 // request frame, filled byte by byte while the master writes
-uint8_t g_rx_buf[I2C_FRAME_MAX];
+static uint8_t g_rx_buf[I2C_FRAME_MAX];
 
 // answer frame, built on I2C_EV_STOP and served on I2C_EV_DATA_REQ
-uint8_t g_tx_buf[I2C_FRAME_MAX];
+static uint8_t g_tx_buf[I2C_FRAME_MAX];
 
 // bytes in the request so far, and total / next index of the answer
-uint8_t volatile g_rx_len = 0U;
-uint8_t volatile g_tx_len = 0U;
-uint8_t volatile g_tx_idx = 0U;
+static uint8_t volatile g_rx_len = 0U;
+static uint8_t volatile g_tx_len = 0U;
+static uint8_t volatile g_tx_idx = 0U;
 
 // command code of the frame being served, so the answer can be rebuilt if asked twice
-uint8_t volatile g_cmd = 0U;
+static uint8_t volatile g_cmd = 0U;
 
 // set on CMD_PRINT: printf is not safe inside an ISR, so main prints it instead
-uint8_t volatile g_print_pending = 0U;
-char g_print_buf[I2C_FRAME_MAX];
+static uint8_t volatile g_print_pending = 0U;
+static char g_print_buf[I2C_FRAME_MAX];
 
 // stand-in for a real sensor channel: counts up so a read shows the slave is alive
-uint8_t volatile g_sensor_value = 0U;
+static uint8_t volatile g_sensor_value = 0U;
 
 // LED state the CMD_LED_CTRL pair keeps
-uint8_t volatile g_led_state = 0U;
+static uint8_t volatile g_led_state = 0U;
 
-I2C_Handle_t I2C1Handle;
+static I2C_Handle_t I2C1Handle;
 
 void I2C1_EV_IRQHandler(void);
 void I2C1_ER_IRQHandler(void);
@@ -330,7 +330,6 @@ int main(void)
 		delay();
 	}
 
-	return 0;
 }
 
 void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)

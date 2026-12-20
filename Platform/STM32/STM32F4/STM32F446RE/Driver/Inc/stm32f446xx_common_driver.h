@@ -34,6 +34,27 @@
 uint32_t Driver_GetVersion(void);
 
 /*
+ * Cortex-M4 core helper functions
+ */
+
+/*********************************************************************
+ * @fn                SCB_FPUEnable
+ *
+ * @brief             Grants full access to CP10 and CP11 by setting both
+ *                    fields in SCB->CPACR, then completes the write with
+ *                    DSB and ISB so the next floating-point instruction
+ *                    sees the enabled FPU. Blocking, startup context.
+ *
+ * @return            None
+ *
+ * @Note              The Cortex-M4 FPU is disabled after reset; call this
+ *                    from SystemInit or startup before any C code can
+ *                    execute a floating-point instruction. The write is
+ *                    privileged and has no interrupt-side effects.
+ */
+void SCB_FPUEnable(void);
+
+/*
  * Shared NVIC helper functions
  */
 

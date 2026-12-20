@@ -218,12 +218,12 @@ class SelectActiveSourceTests(unittest.TestCase):
             example_block = keil_file_block(text, "01_LedToggle.c")
             option_match = re.search(r"\r?\n[ \t]*<FileOption>.*?</FileOption>", example_block, re.S)
             self.assertIsNotNone(option_match)
-            option = option_match.group(0)
+            option = option_match.group(0).replace("\r\n", "\n").replace("\r", "\n")
             block = keil_file_block(text, "main.c")
             eol = "\r\n" if "\r\n" in block else "\n"
             modified_block = block.replace(
                 "</FilePath>",
-                "</FilePath>" + option.replace("\r\n", eol).replace("\n", eol),
+                "</FilePath>" + option.replace("\n", eol),
                 1,
             )
             self.assertNotEqual(modified_block, block)

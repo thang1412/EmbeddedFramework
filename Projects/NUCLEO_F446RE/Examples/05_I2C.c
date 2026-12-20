@@ -48,7 +48,7 @@
 #define I2C_SLAVE_ADDR		0x68U
 
 // global shared variable between main code and ISR
-uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile g_button_pressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -61,11 +61,11 @@ static void delay(void)
 	}
 }
 
-I2C_Handle_t I2C1Handle;
+static I2C_Handle_t I2C1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
-void I2C1_GPIOInits(void)
+static void I2C1_GPIOInits(void)
 {
 	GPIO_Handle_t I2CPins;
 
@@ -85,7 +85,7 @@ void I2C1_GPIOInits(void)
 	(void)GPIO_Init(&I2CPins);
 }
 
-void I2C1_Inits(void)
+static void I2C1_Inits(void)
 {
 	I2C1Handle.pI2Cx = I2C1;
 	I2C1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
@@ -96,7 +96,7 @@ void I2C1_Inits(void)
 	(void)I2C_Init(&I2C1Handle);
 }
 
-void Button_GPIOInits(void)
+static void Button_GPIOInits(void)
 {
 	GPIO_Handle_t GpioBtn;
 
@@ -135,7 +135,7 @@ static uint8_t i2c_command(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *pR
 	}
 
 	//1. request transaction: START, slave address + W, the command bytes, STOP
-	I2C_MasterSendData(&I2C1Handle, (uint8_t *)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
+	I2C_MasterSendData(&I2C1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
 
 	//2. response transaction: START, slave address + R, the ACK/NACK and data, STOP
 	I2C_MasterReceiveData(&I2C1Handle, pResponse, (uint8_t)RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
@@ -292,7 +292,6 @@ int main(void)
 		}
 	}
 
-	return 0;
 }
 
 void EXTI15_10_IRQHandler(void)

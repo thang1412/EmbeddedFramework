@@ -50,10 +50,10 @@
 #define I2C_SLAVE_ADDR		0x68U
 
 // global shared variables between main code and the I2C event callback (ISR context)
-uint8_t volatile g_button_pressed = 0;
-uint8_t volatile g_tx_done = 0;
-uint8_t volatile g_rx_done = 0;
-uint8_t volatile g_i2c_error = 0;
+static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile g_tx_done = 0;
+static uint8_t volatile g_rx_done = 0;
+static uint8_t volatile g_i2c_error = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -66,13 +66,13 @@ static void delay(void)
 	}
 }
 
-I2C_Handle_t I2C1Handle;
+static I2C_Handle_t I2C1Handle;
 
 void EXTI15_10_IRQHandler(void);
 void I2C1_EV_IRQHandler(void);
 void I2C1_ER_IRQHandler(void);
 
-void I2C1_GPIOInits(void)
+static void I2C1_GPIOInits(void)
 {
 	GPIO_Handle_t I2CPins;
 
@@ -92,7 +92,7 @@ void I2C1_GPIOInits(void)
 	(void)GPIO_Init(&I2CPins);
 }
 
-void I2C1_Inits(void)
+static void I2C1_Inits(void)
 {
 	I2C1Handle.pI2Cx = I2C1;
 	I2C1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
@@ -103,7 +103,7 @@ void I2C1_Inits(void)
 	(void)I2C_Init(&I2C1Handle);
 }
 
-void Button_GPIOInits(void)
+static void Button_GPIOInits(void)
 {
 	GPIO_Handle_t GpioBtn;
 
@@ -123,7 +123,7 @@ void Button_GPIOInits(void)
 
 /* @brief Enables both I2C1 interrupt lines: the event line walks the transfer and the
  *  error line reports BERR, ARLO, AF, OVR and TIMEOUT, so both are needed. */
-void I2C1_IRQConfig(void)
+static void I2C1_IRQConfig(void)
 {
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_I2C1_EV, NVIC_IRQ_PRI0);
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_I2C1_EV, ENABLE);
@@ -149,7 +149,8 @@ static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
 	g_tx_done	= 0U;
 	g_i2c_error	= 0U;
 	// keep asking until the driver accepts the start (a previous transfer must be finished)
-	while (I2C_MasterSendDataIT(&I2C1Handle, (uint8_t *)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
+	while (I2C_MasterSendDataIT(&I2C1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen,
+		I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
 	}
 
@@ -375,7 +376,6 @@ int main(void)
 		}
 	}
 
-	return 0;
 }
 
 void EXTI15_10_IRQHandler(void)

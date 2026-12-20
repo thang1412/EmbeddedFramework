@@ -14,5 +14,7 @@ void SystemInit(void);
 
 void SystemInit(void)
 {
-	/* Intentionally empty: preserve the reset clock configuration. */
+	/* Enable the Cortex-M4 single-precision FPU before any C code can use it. */
+	SCB_FPUEnable();
+	/* Preserve the reset clock configuration; STM32F4_ClockInit configures it explicitly. */
 }

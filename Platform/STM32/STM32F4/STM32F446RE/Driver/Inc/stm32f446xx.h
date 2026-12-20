@@ -1529,6 +1529,36 @@ static inline __vo uint32_t* SCB_SCR(void)
 	return (__vo uint32_t *)SCB_SCR_ADDR;
 }
 
+/*
+ * @SCB_CPACR_BITS
+ * Bit position definitions SCB_CPACR, the Cortex-M4 Coprocessor Access Control Register
+ */
+
+#define SCB_CPACR_CP10			20
+#define SCB_CPACR_CP11			22
+#define SCB_CPACR_FPU_MASK		(0x0FU << SCB_CPACR_CP10)
+
+/*
+ * SCB_CPACR sits in the System Control Space of the core, like SCB_SCR, so its address
+ * and accessor live beside the bit positions rather than inside a peripheral driver.
+ */
+
+#define SCB_CPACR_ADDR		0xE000ED88U
+
+/*********************************************************************
+ * @fn                SCB_CPACR
+ *
+ * @brief             Returns a pointer to the Cortex-M4 Coprocessor
+ *                    Access Control Register (SCB->CPACR), which grants
+ *                    access to CP10 and CP11 for the FPU.
+ *
+ * @return            Pointer to SCB_CPACR
+ */
+static inline __vo uint32_t* SCB_CPACR(void)
+{
+	return (__vo uint32_t *)SCB_CPACR_ADDR;
+}
+
 /*************************** Bit position definitions of CRC peripheral ***************************/
 
 /*

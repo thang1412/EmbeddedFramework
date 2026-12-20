@@ -63,6 +63,10 @@ startup and integration-test helper that owns the Cortex-M SysTick timer while
 in use. They are not a general system timebase and must not run concurrently
 with a future HAL timebase or RTOS tick.
 
+`SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
+with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4
+FPU is enabled before any C code can execute a floating-point instruction.
+
 ## 4. ISR context, callbacks, and ownership
 
 - Interrupt handlers (`*_IRQHandling`, `TIM_CCInterruptHandler`,

@@ -154,6 +154,12 @@ Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT)
 		return STATUS_INVALID_PARAM;
 	}
 
+	// SLEEPONEXIT would re-enter Stop on exception return before the restore code below runs.
+	if (SLEEPONEXIT == ENABLE)
+	{
+		return STATUS_NOT_SUPPORTED;
+	}
+
 	//1. the regulator is the one thing Stop mode latches on entry
 	ret = PWR_RegulatorLowPowerConfig(Regulator);
 	if (ret != STATUS_OK)
@@ -175,10 +181,9 @@ Status_t PWR_EnterStopMode(uint8_t Regulator, uint8_t SLEEPONEXIT)
 		return ret;
 	}
 
-	//4. Save the core sleep bits and set SLEEPONEXIT/SLEEPDEEP for this Stop entry
+	//4. Save the core sleep bits, clear SLEEPONEXIT and set SLEEPDEEP for this Stop entry
 	old_scr = *SCB_SCR();
 	new_scr = old_scr & ~mask;
-	new_scr |= (SLEEPONEXIT == ENABLE) ? (1U << SCB_SCR_SLEEPONEXIT) : 0U;
 	new_scr |= (1U << SCB_SCR_SLEEPDEEP);
 	*SCB_SCR() = new_scr;
 

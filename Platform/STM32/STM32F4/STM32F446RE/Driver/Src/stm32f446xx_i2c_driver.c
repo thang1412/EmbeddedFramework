@@ -165,6 +165,12 @@ Status_t I2C_SlaveInit(I2C_Handle_t *pI2CHandle)
 		return STATUS_INVALID_PARAM;
 	}
 
+	ret = I2C_PeriClockControl(pI2CHandle->pI2Cx, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
 	//1. PE must be 0 for OAR1 and CR1 writes.
 	ret = PeriEnable(&pI2CHandle->pI2Cx->CR1, I2C_CR1_PE, DISABLE);
 	if (ret != STATUS_OK)
@@ -798,13 +804,17 @@ __weak void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv
 Status_t I2C_RegisterEventCallback(I2C_Handle_t *pI2CHandle, I2C_EventCallback_t pCallback,
 	void *pUserContext)
 {
+	uint32_t primask;
+
 	if ((pI2CHandle == NULL) || !i2c_instance_valid(pI2CHandle->pI2Cx))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pI2CHandle->EventCallback = pCallback;
 	pI2CHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 

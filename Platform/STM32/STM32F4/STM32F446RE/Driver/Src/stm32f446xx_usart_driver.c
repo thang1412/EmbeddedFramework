@@ -784,13 +784,17 @@ __weak void USART_ApplicationEventCallback(USART_Handle_t *pUSARTHandle, uint8_t
 Status_t USART_RegisterEventCallback(USART_Handle_t *pUSARTHandle,
 	USART_EventCallback_t pCallback, void *pUserContext)
 {
+	uint32_t primask;
+
 	if ((pUSARTHandle == NULL) || !usart_instance_valid(pUSARTHandle->pUSARTx))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pUSARTHandle->EventCallback = pCallback;
 	pUSARTHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 

@@ -480,21 +480,13 @@ Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx)
 
 Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag)
 {
-	uint32_t writable;
-
 	if (!adc_instance_valid(pADCx) || (Flag == 0U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	// EOC, JEOC and STRT clear on a data-register read; OVR and AWD are rc_w0.
-	writable = Flag & ~(ADC_FLAG_EOC | ADC_FLAG_JEOC | ADC_FLAG_STRT);
-	if (writable == 0U)
-	{
-		return STATUS_OK;
-	}
-
-	return ClearFlag(&pADCx->SR, writable);
+	// All ADC_SR flags are rc_w0, so writing 0 to the selected bits clears them.
+	return ClearFlag(&pADCx->SR, Flag);
 }
 
 Status_t ADC_DMAConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi, uint8_t DDS)
@@ -557,10 +549,10 @@ void ADC_IRQHandling(ADC_Handle_t *pADCHandle)
 		adc_notify(pADCHandle, ADC_EVENT_JEOC);
 	}
 
-	// OVR: report and clear by reading DR when OVRIE is set. The read also clears EOC.
+	// OVR: report and clear the rc_w0 OVR flag; reading DR clears EOC, not OVR.
 	if (((sr & ADC_FLAG_OVR) != 0U) && ((cr1 & ADC_IT_OVR) != 0U))
 	{
-		(void)pADCx->DR;
+		(void)ClearFlag(&pADCx->SR, ADC_FLAG_OVR);
 		adc_notify(pADCHandle, ADC_EVENT_OVR);
 	}
 }
@@ -574,13 +566,17 @@ __weak void ADC_ApplicationEventCallback(ADC_Handle_t *pADCHandle, uint8_t AppEv
 Status_t ADC_RegisterEventCallback(ADC_Handle_t *pADCHandle, ADC_EventCallback_t pCallback,
 	void *pUserContext)
 {
+	uint32_t primask;
+
 	if ((pADCHandle == NULL) || !adc_instance_valid(pADCHandle->pADCx))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pADCHandle->EventCallback = pCallback;
 	pADCHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 

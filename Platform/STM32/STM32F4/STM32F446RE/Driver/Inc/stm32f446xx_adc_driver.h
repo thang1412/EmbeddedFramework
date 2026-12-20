@@ -459,16 +459,19 @@ uint16_t ADC_ReadInjectedData(ADC_RegDef_t *pADCx, uint8_t InjectedChannel);
 /*********************************************************************
  * @fn                ADC_InterruptControl
  *
- * @brief             Arms or drops the end-of-conversion interrupt enables in CR1 in one call.
+ * @brief             Arms or drops the ADC interrupt enables in CR1 in one call.
  *                    ADC_IT_EOC raises EOC after a regular conversion, ADC_IT_JEOC raises
- *                    JEOC after an injected one; several may be ORed. Blocking.
+ *                    JEOC after an injected one, and ADC_IT_OVR raises OVR on overrun;
+ *                    several may be ORed. Blocking.
  *
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  * @param[in]         Interrupt: ADC_IT_* mask to arm or drop, several may be ORed
- * @param[in]         EnorDi: ENABLE sets the selected enables, DISABLE clears them
+ * @param[in]         EnorDi: ENABLE sets the selected enables, DISABLE clears them; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL ADC base address or an
- *                    Interrupt mask with bits outside ADC_IT_EOC | ADC_IT_JEOC
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid ADC base
+ *                    address, an Interrupt mask with bits outside
+ *                    ADC_IT_EOC | ADC_IT_JEOC | ADC_IT_OVR, or invalid EnorDi
  *
  * @Note              The matching NVIC line still has to be enabled by the application with
  *                    NVIC_EnableIRQ. A NULL base address returns STATUS_INVALID_PARAM and writes nothing.
@@ -534,16 +537,17 @@ Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx);
  * @fn                ADC_ClearFlag
  *
  * @brief             Clears the requested flags in SR through the shared ClearFlag primitive.
- *                    EOC and STRT clear on a DR read and are masked out here.
  *                    Blocking, no interrupt involvement.
  *
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         Flag: ADC_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid port or a
+ *                    zero flag mask
  *
- * @Note              The write-0 flags are OVR and AWD. A NULL/invalid port returns STATUS_INVALID_PARAM and
- *                    writes nothing.
+ * @Note              ADC_SR flags are rc_w0: writing 0 clears the requested bits while the
+ *                    other bits keep their state. EOC and JEOC also clear by reading DR and JDR
+ *                    respectively; OVR is cleared only by writing 0 to OVR.
  */
 Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag);
 
@@ -557,9 +561,9 @@ Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag);
  *
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         EnorDi: ENABLE enables DMA requests after each
- *                    conversion, any other value disables them
- * @param[in]         DDS: if ENABLE, DMA requests stop after the last
- *                    transfer of a multi-conversion sequence
+ *                    conversion, DISABLE disables them; any other value is rejected
+ * @param[in]         DDS: ENABLE stops DMA requests after the last transfer of
+ *                    a multi-conversion sequence, DISABLE keeps them continuous
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -603,14 +607,17 @@ Status_t ADC_DisableTemperatureSensor(void);
 /*********************************************************************
  * @fn                ADC_IRQHandling
  *
- * @brief             Services the ADC interrupt: reports an end-of-conversion or an overrun through
- *                    ADC_ApplicationEventCallback. Runs in interrupt context.
+ * @brief             Services the ADC interrupt: reports end-of-conversion, injected end-of-
+ *                    conversion, or overrun through ADC_ApplicationEventCallback. Clears JEOC
+ *                    and OVR before notifying; EOC is cleared by the callback's DR read.
+ *                    Runs in interrupt context.
  *
  * @param[in]         pADCHandle: handle of the ADC instance that raised the event
  *
  * @return            None
  *
- * @Note              Keep the body short, it is called from the ADC ISR.
+ * @Note              Keep the body short, it is called from the ADC ISR. Only flags whose
+ *                    enable bits are set and whose NVIC line is enabled are serviced.
 ******************************************************************************************/
 void ADC_IRQHandling(ADC_Handle_t *pADCHandle);
 
@@ -625,7 +632,8 @@ void ADC_IRQHandling(ADC_Handle_t *pADCHandle);
  *                    body is empty; the application implements its own version. Runs in interrupt context.
  *
  * @param[in]         pADCHandle: handle of the ADC instance that raised the event
- * @param[in]         AppEv: event from @ADC_EVENTS (ADC_EVENT_EOC, ADC_EVENT_OVR)
+ * @param[in]         AppEv: event from @ADC_EVENTS (ADC_EVENT_EOC, ADC_EVENT_OVR,
+ *                    ADC_EVENT_JEOC)
  *
  * @return            None
  *

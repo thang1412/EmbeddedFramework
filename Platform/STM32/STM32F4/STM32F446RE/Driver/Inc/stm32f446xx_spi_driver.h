@@ -230,7 +230,7 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle);
  * @param[in]         pSPIx: base address of the SPI peripheral (SPI1 ... SPI4)
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid SPI
- *                    instance or EnorDi other than ENABLE/DISABLE
+ *                    instance
  *
  * @Note              The peripheral clock keeps running and a handle that points at pSPIx is not
  *                    touched: TxState and RxState keep the value they had, while the registers,
@@ -249,9 +249,10 @@ Status_t SPI_DeInit(SPI_RegDef_t *pSPIx);
  *                    Blocking, no interrupt involvement.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnOrDi: ENABLE sets SPE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets SPE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnOrDi
  *
  * @Note              Clearing SPE while BSY = 1 truncates the frame in progress, so a master
  *                    that has just handed its last byte to DR polls SPI_BUSY_FLAG and waits for
@@ -266,7 +267,7 @@ Status_t SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EnOrDi);
  *                    itself in master mode. Blocking, no interrupt involvement.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnOrDi: ENABLE sets SSOE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets SSOE, DISABLE clears it; any other value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -286,8 +287,8 @@ Status_t SPI_SSOEConfig(SPI_RegDef_t *pSPIx, uint8_t EnOrDi);
  *                    NSS pin. Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE drives SSI high (selected), any other
- *                    value drives it low (not selected)
+ * @param[in]         EnorDi: ENABLE drives SSI high (selected), DISABLE drives
+ *                    it low (not selected); any other value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -472,10 +473,11 @@ Status_t SPI_CloseReception(SPI_Handle_t *pSPIHandle);
  *                    (RXDMAEN) and transmit (TXDMAEN) in CR2. Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         RxOrDi: ENABLE sets RXDMAEN, any other value clears it
- * @param[in]         TxOrDi: ENABLE sets TXDMAEN, any other value clears it
+ * @param[in]         RxOrDi: ENABLE sets RXDMAEN, DISABLE clears it; any other value is rejected
+ * @param[in]         TxOrDi: ENABLE sets TXDMAEN, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid RxOrDi/TxOrDi
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -508,10 +510,11 @@ Status_t SPI_SetCRCPolynomial(SPI_RegDef_t *pSPIx, uint32_t Polynomial);
  *                    CRC (CRCNEXT). Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE turns CRC on, any other value turns it off
- * @param[in]         NextFrameAsCRC: if set, the next transmitted frame is the CRC
+ * @param[in]         EnorDi: ENABLE turns CRC on, DISABLE turns it off; any other value is rejected
+ * @param[in]         NextFrameAsCRC: ENABLE or DISABLE; ENABLE marks the next frame as CRC
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi/NextFrameAsCRC
  *
  * @Note              CRCEN and CRCNEXT are CR1 bits on the STM32F446; CR2 has no CRC control.
  *                    The polynomial is written with SPI_SetCRCPolynomial, and CRC is only valid
@@ -526,9 +529,11 @@ Status_t SPI_CRCConfig(SPI_RegDef_t *pSPIx, uint8_t EnorDi, uint8_t NextFrameAsC
  *                    Blocking.
  *
  * @param[in]         pSPIx: base address of the SPI peripheral
- * @param[in]         EnorDi: ENABLE selects TI mode, any other value selects Motorola mode
+ * @param[in]         EnorDi: ENABLE selects TI mode, DISABLE selects Motorola mode; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              TI mode must be configured while SPE is cleared.
  *                    A NULL port is ignored.

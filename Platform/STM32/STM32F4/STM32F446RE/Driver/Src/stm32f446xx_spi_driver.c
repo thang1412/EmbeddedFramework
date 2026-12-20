@@ -523,13 +523,17 @@ __weak void SPI_ApplicationEventCallback(SPI_Handle_t *pSPIHandle, uint8_t AppEv
 Status_t SPI_RegisterEventCallback(SPI_Handle_t *pSPIHandle, SPI_EventCallback_t pCallback,
 	void *pUserContext)
 {
+	uint32_t primask;
+
 	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pSPIHandle->EventCallback = pCallback;
 	pSPIHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 

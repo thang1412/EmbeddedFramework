@@ -190,7 +190,8 @@ typedef struct
  * @param[in]         pTable: pointer to the driver table of PeriClock_t rows
  * @param[in]         Count: number of rows in pTable, must not be 0
  * @param[in]         pPeriph: base address of the peripheral instance to clock
- * @param[in]         EnorDi: ENABLE sets the enable bit, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets the enable bit, DISABLE clears it;
+ *                    any other value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pTable or pPeriph,
  *                    a Count of 0, an invalid EnorDi, or a pPeriph that has no row in pTable
@@ -233,7 +234,7 @@ uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void
  * @param[in]         pPeriph: base address of the peripheral instance to reset
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pTable or pPeriph,
- *                    a Count of 0, an invalid EnorDi, or a pPeriph that has no row in pTable
+ *                    a Count of 0, or a pPeriph that has no row in pTable
  *
  * @Note              The clock enable is not touched, the caller keeps what PeriClockControl
  *                    set. The peripheral has to be configured again to run after the reset.
@@ -250,11 +251,14 @@ Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPerip
  *
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Pos: bit position inside *pReg, never the bit mask itself
- * @param[in]         EnorDi: ENABLE sets the bit, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets the bit, DISABLE clears it; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL,
+ *                    Pos is outside 0..31, or EnorDi is not ENABLE/DISABLE
  *
- * @Note              No bounds check on Pos; callers must keep it inside the register width.
+ * @Note              Pos is validated against the 32-bit register width; an
+ *                    out-of-range position writes nothing.
  */
 Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi);
 
@@ -268,9 +272,11 @@ Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi);
  *
  * @param[in]         pReg: pointer to the word-aligned register to modify
  * @param[in]         Mask: bit mask of the bits to set or clear, several may be ORed
- * @param[in]         EnorDi: ENABLE sets the selected bits, any other value clears them
+ * @param[in]         EnorDi: ENABLE sets the selected bits, DISABLE clears them;
+ *                    any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pReg is NULL,
+ *                    Mask is 0, or EnorDi is not ENABLE/DISABLE
  *
  * @Note              PeriEnable takes a bit position and shifts it, so passing it a mask writes
  *                    every bit except the ones asked for; a multi-bit group belongs here.

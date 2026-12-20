@@ -502,12 +502,16 @@ static void dma_notify(DMA_Handle_t *pDMAHandle, uint8_t Event)
 Status_t DMA_RegisterCallback(DMA_Handle_t *pDMAHandle, DMA_Callback_t pCallback,
 	void *pUserContext)
 {
+	uint32_t primask;
+
 	if (!dma_handle_valid(pDMAHandle))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pDMAHandle->callback = pCallback;
 	pDMAHandle->user_context = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }

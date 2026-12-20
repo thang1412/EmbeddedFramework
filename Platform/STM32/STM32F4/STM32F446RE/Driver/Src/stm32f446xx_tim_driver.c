@@ -275,6 +275,11 @@ Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_
 		return ret;
 	}
 
+	// Load the initial compare value while preload is still disabled so the first
+	// PWM period does not start with the reset CCR value; later updates go through
+	// the preload path enabled below.
+	*pCCR = Pulse;
+
 	ret = ModifyField(pCCMR, posPE, 1U, ENABLE);
 	if (ret != STATUS_OK)
 	{
@@ -287,7 +292,6 @@ Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_
 		return ret;
 	}
 
-	*pCCR = Pulse;
 	return STATUS_OK;
 }
 
@@ -573,13 +577,17 @@ void TIM_UpdateInterruptHandler(TIM_Handle_t *pTIMHandle)
 Status_t TIM_RegisterCallback(TIM_Handle_t *pTIMHandle, TIM_Callback_t pCallback,
 	void *pUserContext)
 {
+	uint32_t primask;
+
 	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	pTIMHandle->callback = pCallback;
 	pTIMHandle->user_context = (pCallback != NULL) ? pUserContext : NULL;
+	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 

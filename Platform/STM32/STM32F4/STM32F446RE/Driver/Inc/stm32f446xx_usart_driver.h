@@ -242,7 +242,7 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle);
  * @param[in]         pUSARTx: base address of the USART peripheral (USART1 ... USART6)
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid USART
- *                    instance or EnorDi other than ENABLE/DISABLE
+ *                    instance
  *
  * @Note              The peripheral clock keeps running and a handle that points at pUSARTx
  *                    is not touched: TxBusyState and RxBusyState keep the value they had.
@@ -299,9 +299,10 @@ Status_t USART_SetBaudRate(USART_RegDef_t *pUSARTx, uint32_t BaudRate);
  *                    Blocking, no interrupt involvement.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         EnOrDi: ENABLE sets UE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets UE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnOrDi
  *
  * @Note              Clearing UE aborts a frame in progress. Set UE only after CR1, CR2, CR3
  *                    and BRR are programmed, which USART_Init does not do on its own. A NULL
@@ -483,10 +484,11 @@ Status_t USART_CloseReception(USART_Handle_t *pUSARTHandle);
  *                    Blocking, no interrupt involvement.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         RxOrDi: ENABLE sets DMAR, any other value clears it
- * @param[in]         TxOrDi: ENABLE sets DMAT, any other value clears it
+ * @param[in]         RxOrDi: ENABLE sets DMAR, DISABLE clears it; any other value is rejected
+ * @param[in]         TxOrDi: ENABLE sets DMAT, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid RxOrDi/TxOrDi
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -522,7 +524,7 @@ Status_t USART_AdvancedConfig(USART_RegDef_t *pUSARTx, uint8_t Mode);
  *                    interrupt (LBDIE in CR2). Blocking.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         EnorDi: ENABLE arms LBDIE, any other value clears it
+ * @param[in]         EnorDi: ENABLE arms LBDIE, DISABLE clears it; any other value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -538,8 +540,8 @@ Status_t USART_LINBreakDetectEnable(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  *                    Blocking.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         EnorDi: ENABLE turns SmartCard mode on, any other
- *                    value turns it off
+ * @param[in]         EnorDi: ENABLE turns SmartCard mode on, DISABLE turns it off;
+ *                    any other value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -555,7 +557,8 @@ Status_t USART_SmartCardMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  *                    Blocking.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         EnorDi: ENABLE turns IrDA on, any other value turns it off
+ * @param[in]         EnorDi: ENABLE turns IrDA on, DISABLE turns it off; any other value
+ *                    is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -573,7 +576,8 @@ Status_t USART_IRDAMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  *                    Blocking.
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
- * @param[in]         EnorDi: ENABLE enters mute mode, any other value leaves it
+ * @param[in]         EnorDi: ENABLE enters mute mode, DISABLE leaves it; any other value
+ *                    is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
@@ -649,11 +653,13 @@ Status_t USART_PrescalerConfig(USART_RegDef_t *pUSARTx, uint8_t Prescaler);
  * @return            None
  *
  * @Note              A flag is only acted upon when its enable bit is set, so a stray flag
- *                    cannot start or disturb a transfer. ORE is reported and left set for the
- *                    application to clear, because reading DR here would drop a byte the
- *                    application may still want. LBD is only reported while the application
- *                    keeps LBDIE armed, and it is cleared here before it is reported. A NULL
- *                    handle or port is ignored.
+ *                    cannot start or disturb a transfer. PE/FE/NE/ORE are sampled from SR before
+ *                    any DR read and reported through the callback; if the receive path did not
+ *                    read DR, the handler clears the error flags with the SR-then-DR sequence
+ *                    so an EIE-only error cannot re-enter the ISR forever (this discards the
+ *                    pending data). IDLE is cleared the same way when RXNE did not consume DR.
+ *                    LBD is only reported while LBDIE is armed and is cleared before reporting.
+ *                    A NULL handle or port is ignored.
  */
 void USART_IRQHandling(USART_Handle_t *pUSARTHandle);
 
@@ -723,12 +729,12 @@ Status_t USART_ClearFlag(USART_RegDef_t *pUSARTx, uint32_t Flag);
  *
  * @Note              ORE means a received byte was overwritten before it was read, so the
  *                    read of DR discards the byte that is still in it; the overwritten one is
- *                    lost either way. This is the call USART_IRQHandling leaves to the
- *                    application after it reports USART_ERR_ORE: the handler itself does not
- *                    read DR, because the application may still want the byte. The same
- *                    sequence also clears PE, FE and NE; only TC, CTS and LBD are cleared
- *                    by writing 0, which is what the common ClearFlag does, and RXNE and
- *                    TXE clear on a DR access. A NULL port is ignored.
+ *                    lost either way. USART_IRQHandling uses this sequence when no receive path
+ *                    consumed DR so that an EIE-only error cannot re-enter the ISR forever, and
+ *                    an application may also call it directly. The same sequence clears PE, FE
+ *                    and NE; only TC, CTS and LBD are cleared by writing 0, which is what the
+ *                    common ClearFlag does, and RXNE and TXE clear on a DR access. A NULL port
+ *                    returns STATUS_INVALID_PARAM and is ignored.
  */
 Status_t USART_ClearOREFlag(USART_RegDef_t *pUSARTx);
 

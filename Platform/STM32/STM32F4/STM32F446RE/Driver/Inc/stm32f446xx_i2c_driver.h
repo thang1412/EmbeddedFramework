@@ -202,27 +202,26 @@ Status_t I2C_Init(I2C_Handle_t *pI2CHandle);
 /*********************************************************************
  * @fn                I2C_SlaveInit
  *
- * @brief             Configures one I2C instance as a slave: programs the own
- *                    7-bit address into OAR1, enables ACK so the peripheral
- *                    answers its address and received bytes, enables the
- *                    peripheral, and leaves it ready for slave interrupt
- *                    handling (the application arms I2C_IRQHandling in the
- *                    EV/ER ISRs). Addressing mode comes from the handle's
- *                    I2C_Config.I2C_DeviceAddress: bit 7 set selects 10-bit
- *                    mode when I2C_AddressingMode has not already been called.
+ * @brief             Configures one I2C instance as a 7-bit slave: enables the
+ *                    peripheral clock, programs the own 7-bit address into
+ *                    OAR1, sets the reserved bit 14, enables ACK so the
+ *                    peripheral answers its address and received bytes,
+ *                    enables the slave interrupts, enables the peripheral,
+ *                    and leaves it ready for slave interrupt handling (the
+ *                    application arms I2C_IRQHandling in the EV/ER ISRs).
  *                    Blocking.
  *
  * @param[in]         pI2CHandle: handle of the I2C instance to configure
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL handle or
- *                    port, or on an address that does not fit the selected
- *                    addressing mode.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid handle or
+ *                    port, or when I2C_DeviceAddress is above 0x7F.
  *
- * @Note              The function clears PE first, so it may be called on a peripheral that is
- *                    already enabled; a transfer in progress is aborted. The caller must still
- *                    enable the I2C event and error interrupts in the NVIC. Only the 7-bit
- *                    own-address field of OAR1 is written: ADDMODE and the reserved bit 14 keep
- *                    the value I2C_AddressingMode and I2C_Init gave them.
+ * @Note              The function enables the I2C peripheral clock, clears PE first, so it may
+ *                    be called on a peripheral that is already enabled; a transfer in progress
+ *                    is aborted. The caller must still enable the I2C event and error interrupts
+ *                    in the NVIC. Only the 7-bit own-address field and reserved bit 14 of OAR1
+ *                    are written: ADDMODE keeps the value I2C_AddressingMode and I2C_Init gave it;
+ *                    call I2C_AddressingMode separately for 10-bit addressing.
  */
 Status_t I2C_SlaveInit(I2C_Handle_t *pI2CHandle);
 
@@ -236,7 +235,7 @@ Status_t I2C_SlaveInit(I2C_Handle_t *pI2CHandle);
  * @param[in]         pI2Cx: base address of the I2C peripheral to reset (I2C1 ... I2C3)
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid I2C
- *                    instance or EnorDi other than ENABLE/DISABLE
+ *                    instance
  *
  * @Note              A pI2Cx outside I2C1 ... I2C3 is not reset and returns STATUS_INVALID_PARAM. The
  *                    peripheral clock is
@@ -257,9 +256,10 @@ Status_t I2C_DeInit(I2C_RegDef_t *pI2Cx);
  *                    peripheral. Blocking, no interrupt involvement.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnOrDi: ENABLE sets PE, any other value clears it
+ * @param[in]         EnOrDi: ENABLE sets PE, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnOrDi
  *
  * @Note              CCR, TRISE and OAR1 cannot be written while PE is set, which is why
  *                    I2C_Init leaves PE cleared and the application enables it afterwards.
@@ -275,9 +275,11 @@ Status_t I2C_PeripheralControl(I2C_RegDef_t *pI2Cx, uint8_t EnOrDi);
  *                    ACKs the bytes it receives and its own slave address. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnorDi: I2C_ACK_ENABLE sets ACK, any other value clears it
+ * @param[in]         EnorDi: I2C_ACK_ENABLE sets ACK, I2C_ACK_DISABLE clears it; any other
+ *                    value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              A master receiving more than one byte has to clear ACK before the last one,
  *                    otherwise the slave keeps sending and the bus is never released. The driver
@@ -330,9 +332,10 @@ Status_t I2C_AddressingMode(I2C_RegDef_t *pI2Cx, uint8_t Mode);
  *                    handles direction. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral
- * @param[in]         EnorDi: ENABLE sets DMAEN, any other value clears it
+ * @param[in]         EnorDi: ENABLE sets DMAEN, DISABLE clears it; any other value is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -606,9 +609,11 @@ uint8_t I2C_SlaveReceiveData(I2C_RegDef_t *pI2C);
  *                    disarms every interrupt a slave needs to answer a master. Blocking.
  *
  * @param[in]         pI2Cx: base address of the I2C peripheral (I2C1 ... I2C3)
- * @param[in]         EnorDi: ENABLE sets the three bits, any other value clears them
+ * @param[in]         EnorDi: ENABLE sets the three bits, DISABLE clears them; any other value
+ *                    is rejected
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL/invalid port or
+ *                    invalid EnorDi
  *
  * @Note              The three bits are handled as one unit on purpose: arming only ITEVTEN
  *                    leaves ADDR serviced but TXE and RXNE unreported, so the slave never

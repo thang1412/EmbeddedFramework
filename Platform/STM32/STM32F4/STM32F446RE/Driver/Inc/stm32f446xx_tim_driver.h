@@ -291,11 +291,12 @@ Status_t TIM_RepetitionCounterConfig(TIM_RegDef_t *pTIMx, uint32_t Repetition);
  *
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 or TIM8)
  * @param[in]         DeadTime: dead time code for DTG[7:0], 0 to 0xFF
- * @param[in]         BreakEnable: ENABLE enables the break input, any other value disables it
- * @param[in]         AutomaticOutput: ENABLE sets AOE, any other value clears it
+ * @param[in]         BreakEnable: ENABLE enables the break input, DISABLE disables it
+ * @param[in]         AutomaticOutput: ENABLE sets AOE, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port, an instance that is not
- *                    TIM1/TIM8, or a DeadTime above 0xFF
+ * @return            STATUS_OK on success; STATUS_INVALID_PARAM on a NULL/invalid port, a
+ *                    DeadTime above 0xFF, or invalid BreakEnable/AutomaticOutput;
+ *                    STATUS_NOT_SUPPORTED when the instance is not TIM1/TIM8
  *
  * @Note              Only TIM1 and TIM8 own BDTR. MOE is left where TIM_PWM_Init set it, this call
  *                    adds the dead-time and break configuration around it. The break input pin
@@ -322,11 +323,12 @@ Status_t TIM_BreakDeadTimeConfig(TIM_RegDef_t *pTIMx, uint32_t DeadTime, uint8_t
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *                    or invalid channel or mode.
  *
- * @Note              OCxPE is set, so a pulse written later by TIM_OC_SetPulse
- *                    takes effect on the next update event. Channel 1 and 2 live
- *                    in CCMR1, channel 3 and 4 in CCMR2. On TIM1 and TIM8 the
- *                    output additionally needs BDTR.MOE, which TIM_PWM_Init sets;
- *                    this function does not.
+ * @Note              The initial Pulse is written before OCxPE is enabled, so it
+ *                    is active immediately. OCxPE is then set, so a pulse written
+ *                    later by TIM_OC_SetPulse takes effect on the next update event.
+ *                    Channel 1 and 2 live in CCMR1, channel 3 and 4 in CCMR2. On
+ *                    TIM1 and TIM8 the output additionally needs BDTR.MOE, which
+ *                    TIM_PWM_Init sets; this function does not.
  */
 Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_t Pulse);
 

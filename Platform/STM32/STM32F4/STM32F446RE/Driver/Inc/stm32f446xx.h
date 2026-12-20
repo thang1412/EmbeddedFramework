@@ -1305,6 +1305,7 @@ typedef struct
 #define RCC_CIR_HSERDYIE		3
 #define RCC_CIR_PLLRDYIE		4
 #define RCC_CIR_CSSIE			7
+#define RCC_CIR_CSSF			13
 #define RCC_CIR_LSIRDYC			16
 #define RCC_CIR_LSERDYC			17
 #define RCC_CIR_HSIRDYC			18

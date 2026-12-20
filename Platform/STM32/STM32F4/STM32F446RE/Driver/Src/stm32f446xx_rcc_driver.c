@@ -163,12 +163,14 @@ Status_t RCC_ClockSecuritySystemDisable(void)
 
 uint8_t RCC_GetClockSecuritySystemFlag(void)
 {
-	uint8_t flag = GetFlagStatus(&RCC->CIR, (1U << RCC_CIR_CSSC));
+	uint8_t flag = GetFlagStatus(&RCC->CIR, (1U << RCC_CIR_CSSF));
 
-	// CSSC is rc_w1: it clears on a write of 1 and not through ClearFlag's read-modify-write
-	// AND, so the acknowledge is the primitive that only writes the 1. The caller asked for
-	// the flag state, not for the write status, so the write result is not propagated
-	(void)InsertBits(&RCC->CIR, (1U << RCC_CIR_CSSC));
+	// CSSF is read-only status; CSSC is the rc_w1 acknowledge. Write CSSC only when the
+	// flag was actually set so an unrelated flag is never acknowledged by accident.
+	if (flag != 0U)
+	{
+		(void)InsertBits(&RCC->CIR, (1U << RCC_CIR_CSSC));
+	}
 
 	return flag;
 }

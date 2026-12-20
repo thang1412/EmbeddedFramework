@@ -148,8 +148,9 @@ Status_t RCC_ClockSecuritySystemDisable(void);
  * @fn                RCC_GetClockSecuritySystemFlag
  *
  * @brief             Reports whether the CSS flag is set (HSE failure
- *                    detected). Reading it clears the flag through the
- *                    rc_w1 CSSC bit, so a second call reports no failure.
+ *                    detected). When CSSF is set, the call acknowledges it
+ *                    through the rc_w1 CSSC bit, so a second call reports no
+ *                    new failure.
  *
  * @return            1 if CSS flag is set, 0 otherwise.
  */

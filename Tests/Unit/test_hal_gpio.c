@@ -61,7 +61,7 @@ static int test_dispatch_validation(void)
 	return 0;
 }
 
-static int test_not_supported_missing_ops(void)
+static int test_invalid_handle_missing_ops(void)
 {
 	HAL_GPIO_Handle_t handle = { NULL, NULL };
 	HAL_GPIO_Pin_t pin = { 0U, 5U };
@@ -69,21 +69,21 @@ static int test_not_supported_missing_ops(void)
 	HAL_GPIO_State_t state = HAL_GPIO_LOW;
 	FW_Status_t st;
 
-	/* ops NULL -> NOT_SUPPORTED for all dispatchers. */
+	/* ops NULL -> INVALID_PARAM for all dispatchers. */
 	st = HAL_GPIO_Init(&handle);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("init null ops");
+	if (st != FW_STATUS_INVALID_PARAM) return report_fail("init null ops");
 
 	st = HAL_GPIO_Configure(&handle, pin, &config);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("configure null ops");
+	if (st != FW_STATUS_INVALID_PARAM) return report_fail("configure null ops");
 
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("write null ops");
+	if (st != FW_STATUS_INVALID_PARAM) return report_fail("write null ops");
 
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("read null ops");
+	if (st != FW_STATUS_INVALID_PARAM) return report_fail("read null ops");
 
 	st = HAL_GPIO_Toggle(&handle, pin);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("toggle null ops");
+	if (st != FW_STATUS_INVALID_PARAM) return report_fail("toggle null ops");
 
 	return 0;
 }
@@ -307,7 +307,7 @@ static int test_read_output_only_on_success(void)
 int main(void)
 {
 	if (test_dispatch_validation() != 0) return 1;
-	if (test_not_supported_missing_ops() != 0) return 2;
+	if (test_invalid_handle_missing_ops() != 0) return 2;
 	if (test_not_supported_null_op_fn() != 0) return 3;
 	if (test_configure_write_read_toggle() != 0) return 4;
 	if (test_status_propagation() != 0) return 5;

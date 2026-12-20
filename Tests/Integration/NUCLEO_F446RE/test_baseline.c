@@ -22,7 +22,8 @@
  *   T4 gpio: toggles=4 readback=ok timing=ok elapsed_cycles=... [PASS]
  *   T5 button: optional; press/release, or SKIP when not pressed
  *   T6 uart: info USART1 115200 8N1 (host log is the check)
- *   SUMMARY: 4/4 mandatory checks passed
+ *   T7 fpu: 1.5*2.5+0.5=4.25 [PASS]
+ *   SUMMARY: 5/5 mandatory checks passed
  *   OPTIONAL: T5 button=SKIP/PASS/FAIL
  */
 
@@ -431,6 +432,27 @@ static void run_gpio_test(TestContext_t *ctx, uint32_t bit)
 	record_status(ctx, bit, readback_ok && timing_ok);
 }
 
+static void run_fpu_test(TestContext_t *ctx, uint32_t bit)
+{
+	volatile float left = 1.5f;
+	volatile float right = 2.5f;
+	volatile float result;
+
+	result = (left * right) + 0.5f;
+
+	send_text(ctx, "T7 fpu: 1.5*2.5+0.5=");
+	if ((result > 4.24f) && (result < 4.26f))
+	{
+		send_text(ctx, "4.25");
+		record_status(ctx, bit, true);
+	}
+	else
+	{
+		send_text(ctx, "bad");
+		record_status(ctx, bit, false);
+	}
+}
+
 static void run_button_test(TestContext_t *ctx, uint32_t bit)
 {
 	uint8_t idle;
@@ -549,6 +571,8 @@ int main(void)
 	{
 		send_line(&ctx, "T6 uart: info USART1 115200 8N1 (host log is the check)");
 	}
+
+	run_fpu_test(&ctx, 5U);
 
 	send_text(&ctx, "SUMMARY: ");
 	send_u32(&ctx, ctx.passed);

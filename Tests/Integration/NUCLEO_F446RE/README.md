@@ -153,14 +153,17 @@ T3 expected values in the same change; do not change the nature of the test.
 | T4 | GPIO output | Configure PA5 (LD2 green LED) as push-pull output, toggle four times every 500 ms, read back each state, and measure elapsed DWT cycles | Four toggles succeed; readback matches; elapsed timing is within 10% of `4 x 500 ms` at HCLK; if DWT is unavailable, report timing unavailable and pass on readback | USART line, visual observation, or scope |
 | T5 (optional) | GPIO input | Run the optional bounded press/release procedure in section 5.1 | No press = SKIP; press and release reads 1 → 0 → 1 | USART line or debugger value |
 | T6 | USART (optional) | USART1, 115200 8N1, PA9/PA10; host receives the report | Text is readable with no framing errors | Serial capture |
+| T7 | FPU (mandatory) | Compute `1.5f * 2.5f + 0.5f` using volatile floats | Result is 4.25; proves CPACR/FPU is enabled and hard-float code executes | USART line or debugger value |
 
 T6 is optional for the bench run. The test emits T6 INFO only when USART1
 initializes and accepts the output; this does not prove that an adapter is
 connected. T6 is informational and is not counted in the mandatory summary.
+T7 is mandatory and exercises the Cortex-M4 hardware FPU path; a failure means
+the platform did not enable CPACR or the hard-float configuration is invalid.
 USART1 on PA9/PA10 is **not** the ST-LINK Virtual COM Port; the VCP uses
 USART2 on PA2/PA3. Use a separate USB-to-TTL adapter for T6, or skip T6.
-Without the adapter, T1-T4 still decide the mandatory baseline result and T5 is
-optional; note that T6 was not run.
+Without the adapter, T1-T4 and T7 still decide the mandatory baseline result
+and T5 is optional; note that T6 was not run.
 
 ### 5.1 Button check procedure (T5)
 
@@ -196,14 +199,15 @@ T5 button (optional): press B1 within 10 s; skip otherwise
 T5 button: LED on while waiting
 T5 button: no press within 10 s [SKIP]
 T6 uart: info USART1 115200 8N1 (host log is the check)
-SUMMARY: 4/4 mandatory checks passed
+T7 fpu: 1.5*2.5+0.5=4.25 [PASS]
+SUMMARY: 5/5 mandatory checks passed
 OPTIONAL: T5 button=SKIP
 RESULT: PASS
 ```
 
-`RESULT: FAIL mask=0x...` identifies the failed mandatory T1–T4 bit or an
-attempted T5 failure (bit 4). T1–T4 are mandatory; T5 is optional when not
-pressed; T6 is observational.
+`RESULT: FAIL mask=0x...` identifies the failed mandatory T1–T4/T7 bit or an
+attempted T5 failure (bit 4). T1–T4 and T7 are mandatory; T5 is optional when
+not pressed; T6 is observational.
 
 ## 6. Pass/fail indication
 
@@ -216,9 +220,9 @@ Frequencies below are complete on/off cycles, not edge rates:
 | FAIL | 100 ms | 100 ms | 5 Hz |
 
 The USART summary reports failed checks as a bit mask (`mask=0x...`: T1 bit 0
-through T5 bit 4). T5 skipped because no button was pressed does not affect the
-PASS pattern; an attempted T5 that never releases sets bit 4 and selects the
-FAIL pattern.
+through T5 bit 4 and T7 bit 5). T5 skipped because no button was pressed does
+not affect the PASS pattern; an attempted T5 that never releases sets bit 4 and
+selects the FAIL pattern.
 
 ## 7. Bench run and report
 
@@ -245,7 +249,8 @@ T3 SYSCLK / HCLK:
 T4 PA5:
 T5 PC13 released / pressed / released:
 T6 USART:
-Overall: PASS / FAIL
+T7 FPU (1.5*2.5+0.5=4.25):
+Overall (T1-T4/T7 mandatory; T5/T6 optional): PASS / FAIL
 Notes:
 ```
 

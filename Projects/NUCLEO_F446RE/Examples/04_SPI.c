@@ -67,7 +67,7 @@ static void delay(void)
 
 void EXTI15_10_IRQHandler(void);
 
-static void spi2_gpio_inits(void)
+static void spi2_gpio_init(void)
 {
 	GPIO_Handle_t spi_pins;
 
@@ -97,7 +97,7 @@ static void spi2_gpio_inits(void)
 	(void)GPIO_Init(&spi_pins);
 }
 
-static void spi2_inits(void)
+static void spi2_init(void)
 {
 	SPI_Handle_t spi2_handle;
 
@@ -117,7 +117,7 @@ static void spi2_inits(void)
 	(void)SPI_Init(&spi2_handle);
 }
 
-static void button_gpio_inits(void)
+static void button_gpio_init(void)
 {
 	GPIO_Handle_t button_gpio;
 
@@ -327,16 +327,16 @@ int main(void)
 	uint8_t command_index = 0U;
 
 	// initialize the button peripheral parameters
-	button_gpio_inits();
+	button_gpio_init();
 
 	// initialize the GPIO pins SPI2 is routed to
-	spi2_gpio_inits();
+	spi2_gpio_init();
 
 	// CS idles high: GPIO_Init leaves ODR at 0, that is a selected slave from the first clock
 	(void)GPIO_PinWrite(GPIOB,GPIO_PIN_NO_12,GPIO_PIN_SET);
 
 	// initialize the SPI2 peripheral parameters
-	spi2_inits();
+	spi2_init();
 
 	// SSM = 1 with SSI = 1 holds the internal NSS high: PB12 no longer feeds SPI2_NSS, and a low
 	// internal NSS in master mode raises MODF, which clears SPE

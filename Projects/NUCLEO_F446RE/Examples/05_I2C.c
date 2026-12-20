@@ -65,7 +65,7 @@ static I2C_Handle_t sI2c1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
-static void i2c1_gpio_inits(void)
+static void i2c1_gpio_init(void)
 {
 	GPIO_Handle_t i2c_pins;
 
@@ -85,7 +85,7 @@ static void i2c1_gpio_inits(void)
 	(void)GPIO_Init(&i2c_pins);
 }
 
-static void i2c1_inits(void)
+static void i2c1_init(void)
 {
 	sI2c1Handle.i2c_regs = I2C1;
 	sI2c1Handle.config.ack_control = I2C_ACK_ENABLE;
@@ -96,7 +96,7 @@ static void i2c1_inits(void)
 	(void)I2C_Init(&sI2c1Handle);
 }
 
-static void button_gpio_inits(void)
+static void button_gpio_init(void)
 {
 	GPIO_Handle_t button_gpio;
 
@@ -242,13 +242,13 @@ int main(void)
 	uint8_t command_index = 0U;
 
 	//1. the button raises EXTI15_10 on the falling edge, main only runs the command
-	button_gpio_inits();
+	button_gpio_init();
 
 	//2. route PB8/PB9 to I2C1 SCL/SDA
-	i2c1_gpio_inits();
+	i2c1_gpio_init();
 
 	//3. program CCR/TRISE/OAR1 while PE is still cleared
-	i2c1_inits();
+	i2c1_init();
 
 	//4. set PE: the bus can be taken from here on
 	(void)I2C_PeripheralControl(I2C1, ENABLE);

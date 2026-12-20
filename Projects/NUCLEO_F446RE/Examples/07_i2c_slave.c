@@ -106,7 +106,7 @@ static void delay(void)
 }
 
 /* @brief Routes PB8/PB9 to I2C1 SCL/SDA, identical wiring to the master demos. */
-static void i2c1_gpio_inits(void)
+static void i2c1_gpio_init(void)
 {
 	GPIO_Handle_t i2c_pins;
 
@@ -143,7 +143,7 @@ static void slave_led_init(void)
 }
 
 /* @brief Programs OAR1/CCR/TRISE for slave operation while PE is still cleared. */
-static void i2c1_inits(void)
+static void i2c1_init(void)
 {
 	sI2c1Handle.i2c_regs = I2C1;
 	sI2c1Handle.config.ack_control = I2C_ACK_ENABLE;
@@ -296,10 +296,10 @@ int main(void)
 	slave_led_init();
 
 	//2. route PB8/PB9 to I2C1 SCL/SDA
-	i2c1_gpio_inits();
+	i2c1_gpio_init();
 
 	//3. program OAR1/CCR/TRISE while PE is still cleared
-	i2c1_inits();
+	i2c1_init();
 
 	//4. enable the I2C1 event and error interrupt lines before the peripheral
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_I2C1_EV, ENABLE);

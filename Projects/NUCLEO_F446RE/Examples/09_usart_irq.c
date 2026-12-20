@@ -94,7 +94,7 @@ static void seconds_to_string(uint32_t total, char *buf)
 }
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-static void usart1_gpio_inits(void)
+static void usart1_gpio_init(void)
 {
 	GPIO_Handle_t usart_pins;
 
@@ -115,7 +115,7 @@ static void usart1_gpio_inits(void)
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-static void usart1_inits(void)
+static void usart1_init(void)
 {
 	sUsart1Handle.usart_regs = USART1;
 	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
@@ -152,10 +152,10 @@ int main(void)
 	static char beacon[UPTIME_STR_MAX + 16U];
 
 	//1. route PA9/PA10 to USART1 TX/RX
-	usart1_gpio_inits();
+	usart1_gpio_init();
 
 	//2. program CR1/CR2/CR3/BRR while UE is still clear
-	usart1_inits();
+	usart1_init();
 
 	//3. enable the USART1 interrupt line before the peripheral starts raising it
 	usart1_irq_config();

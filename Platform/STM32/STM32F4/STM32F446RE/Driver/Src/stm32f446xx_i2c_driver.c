@@ -27,7 +27,7 @@ static Status_t i2c_wait_addr(I2C_Handle_t *pI2CHandle);
 
 /* One entry per instance: I2C1, I2C2 and I2C3 all hang on APB1 */
 
-static const PeriClock_t I2C_ClockTable[] =
+static const PeriClock_t sI2cClockTable[] =
 {
 	{ I2C1, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_I2C1EN, RCC_APB1RSTR_I2C1RST },
 	{ I2C2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_I2C2EN, RCC_APB1RSTR_I2C2RST },
@@ -42,7 +42,7 @@ Status_t I2C_PeriClockControl(I2C_RegDef_t *pI2Cx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(I2C_ClockTable, pI2Cx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sI2cClockTable, pI2Cx, EnorDi);
 }
 
 Status_t I2C_Init(I2C_Handle_t *pI2CHandle)
@@ -216,7 +216,7 @@ Status_t I2C_DeInit(I2C_RegDef_t *pI2Cx)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(I2C_ClockTable, pI2Cx);
+	return PERIPH_RESET(sI2cClockTable, pI2Cx);
 }
 
 Status_t I2C_PeripheralControl(I2C_RegDef_t *pI2Cx, uint8_t EnOrDi)
@@ -1129,9 +1129,9 @@ static bool i2c_instance_valid(const I2C_RegDef_t *pI2Cx)
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(I2C_ClockTable) / sizeof(I2C_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sI2cClockTable) / sizeof(sI2cClockTable[0])); i++)
 	{
-		if (pI2Cx == (const I2C_RegDef_t *)I2C_ClockTable[i].pPeriph)
+		if (pI2Cx == (const I2C_RegDef_t *)sI2cClockTable[i].pPeriph)
 		{
 			return true;
 		}

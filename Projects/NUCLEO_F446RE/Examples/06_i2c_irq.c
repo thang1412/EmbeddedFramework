@@ -50,10 +50,10 @@
 #define I2C_SLAVE_ADDR		0x68U
 
 // global shared variables between main code and the I2C event callback (ISR context)
-static uint8_t volatile g_button_pressed = 0;
-static uint8_t volatile g_tx_done = 0;
-static uint8_t volatile g_rx_done = 0;
-static uint8_t volatile g_i2c_error = 0;
+static uint8_t volatile sButtonPressed = 0;
+static uint8_t volatile sTxDone = 0;
+static uint8_t volatile sRxDone = 0;
+static uint8_t volatile sI2cError = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -66,7 +66,7 @@ static void delay(void)
 	}
 }
 
-static I2C_Handle_t I2C1Handle;
+static I2C_Handle_t sI2c1Handle;
 
 void EXTI15_10_IRQHandler(void);
 void I2C1_EV_IRQHandler(void);
@@ -94,13 +94,13 @@ static void I2C1_GPIOInits(void)
 
 static void I2C1_Inits(void)
 {
-	I2C1Handle.pI2Cx = I2C1;
-	I2C1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
-	I2C1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
-	I2C1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
-	I2C1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
+	sI2c1Handle.pI2Cx = I2C1;
+	sI2c1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
+	sI2c1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
+	sI2c1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
+	sI2c1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
 
-	(void)I2C_Init(&I2C1Handle);
+	(void)I2C_Init(&sI2c1Handle);
 }
 
 static void Button_GPIOInits(void)
@@ -146,47 +146,47 @@ static uint8_t i2c_verify_response(uint8_t ackbyte)
 /* @brief Sends the request over I2C IT and blocks until the callback reports the end. */
 static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
 {
-	g_tx_done	= 0U;
-	g_i2c_error	= 0U;
+	sTxDone		= 0U;
+	sI2cError	= 0U;
 	// keep asking until the driver accepts the start (a previous transfer must be finished)
-	while (I2C_MasterSendDataIT(&I2C1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen,
+	while (I2C_MasterSendDataIT(&sI2c1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen,
 		I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
 	}
 
-	// the ISR sets g_tx_done on I2C_EV_TX_CMPLT; an error aborts the wait so main cannot hang
-	while ((g_tx_done == 0U) && (g_i2c_error == 0U))
+	// the ISR sets sTxDone on I2C_EV_TX_CMPLT; an error aborts the wait so main cannot hang
+	while ((sTxDone == 0U) && (sI2cError == 0U))
 	{
 	}
 
-	if (g_i2c_error != 0U)
+	if (sI2cError != 0U)
 	{
-		printf("Error: write failed (err=%u)\n", g_i2c_error);
+		printf("Error: write failed (err=%u)\n", sI2cError);
 	}
 
-	return g_i2c_error;
+	return sI2cError;
 }
 
 /* @brief Receives the response over I2C IT and blocks until the callback reports the end. */
 static uint8_t i2c_read_it(uint8_t *pResponse, uint8_t RespLen)
 {
-	g_rx_done	= 0U;
-	g_i2c_error	= 0U;
+	sRxDone		= 0U;
+	sI2cError	= 0U;
 
-	while (I2C_MasterReceiveDataIT(&I2C1Handle, pResponse, RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
+	while (I2C_MasterReceiveDataIT(&sI2c1Handle, pResponse, RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
 	}
 
-	while ((g_rx_done == 0U) && (g_i2c_error == 0U))
+	while ((sRxDone == 0U) && (sI2cError == 0U))
 	{
 	}
 
-	if (g_i2c_error != 0U)
+	if (sI2cError != 0U)
 	{
-		printf("Error: read failed (err=%u)\n", g_i2c_error);
+		printf("Error: read failed (err=%u)\n", sI2cError);
 	}
 
-	return g_i2c_error;
+	return sI2cError;
 }
 
 /* @brief One command as two IT transactions: write the request, read the response. */
@@ -199,9 +199,9 @@ static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t 
 	}
 
 	//1. request transaction: START, slave address + W, the command bytes, STOP (all in the ISR)
-	g_i2c_error = 0U;
+	sI2cError = 0U;
 	i2c_write_it(pRequest, ReqLen);
-	if (g_i2c_error != 0U)
+	if (sI2cError != 0U)
 	{
 		printf("command aborted on write\n");
 		return I2C_NACK;
@@ -212,7 +212,7 @@ static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t 
 
 	//3. response transaction: START, slave address + R, the ACK/NACK and data, STOP
 	i2c_read_it(pResponse, (uint8_t)RespLen);
-	if (g_i2c_error != 0U)
+	if (sI2cError != 0U)
 	{
 		printf("command aborted on read\n");
 		return I2C_NACK;
@@ -342,7 +342,7 @@ int main(void)
 	while (1)
 	{
 		//7. the button ISR only raises the flag, the command exchange runs here in thread context
-		if (g_button_pressed)
+		if (sButtonPressed)
 		{
 			//8. one press runs one command, the index walks the set in order
 			switch (command_index)
@@ -369,7 +369,7 @@ int main(void)
 			//9. advance and wrap at the end of the command set
 			command_index = (uint8_t)((command_index + 1U) % I2C_CMD_COUNT);
 
-			g_button_pressed = 0;
+			sButtonPressed = 0;
 
 			//10. re-arm the interrupt: the ISR disables it, so one press runs one command
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, ENABLE);
@@ -382,7 +382,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// wait until the button de-bouncing is over
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 
 	// disable the interrupt: main runs the exchange and re-arms the interrupt afterwards
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, DISABLE);
@@ -391,13 +391,13 @@ void EXTI15_10_IRQHandler(void)
 /* @brief I2C1 event interrupt: SB, ADDR, BTF, TXE and RXNE are all served by the driver. */
 void I2C1_EV_IRQHandler(void)
 {
-	I2C_EV_IRQHandling(&I2C1Handle);
+	I2C_EV_IRQHandling(&sI2c1Handle);
 }
 
 /* @brief I2C1 error interrupt: BERR, ARLO, AF, OVR and TIMEOUT are served by the driver. */
 void I2C1_ER_IRQHandler(void)
 {
-	I2C_ER_IRQHandling(&I2C1Handle);
+	I2C_ER_IRQHandling(&sI2c1Handle);
 }
 
 void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
@@ -407,18 +407,18 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 	if (AppEv == I2C_EV_TX_CMPLT)
 	{
 		// the request frame finished and the driver already generated the STOP
-		g_tx_done = 1;
+		sTxDone = 1;
 	}
 	else if (AppEv == I2C_EV_RX_CMPLT)
 	{
 		// the response frame finished, so main can read the answer buffer
-		g_rx_done = 1;
+		sRxDone = 1;
 	}
 	else if (AppEv >= I2C_ERROR_BERR)
 	{
 		// any error interrupt closes the transfer in the driver; only the code is
 		// stored here, the message is printed in main context because printf is
 		// not safe inside an ISR and garbles the console output
-		g_i2c_error = AppEv;
+		sI2cError = AppEv;
 	}
 }

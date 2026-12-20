@@ -12,7 +12,7 @@
 
 /* One entry for CRC: hangs on AHB1 */
 
-static const PeriClock_t CRC_ClockTable[] =
+static const PeriClock_t sCrcClockTable[] =
 {
 	{ CRC, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_CRCEN, RCC_AHB1RSTR_CRCRST },
 };
@@ -20,7 +20,7 @@ static const PeriClock_t CRC_ClockTable[] =
 Status_t CRC_PeriClockControl(uint8_t EnorDi)
 {
 	// CRC hangs on AHB1, CRCEN is RCC_AHB1ENR bit 12
-	return PERIPH_CLOCK_CONTROL(CRC_ClockTable, CRC, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sCrcClockTable, CRC, EnorDi);
 }
 
 Status_t CRC_Reset(void)

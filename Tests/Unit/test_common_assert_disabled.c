@@ -7,14 +7,14 @@
 #include "common/common_assert.h"
 #include "common/common_types.h"
 
-static uint32_t panic_calls = 0U;
+static uint32_t sPanicCalls = 0U;
 
 /* @brief Records a panic call so the disabled assertion path can be checked. */
 void FW_Panic(const char *file, uint32_t line)
 {
 	(void)file;
 	(void)line;
-	panic_calls++;
+	sPanicCalls++;
 }
 
 /* @brief Sets the side-effect flag and returns true to prove the condition is skipped. */
@@ -33,7 +33,7 @@ int main(void)
 
 	FW_ASSERT(mark_evaluated(&evaluated));
 
-	if (evaluated || (panic_calls != 0U))
+	if (evaluated || (sPanicCalls != 0U))
 	{
 		return 1;
 	}

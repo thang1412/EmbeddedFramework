@@ -31,7 +31,7 @@
 #define MSG_COUNT		4U
 
 // global shared variable between main code and ISR
-static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile sButtonPressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -48,7 +48,7 @@ static void delay(void)
 	}
 }
 
-static USART_Handle_t USART1Handle;
+static USART_Handle_t sUsart1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
@@ -77,17 +77,17 @@ static void USART1_GPIOInits(void)
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
 static void USART1_Inits(void)
 {
-	USART1Handle.pUSARTx = USART1;
-	USART1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
-	USART1Handle.USART_Config.USART_Mode = USART_MODE_TXRX;
-	USART1Handle.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
-	USART1Handle.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
-	USART1Handle.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
-	USART1Handle.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
+	sUsart1Handle.pUSARTx = USART1;
+	sUsart1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
+	sUsart1Handle.USART_Config.USART_Mode = USART_MODE_TXRX;
+	sUsart1Handle.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
+	sUsart1Handle.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
+	sUsart1Handle.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
+	sUsart1Handle.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
 
 	// USART_Init programs CR1/CR2/CR3 and BRR and reports a refused baud rate; this demo has
 	// nothing to fall back to, so the status is dropped on purpose
-	(void)USART_Init(&USART1Handle);
+	(void)USART_Init(&sUsart1Handle);
 }
 
 static void Button_GPIOInits(void)
@@ -115,8 +115,8 @@ static void usart_send_line(const char *msg)
 
 	// both sends wait for TXE and TC under USART_TIMEOUT_LOOPS, so a dead line reports instead
 	// of hanging the demo
-	if ((USART_SendData(&USART1Handle, (uint8_t *)(uintptr_t)msg, len) != STATUS_OK) ||
-			(USART_SendData(&USART1Handle, (uint8_t *)"\r\n", 2U) != STATUS_OK))
+	if ((USART_SendData(&sUsart1Handle, (uint8_t *)(uintptr_t)msg, len) != STATUS_OK) ||
+			(USART_SendData(&sUsart1Handle, (uint8_t *)"\r\n", 2U) != STATUS_OK))
 	{
 		printf("usart1: transmit timed out\n");
 	}
@@ -161,7 +161,7 @@ int main(void)
 	while (1)
 	{
 		//5. the ISR only raises the flag, the send runs here in thread context
-		if (g_button_pressed)
+		if (sButtonPressed)
 		{
 			//6. one press sends one message, the index walks the set in order
 			usart_send_line(messages[msg_index]);
@@ -169,7 +169,7 @@ int main(void)
 			//7. advance and wrap at the end of the message set
 			msg_index = (uint8_t)((msg_index + 1U) % MSG_COUNT);
 
-			g_button_pressed = 0;
+			sButtonPressed = 0;
 
 			//8. re-arm the interrupt: the ISR disables it, so one press sends one message
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, ENABLE);
@@ -182,7 +182,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// wait until the button de-bouncing is over
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 
 	// disable the interrupt: main runs the send and re-arms the interrupt afterwards
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, DISABLE);

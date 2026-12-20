@@ -52,7 +52,7 @@
 #define SPI_LINK_STAGE		2
 
 // global shared variable between main code and ISR
-static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile sButtonPressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -350,7 +350,7 @@ int main(void)
 	while(1)
 	{
 		//1. the ISR only raises the flag, the command exchange runs here in the thread context
-		if(g_button_pressed)
+		if(sButtonPressed)
 		{
 			//2. one press runs one command, the index walks the set in order
 			switch (command_index)
@@ -377,7 +377,7 @@ int main(void)
 			//3. advance and wrap at the end of the command set
 			command_index = (uint8_t)((command_index + 1U) % SPI_CMD_COUNT);
 
-			g_button_pressed = 0;
+			sButtonPressed = 0;
 
 			//4. re-arm the interrupt: the ISR disables it, so one press runs one command
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
@@ -390,7 +390,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// wait until the button de-bouncing is over
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 
 	// disable the interrupt: main runs the exchange and re-arms the interrupt afterwards
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,DISABLE);

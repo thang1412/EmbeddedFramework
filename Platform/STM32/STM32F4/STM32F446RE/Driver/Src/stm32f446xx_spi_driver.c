@@ -20,7 +20,7 @@ static void spi_notify(SPI_Handle_t *pSPIHandle, uint8_t AppEv);
 
 /* One entry per instance: SPI1 and SPI4 hang on APB2, SPI2 and SPI3 on APB1 */
 
-static const PeriClock_t SPI_ClockTable[] =
+static const PeriClock_t sSpiClockTable[] =
 {
 	{ SPI1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_SPI1EN, RCC_APB2RSTR_SPI1RST },
 	{ SPI2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_SPI2EN, RCC_APB1RSTR_SPI2RST },
@@ -36,7 +36,7 @@ Status_t SPI_PeriClockControl(SPI_RegDef_t *pSPIx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(SPI_ClockTable, pSPIx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sSpiClockTable, pSPIx, EnorDi);
 }
 
 Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
@@ -179,7 +179,7 @@ Status_t SPI_DeInit(SPI_RegDef_t *pSPIx)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(SPI_ClockTable, pSPIx);
+	return PERIPH_RESET(sSpiClockTable, pSPIx);
 }
 
 Status_t SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EnOrDi)
@@ -665,9 +665,9 @@ static bool spi_instance_valid(const SPI_RegDef_t *pSPIx)
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(SPI_ClockTable) / sizeof(SPI_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sSpiClockTable) / sizeof(sSpiClockTable[0])); i++)
 	{
-		if (pSPIx == (const SPI_RegDef_t *)SPI_ClockTable[i].pPeriph)
+		if (pSPIx == (const SPI_RegDef_t *)sSpiClockTable[i].pPeriph)
 		{
 			return true;
 		}

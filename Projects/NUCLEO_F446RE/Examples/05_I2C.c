@@ -48,7 +48,7 @@
 #define I2C_SLAVE_ADDR		0x68U
 
 // global shared variable between main code and ISR
-static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile sButtonPressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -61,7 +61,7 @@ static void delay(void)
 	}
 }
 
-static I2C_Handle_t I2C1Handle;
+static I2C_Handle_t sI2c1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
@@ -87,13 +87,13 @@ static void I2C1_GPIOInits(void)
 
 static void I2C1_Inits(void)
 {
-	I2C1Handle.pI2Cx = I2C1;
-	I2C1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
-	I2C1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
-	I2C1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
-	I2C1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
+	sI2c1Handle.pI2Cx = I2C1;
+	sI2c1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
+	sI2c1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
+	sI2c1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
+	sI2c1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
 
-	(void)I2C_Init(&I2C1Handle);
+	(void)I2C_Init(&sI2c1Handle);
 }
 
 static void Button_GPIOInits(void)
@@ -135,10 +135,10 @@ static uint8_t i2c_command(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *pR
 	}
 
 	//1. request transaction: START, slave address + W, the command bytes, STOP
-	I2C_MasterSendData(&I2C1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
+	I2C_MasterSendData(&sI2c1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
 
 	//2. response transaction: START, slave address + R, the ACK/NACK and data, STOP
-	I2C_MasterReceiveData(&I2C1Handle, pResponse, (uint8_t)RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
+	I2C_MasterReceiveData(&sI2c1Handle, pResponse, (uint8_t)RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR);
 
 	//3. dump the raw bytes of the answer, then report what the first one is
 	printf("response(%u):", (unsigned)RespLen);
@@ -258,7 +258,7 @@ int main(void)
 	while (1)
 	{
 		//5. the ISR only raises the flag, the command exchange runs here in thread context
-		if (g_button_pressed)
+		if (sButtonPressed)
 		{
 			//6. one press runs one command, the index walks the set in order
 			switch (command_index)
@@ -285,7 +285,7 @@ int main(void)
 			//7. advance and wrap at the end of the command set
 			command_index = (uint8_t)((command_index + 1U) % I2C_CMD_COUNT);
 
-			g_button_pressed = 0;
+			sButtonPressed = 0;
 
 			//8. re-arm the interrupt: the ISR disables it, so one press runs one command
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, ENABLE);
@@ -298,7 +298,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// 200 ms: let the contact bounce settle before the pending edge is read
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// acknowledge EXTI, or the same edge re-enters at once
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 	// mask the line until main has served this press, so a bounce cannot queue another
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, DISABLE);
 }

@@ -8,7 +8,7 @@
 
 /* One entry for PWR: hangs on APB1 */
 
-static const PeriClock_t PWR_ClockTable[] =
+static const PeriClock_t sPwrClockTable[] =
 {
 	{ PWR, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_PWR, RCC_APB1RSTR_PWRRST },
 };
@@ -16,7 +16,7 @@ static const PeriClock_t PWR_ClockTable[] =
 Status_t PWR_PeriClockControl(uint8_t EnorDi)
 {
 	// PWR hangs on APB1. PWREN is RCC_APB1ENR bit 28.
-	return PERIPH_CLOCK_CONTROL(PWR_ClockTable, PWR, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sPwrClockTable, PWR, EnorDi);
 }
 
 /* Regulator control */

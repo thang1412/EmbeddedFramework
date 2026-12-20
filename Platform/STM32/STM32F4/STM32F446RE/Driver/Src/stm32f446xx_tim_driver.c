@@ -23,7 +23,7 @@ static uint32_t tim_period_max(const TIM_RegDef_t *pTIMx);
 static void tim_notify(TIM_Handle_t *pTIMHandle, uint8_t Event, uint8_t Channel);
 
 /* One entry per instance: TIM1 and TIM8 to TIM11 hang on APB2, the rest on APB1 */
-static const PeriClock_t TIM_ClockTable[] =
+static const PeriClock_t sTimClockTable[] =
 {
 	{ TIM1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_TIM1EN, RCC_APB2RSTR_TIM1RST },
 	{ TIM2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_TIM2EN, RCC_APB1RSTR_TIM2RST },
@@ -48,7 +48,7 @@ Status_t TIM_PeriClockControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(TIM_ClockTable, pTIMx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sTimClockTable, pTIMx, EnorDi);
 }
 
 Status_t TIM_Init(TIM_Handle_t *pTIMHandle)
@@ -116,7 +116,7 @@ Status_t TIM_DeInit(TIM_RegDef_t *pTIMx)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(TIM_ClockTable, pTIMx);
+	return PERIPH_RESET(sTimClockTable, pTIMx);
 }
 
 Status_t TIM_SetPrescaler(TIM_RegDef_t *pTIMx, uint32_t Prescaler)
@@ -628,9 +628,9 @@ static bool tim_instance_valid(const TIM_RegDef_t *pTIMx)
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(TIM_ClockTable) / sizeof(TIM_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sTimClockTable) / sizeof(sTimClockTable[0])); i++)
 	{
-		if (pTIMx == (const TIM_RegDef_t *)TIM_ClockTable[i].pPeriph)
+		if (pTIMx == (const TIM_RegDef_t *)sTimClockTable[i].pPeriph)
 		{
 			return true;
 		}

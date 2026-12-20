@@ -23,10 +23,10 @@
 #define STM32F4_GPIO_PORT_COUNT		8U
 
 /*
- * @stm32f4_gpio_port_table
+ * @sGpioPortTable
  * Maps portable port IDs to STM32 port base addresses.
  */
-static GPIO_RegDef_t *stm32f4_gpio_port_table[STM32F4_GPIO_PORT_COUNT] =
+static GPIO_RegDef_t *sGpioPortTable[STM32F4_GPIO_PORT_COUNT] =
 {
 	GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH
 };
@@ -382,7 +382,7 @@ FW_Status_t STM32F4_GPIO_ContextInit(STM32F4_GPIO_Context_t *ctx,
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	ctx->port = stm32f4_gpio_port_table[port_id];
+	ctx->port = sGpioPortTable[port_id];
 	ctx->port_id = port_id;
 	ctx->clock_enabled = false;
 
@@ -399,5 +399,5 @@ GPIO_RegDef_t *STM32F4_GPIO_PortBase(STM32F4_GPIO_PortId_t port_id)
 		return NULL;
 	}
 
-	return stm32f4_gpio_port_table[port_id];
+	return sGpioPortTable[port_id];
 }

@@ -10,7 +10,7 @@
 
 /* One entry per DMA instance: DMA1 on AHB1, DMA2 on AHB1 */
 
-static const PeriClock_t DMA_ClockTable[] =
+static const PeriClock_t sDmaClockTable[] =
 {
 	{ DMA1, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_DMA1EN, RCC_AHB1RSTR_DMA1RST },
 	{ DMA2, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_DMA2EN, RCC_AHB1RSTR_DMA2RST },
@@ -29,28 +29,28 @@ Status_t DMA_PeriClockControl(DMA_RegDef_t *pDMAx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(DMA_ClockTable, pDMAx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sDmaClockTable, pDMAx, EnorDi);
 }
 
 /* Which status register holds a given stream's flags: 0 = LISR, 1 = HISR */
 
-static const uint8_t DMA_StreamISR[8] = { 0, 0, 0, 0, 1, 1, 1, 1 };
+static const uint8_t sDmaStreamIsr[8] = { 0, 0, 0, 0, 1, 1, 1, 1 };
 
 /* Flag bit positions inside LISR/HISR per stream */
 
-static const uint32_t DMA_TCIF[8] = { DMA_FLAG_TCIF0, DMA_FLAG_TCIF1, DMA_FLAG_TCIF2, DMA_FLAG_TCIF3,
+static const uint32_t sDmaTcFlags[8] = { DMA_FLAG_TCIF0, DMA_FLAG_TCIF1, DMA_FLAG_TCIF2, DMA_FLAG_TCIF3,
 										DMA_FLAG_TCIF4, DMA_FLAG_TCIF5, DMA_FLAG_TCIF6, DMA_FLAG_TCIF7 };
 
-static const uint32_t DMA_HTIF[8] = { DMA_FLAG_HTIF0, DMA_FLAG_HTIF1, DMA_FLAG_HTIF2, DMA_FLAG_HTIF3,
+static const uint32_t sDmaHtFlags[8] = { DMA_FLAG_HTIF0, DMA_FLAG_HTIF1, DMA_FLAG_HTIF2, DMA_FLAG_HTIF3,
 										DMA_FLAG_HTIF4, DMA_FLAG_HTIF5, DMA_FLAG_HTIF6, DMA_FLAG_HTIF7 };
 
-static const uint32_t DMA_TEIF[8] = { DMA_FLAG_TEIF0, DMA_FLAG_TEIF1, DMA_FLAG_TEIF2, DMA_FLAG_TEIF3,
+static const uint32_t sDmaTeFlags[8] = { DMA_FLAG_TEIF0, DMA_FLAG_TEIF1, DMA_FLAG_TEIF2, DMA_FLAG_TEIF3,
 										DMA_FLAG_TEIF4, DMA_FLAG_TEIF5, DMA_FLAG_TEIF6, DMA_FLAG_TEIF7 };
 
-static const uint32_t DMA_DMEIF[8] = { DMA_FLAG_DMEIF0, DMA_FLAG_DMEIF1, DMA_FLAG_DMEIF2, DMA_FLAG_DMEIF3,
+static const uint32_t sDmaDmeFlags[8] = { DMA_FLAG_DMEIF0, DMA_FLAG_DMEIF1, DMA_FLAG_DMEIF2, DMA_FLAG_DMEIF3,
 										DMA_FLAG_DMEIF4, DMA_FLAG_DMEIF5, DMA_FLAG_DMEIF6, DMA_FLAG_DMEIF7 };
 
-static const uint32_t DMA_FEIF[8] = { DMA_FLAG_FEIF0, DMA_FLAG_FEIF1, DMA_FLAG_FEIF2, DMA_FLAG_FEIF3,
+static const uint32_t sDmaFeFlags[8] = { DMA_FLAG_FEIF0, DMA_FLAG_FEIF1, DMA_FLAG_FEIF2, DMA_FLAG_FEIF3,
 										DMA_FLAG_FEIF4, DMA_FLAG_FEIF5, DMA_FLAG_FEIF6, DMA_FLAG_FEIF7 };
 
 Status_t DMA_Init(DMA_Handle_t *pDMAHandle)
@@ -349,7 +349,7 @@ void DMA_IRQHandling(DMA_Handle_t *pDMAHandle)
 		return;
 	}
 
-	uint8_t isrIndex = DMA_StreamISR[pDMAHandle->StreamNumber];
+	uint8_t isrIndex = sDmaStreamIsr[pDMAHandle->StreamNumber];
 	__vo uint32_t *pISR = (isrIndex == 0) ? &pDMAHandle->pDMAx->LISR : &pDMAHandle->pDMAx->HISR;
 
 	// One snapshot of the status register, so the three tests below read the same instant and a
@@ -357,42 +357,42 @@ void DMA_IRQHandling(DMA_Handle_t *pDMAHandle)
 	uint32_t isr = *pISR;
 
 	// half transfer
-	if ((isr & DMA_HTIF[pDMAHandle->StreamNumber]) != 0U)
+	if ((isr & sDmaHtFlags[pDMAHandle->StreamNumber]) != 0U)
 	{
 		(void)DMA_ClearFlag(pDMAHandle->pDMAx, (uint8_t)pDMAHandle->StreamNumber,
-			DMA_HTIF[pDMAHandle->StreamNumber]);
+			sDmaHtFlags[pDMAHandle->StreamNumber]);
 		dma_notify(pDMAHandle, DMA_EVENT_HALF_COMPLETE);
 	}
 
 	// transfer complete
-	if ((isr & DMA_TCIF[pDMAHandle->StreamNumber]) != 0U)
+	if ((isr & sDmaTcFlags[pDMAHandle->StreamNumber]) != 0U)
 	{
 		(void)DMA_ClearFlag(pDMAHandle->pDMAx, (uint8_t)pDMAHandle->StreamNumber,
-			DMA_TCIF[pDMAHandle->StreamNumber]);
+			sDmaTcFlags[pDMAHandle->StreamNumber]);
 		dma_notify(pDMAHandle, DMA_EVENT_COMPLETE);
 	}
 
 	// transfer error
-	if ((isr & DMA_TEIF[pDMAHandle->StreamNumber]) != 0U)
+	if ((isr & sDmaTeFlags[pDMAHandle->StreamNumber]) != 0U)
 	{
 		(void)DMA_ClearFlag(pDMAHandle->pDMAx, (uint8_t)pDMAHandle->StreamNumber,
-			DMA_TEIF[pDMAHandle->StreamNumber]);
+			sDmaTeFlags[pDMAHandle->StreamNumber]);
 		dma_notify(pDMAHandle, DMA_EVENT_ERROR);
 	}
 
 	// direct-mode error
-	if ((isr & DMA_DMEIF[pDMAHandle->StreamNumber]) != 0U)
+	if ((isr & sDmaDmeFlags[pDMAHandle->StreamNumber]) != 0U)
 	{
 		(void)DMA_ClearFlag(pDMAHandle->pDMAx, (uint8_t)pDMAHandle->StreamNumber,
-			DMA_DMEIF[pDMAHandle->StreamNumber]);
+			sDmaDmeFlags[pDMAHandle->StreamNumber]);
 		dma_notify(pDMAHandle, DMA_EVENT_ERROR);
 	}
 
 	// FIFO error, armed only while the FIFO is enabled
-	if ((isr & DMA_FEIF[pDMAHandle->StreamNumber]) != 0U)
+	if ((isr & sDmaFeFlags[pDMAHandle->StreamNumber]) != 0U)
 	{
 		(void)DMA_ClearFlag(pDMAHandle->pDMAx, (uint8_t)pDMAHandle->StreamNumber,
-			DMA_FEIF[pDMAHandle->StreamNumber]);
+			sDmaFeFlags[pDMAHandle->StreamNumber]);
 		dma_notify(pDMAHandle, DMA_EVENT_ERROR);
 	}
 }
@@ -474,8 +474,8 @@ static bool dma_handle_valid(const DMA_Handle_t *pDMAHandle)
 /* @brief Returns the combined flag bits of one stream inside LISR/HISR. */
 static uint32_t dma_stream_flag_mask(uint8_t StreamNumber)
 {
-	return DMA_TCIF[StreamNumber] | DMA_HTIF[StreamNumber] | DMA_TEIF[StreamNumber] |
-		DMA_DMEIF[StreamNumber] | DMA_FEIF[StreamNumber];
+	return sDmaTcFlags[StreamNumber] | sDmaHtFlags[StreamNumber] | sDmaTeFlags[StreamNumber] |
+		sDmaDmeFlags[StreamNumber] | sDmaFeFlags[StreamNumber];
 }
 
 /* @brief Dispatches one DMA event to the registered callback or the weak fallback. */

@@ -12,15 +12,15 @@
 FW_STATIC_ASSERT(sizeof(uint32_t) == 4U, "uint32_t must be 4 bytes");
 FW_STATIC_ASSERT(sizeof(uint16_t) == 2U, "uint16_t must be 2 bytes");
 
-static uint32_t panic_calls = 0U;
-static const char *panic_file = NULL;
-static uint32_t panic_line = 0U;
+static uint32_t sPanicCalls = 0U;
+static const char *sPanicFile = NULL;
+static uint32_t sPanicLine = 0U;
 
 void FW_Panic(const char *file, uint32_t line)
 {
-	panic_calls++;
-	panic_file = file;
-	panic_line = line;
+	sPanicCalls++;
+	sPanicFile = file;
+	sPanicLine = line;
 }
 
 int main(void)
@@ -39,18 +39,18 @@ int main(void)
 	}
 
 	FW_ASSERT(true);
-	if (panic_calls != 0U)
+	if (sPanicCalls != 0U)
 	{
 		return 3;
 	}
 
 	FW_ASSERT(false);
-	if (panic_calls != 1U)
+	if (sPanicCalls != 1U)
 	{
 		return 4;
 	}
 
-	if ((panic_file == NULL) || (panic_line == 0U))
+	if ((sPanicFile == NULL) || (sPanicLine == 0U))
 	{
 		return 5;
 	}

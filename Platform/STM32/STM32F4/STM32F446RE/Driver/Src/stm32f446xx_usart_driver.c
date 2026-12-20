@@ -19,7 +19,7 @@ static void usart_read_frame(USART_Handle_t *pUSARTHandle, uint8_t *pBuffer);
 
 /* One entry per instance: USART1 and USART6 hang on APB2, the rest on APB1 */
 
-static const PeriClock_t USART_ClockTable[] =
+static const PeriClock_t sUsartClockTable[] =
 {
 	{ USART1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_USART1EN, RCC_APB2RSTR_USART1RST },
 	{ USART2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_USART2EN, RCC_APB1RSTR_USART2RST },
@@ -37,7 +37,7 @@ Status_t USART_PeriClockControl(USART_RegDef_t *pUSARTx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(USART_ClockTable, pUSARTx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sUsartClockTable, pUSARTx, EnorDi);
 }
 
 Status_t USART_Init(USART_Handle_t *pUSARTHandle)
@@ -166,7 +166,7 @@ Status_t USART_DeInit(USART_RegDef_t *pUSARTx)
 
 	// the reset leaves every register of the instance at its reset value; the clock enable is
 	// left as the application set it, see USART_PeriClockControl
-	return PERIPH_RESET(USART_ClockTable, pUSARTx);
+	return PERIPH_RESET(sUsartClockTable, pUSARTx);
 }
 
 Status_t USART_ComputeBRR(uint32_t PclkHz, uint32_t BaudRate, uint8_t OVER8, uint32_t *pBRR)
@@ -982,9 +982,9 @@ static bool usart_instance_valid(const USART_RegDef_t *pUSARTx)
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(USART_ClockTable) / sizeof(USART_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sUsartClockTable) / sizeof(sUsartClockTable[0])); i++)
 	{
-		if (pUSARTx == (const USART_RegDef_t *)USART_ClockTable[i].pPeriph)
+		if (pUSARTx == (const USART_RegDef_t *)sUsartClockTable[i].pPeriph)
 		{
 			return true;
 		}

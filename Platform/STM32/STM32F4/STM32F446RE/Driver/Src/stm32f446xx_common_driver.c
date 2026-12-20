@@ -394,13 +394,13 @@ Status_t ModifyField(__vo uint32_t *pReg, uint32_t Pos, uint32_t Width, uint32_t
 
 /* Nesting counter: an outer section stays masked until the matching number of exits. */
 
-static uint32_t g_CriticalSectionNesting = 0U;
+static uint32_t sCriticalSectionNesting = 0U;
 
 /* A host build has no PRIMASK register, so the mask state lives in this variable instead */
 
 #if !defined(__arm__)
 
-static uint32_t g_HostPrimask = 0U;
+static uint32_t sHostPrimask = 0U;
 
 #endif
 
@@ -417,15 +417,15 @@ uint32_t Driver_EnterCriticalSection(void)
 #else
 
 	// no PRIMASK on the host: report the state this module keeps and then mask
-	primask = g_HostPrimask;
-	g_HostPrimask = 1U;
+	primask = sHostPrimask;
+	sHostPrimask = 1U;
 
 #endif
 
 	if (primask == 0U)
 	{
 		// interrupts were enabled: this level really masks them
-		g_CriticalSectionNesting++;
+		sCriticalSectionNesting++;
 	}
 
 	return primask;
@@ -434,14 +434,14 @@ uint32_t Driver_EnterCriticalSection(void)
 void Driver_ExitCriticalSection(uint32_t Primask)
 {
 	// only the outermost matching exit unmasks; inner levels keep PRIMASK set
-	if ((Primask == 0U) && (g_CriticalSectionNesting > 0U))
+	if ((Primask == 0U) && (sCriticalSectionNesting > 0U))
 	{
-		g_CriticalSectionNesting--;
+		sCriticalSectionNesting--;
 	}
 
 	// a section entered while interrupts were already disabled leaves them disabled: unmasking
 	// here would re-enable an interrupt the caller had masked before Driver_EnterCriticalSection
-	if ((Primask == 0U) && (g_CriticalSectionNesting == 0U))
+	if ((Primask == 0U) && (sCriticalSectionNesting == 0U))
 	{
 #if defined(__arm__)
 
@@ -449,7 +449,7 @@ void Driver_ExitCriticalSection(uint32_t Primask)
 
 #else
 
-		g_HostPrimask = 0U;
+		sHostPrimask = 0U;
 
 #endif
 	}

@@ -19,10 +19,10 @@ typedef struct
 	void				*user_context;
 } GPIO_IRQCallbackEntry_t;
 
-static GPIO_IRQCallbackEntry_t GPIO_IRQCallbackTable[GPIO_PIN_NO_15 + 1U];
+static GPIO_IRQCallbackEntry_t sGpioIrqCallbackTable[GPIO_PIN_NO_15 + 1U];
 
 /* One entry per port: base address, AHB1 clock enable register and bit, AHB1 reset bit */
-static const PeriClock_t GPIO_ClockTable[] =
+static const PeriClock_t sGpioClockTable[] =
 {
 	{ GPIOA, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOAEN, RCC_AHB1RSTR_GPIOARST },
 	{ GPIOB, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOBEN, RCC_AHB1RSTR_GPIOBRST },
@@ -53,7 +53,7 @@ Status_t GPIO_PeriClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(GPIO_ClockTable, pGPIOx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sGpioClockTable, pGPIOx, EnorDi);
 }
 
 Status_t GPIO_Init(GPIO_Handle_t *pGPIOHandle)
@@ -125,7 +125,7 @@ Status_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx)
 	}
 
 	// Pulse the port reset bit so every port register returns to its reset value.
-	ret = PERIPH_RESET(GPIO_ClockTable, pGPIOx);
+	ret = PERIPH_RESET(sGpioClockTable, pGPIOx);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -216,9 +216,9 @@ void GPIO_DeInitAll(void)
 {
 	uint32_t i;
 
-	for (i = 0U; i < (sizeof(GPIO_ClockTable) / sizeof(GPIO_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sGpioClockTable) / sizeof(sGpioClockTable[0])); i++)
 	{
-		(void)GPIO_DeInit((GPIO_RegDef_t *)GPIO_ClockTable[i].pPeriph);
+		(void)GPIO_DeInit((GPIO_RegDef_t *)sGpioClockTable[i].pPeriph);
 	}
 
 	for (i = 0U; i <= GPIO_PIN_NO_15; i++)
@@ -711,8 +711,8 @@ Status_t GPIO_IRQHandling(uint8_t PinNumber)
 	EXTI->PR = (1U << PinNumber);
 
 	primask = Driver_EnterCriticalSection();
-	callback = GPIO_IRQCallbackTable[PinNumber].callback;
-	user_context = GPIO_IRQCallbackTable[PinNumber].user_context;
+	callback = sGpioIrqCallbackTable[PinNumber].callback;
+	user_context = sGpioIrqCallbackTable[PinNumber].user_context;
 	Driver_ExitCriticalSection(primask);
 
 	if (callback != NULL)
@@ -743,8 +743,8 @@ Status_t GPIO_RegisterIRQCallback(uint8_t PinNumber, GPIO_IRQCallback_t pCallbac
 	}
 
 	primask = Driver_EnterCriticalSection();
-	GPIO_IRQCallbackTable[PinNumber].callback = pCallback;
-	GPIO_IRQCallbackTable[PinNumber].user_context = (pCallback != NULL) ? pUserContext : NULL;
+	sGpioIrqCallbackTable[PinNumber].callback = pCallback;
+	sGpioIrqCallbackTable[PinNumber].user_context = (pCallback != NULL) ? pUserContext : NULL;
 	Driver_ExitCriticalSection(primask);
 
 	return STATUS_OK;
@@ -772,7 +772,7 @@ uint8_t GPIO_IsClockEnabled(GPIO_RegDef_t *pGPIOx)
 		return 0U;
 	}
 
-	return PERIPH_IS_CLOCK_ENABLED(GPIO_ClockTable, pGPIOx);
+	return PERIPH_IS_CLOCK_ENABLED(sGpioClockTable, pGPIOx);
 }
 
 uint8_t GPIO_GetExtiIrqNumber(uint8_t PinNumber)
@@ -965,7 +965,7 @@ static void gpio_callback_clear(uint8_t PinNumber)
 	}
 
 	primask = Driver_EnterCriticalSection();
-	GPIO_IRQCallbackTable[PinNumber].callback = NULL;
-	GPIO_IRQCallbackTable[PinNumber].user_context = NULL;
+	sGpioIrqCallbackTable[PinNumber].callback = NULL;
+	sGpioIrqCallbackTable[PinNumber].user_context = NULL;
 	Driver_ExitCriticalSection(primask);
 }

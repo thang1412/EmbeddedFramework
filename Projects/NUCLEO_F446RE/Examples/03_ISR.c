@@ -8,9 +8,9 @@
 #include <stdio.h>
 
 // shared with the EXTI ISR, so it has to be volatile
-static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile sButtonPressed = 0;
 
-static uint32_t g_button_press_count =0;
+static uint32_t sButtonPressCount =0;
 
 static void delay(void)
 {
@@ -46,12 +46,12 @@ int main(void)
 	(void)GPIO_PinWrite(GPIOA,GPIO_PIN_NO_5,GPIO_PIN_RESET);
 	while (1)
 	{
-		if (g_button_pressed)
+		if (sButtonPressed)
 		{
 			(void)GPIO_PinToggle(GPIOA,GPIO_PIN_NO_5);
-			g_button_press_count++;
-			printf("Button is pressed : %lu\n", (unsigned long)g_button_press_count);
-			g_button_pressed = 0;
+			sButtonPressCount++;
+			printf("Button is pressed : %lu\n", (unsigned long)sButtonPressCount);
+			sButtonPressed = 0;
 			// re-arm the line only after the flag is cleared, so one press gives one toggle
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
 		}
@@ -63,7 +63,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// 200 ms: let the contact bounce settle before the pending edge is read
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// acknowledge EXTI, or the same edge re-enters at once
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 	// mask the line until main has served this press, so a bounce cannot queue another
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,DISABLE);
 }

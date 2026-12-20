@@ -69,30 +69,30 @@
 #define I2C_LEN_ID_READ			1U
 
 // request frame, filled byte by byte while the master writes
-static uint8_t g_rx_buf[I2C_FRAME_MAX];
+static uint8_t sRxBuffer[I2C_FRAME_MAX];
 
 // answer frame, built on I2C_EV_STOP and served on I2C_EV_DATA_REQ
-static uint8_t g_tx_buf[I2C_FRAME_MAX];
+static uint8_t sTxBuffer[I2C_FRAME_MAX];
 
 // bytes in the request so far, and total / next index of the answer
-static uint8_t volatile g_rx_len = 0U;
-static uint8_t volatile g_tx_len = 0U;
-static uint8_t volatile g_tx_idx = 0U;
+static uint8_t volatile sRxLen = 0U;
+static uint8_t volatile sTxLen = 0U;
+static uint8_t volatile sTxIndex = 0U;
 
 // command code of the frame being served, so the answer can be rebuilt if asked twice
-static uint8_t volatile g_cmd = 0U;
+static uint8_t volatile sCommand = 0U;
 
 // set on CMD_PRINT: printf is not safe inside an ISR, so main prints it instead
-static uint8_t volatile g_print_pending = 0U;
-static char g_print_buf[I2C_FRAME_MAX];
+static uint8_t volatile sPrintPending = 0U;
+static char sPrintBuffer[I2C_FRAME_MAX];
 
 // stand-in for a real sensor channel: counts up so a read shows the slave is alive
-static uint8_t volatile g_sensor_value = 0U;
+static uint8_t volatile sSensorValue = 0U;
 
 // LED state the CMD_LED_CTRL pair keeps
-static uint8_t volatile g_led_state = 0U;
+static uint8_t volatile sLedState = 0U;
 
-static I2C_Handle_t I2C1Handle;
+static I2C_Handle_t sI2c1Handle;
 
 void I2C1_EV_IRQHandler(void);
 void I2C1_ER_IRQHandler(void);
@@ -145,62 +145,62 @@ static void slave_led_init(void)
 /* @brief Programs OAR1/CCR/TRISE for slave operation while PE is still cleared. */
 static void i2c1_inits(void)
 {
-	I2C1Handle.pI2Cx = I2C1;
-	I2C1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
+	sI2c1Handle.pI2Cx = I2C1;
+	sI2c1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
 
 	// OAR1 is what makes this a slave: the address the peripheral answers on
-	I2C1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
-	I2C1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
-	I2C1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
+	sI2c1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
+	sI2c1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
+	sI2c1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
 
-	(void)I2C_Init(&I2C1Handle);
+	(void)I2C_Init(&sI2c1Handle);
 }
 
 /* @brief Appends one answer byte, dropping it instead of running past the frame buffer. */
 static void tx_push(uint8_t byte)
 {
 	// A master may ask for more bytes than the command answers; the extra ones are
-	// dropped rather than written past g_tx_buf
-	if (g_tx_len < I2C_FRAME_MAX)
+	// dropped rather than written past sTxBuffer
+	if (sTxLen < I2C_FRAME_MAX)
 	{
-		g_tx_buf[g_tx_len] = byte;
-		g_tx_len++;
+		sTxBuffer[sTxLen] = byte;
+		sTxLen++;
 	}
 }
 
 /* @brief Rewinds the answer pointer so a master that repeats the read gets byte 0 again. */
 static void tx_reset(void)
 {
-	g_tx_idx = 0U;
+	sTxIndex = 0U;
 }
 
-/* @brief Builds the answer frame for the request in g_rx_buf, and applies its side effects. */
+/* @brief Builds the answer frame for the request in sRxBuffer, and applies its side effects. */
 static void decode_and_build_response(void)
 {
 	// an empty frame means the master only addressed us without writing, nothing to answer
-	if (g_rx_len == 0U)
+	if (sRxLen == 0U)
 	{
-		g_tx_len = 0U;
+		sTxLen = 0U;
 		return;
 	}
 
-	g_cmd = g_rx_buf[0];
+	sCommand = sRxBuffer[0];
 
 	// the answer always starts with the ACK/NACK sentinel so the master can tell them apart
-	switch (g_cmd)
+	switch (sCommand)
 	{
 	case I2C_CMD_LED_CTRL:
 	{
 		// request is [cmd, pin, state]; the state is applied here, not when it is served
-		if (g_rx_len < I2C_LEN_LED_CTRL)
+		if (sRxLen < I2C_LEN_LED_CTRL)
 		{
 			tx_push(I2C_NACK);
 			break;
 		}
 
-		g_led_state = g_rx_buf[2];
+		sLedState = sRxBuffer[2];
 		GPIO_PinWrite(GPIOA, I2C_SLAVE_LED_PIN,
-							 g_led_state ? GPIO_PIN_SET : GPIO_PIN_RESET);
+							 sLedState ? GPIO_PIN_SET : GPIO_PIN_RESET);
 		tx_push(I2C_ACK);
 		break;
 	}
@@ -208,28 +208,28 @@ static void decode_and_build_response(void)
 	case I2C_CMD_SENSOR_READ:
 	{
 		// request is [cmd, pin]; the answer carries the sample behind the sentinel
-		if (g_rx_len < I2C_LEN_SENSOR_READ)
+		if (sRxLen < I2C_LEN_SENSOR_READ)
 		{
 			tx_push(I2C_NACK);
 			break;
 		}
 
 		tx_push(I2C_ACK);
-		tx_push(g_sensor_value);
+		tx_push(sSensorValue);
 		break;
 	}
 
 	case I2C_CMD_LED_READ:
 	{
 		// request is [cmd, pin]; the answer carries the LED state behind the sentinel
-		if (g_rx_len < I2C_LEN_LED_READ)
+		if (sRxLen < I2C_LEN_LED_READ)
 		{
 			tx_push(I2C_NACK);
 			break;
 		}
 
 		tx_push(I2C_ACK);
-		tx_push(g_led_state);
+		tx_push(sLedState);
 		break;
 	}
 
@@ -239,15 +239,15 @@ static void decode_and_build_response(void)
 		// against what actually arrived before the message is copied out
 		uint32_t len;
 
-		if (g_rx_len < I2C_LEN_PRINT_HEAD)
+		if (sRxLen < I2C_LEN_PRINT_HEAD)
 		{
 			tx_push(I2C_NACK);
 			break;
 		}
 
-		len = (uint32_t)g_rx_buf[1] | ((uint32_t)g_rx_buf[2] << 8);
+		len = (uint32_t)sRxBuffer[1] | ((uint32_t)sRxBuffer[2] << 8);
 		if ((len > (uint32_t)(I2C_FRAME_MAX - 1U)) ||
-			(len > (uint32_t)(g_rx_len - I2C_LEN_PRINT_HEAD)))
+			(len > (uint32_t)(sRxLen - I2C_LEN_PRINT_HEAD)))
 		{
 			tx_push(I2C_NACK);
 			break;
@@ -255,9 +255,9 @@ static void decode_and_build_response(void)
 
 		// printf is not safe in ISR context, so main prints it; the buffer is NUL
 		// terminated here because len is bounded by the array size minus one
-		memcpy(g_print_buf, &g_rx_buf[I2C_LEN_PRINT_HEAD], len);
-		g_print_buf[len] = '\0';
-		g_print_pending = 1U;
+		memcpy(sPrintBuffer, &sRxBuffer[I2C_LEN_PRINT_HEAD], len);
+		sPrintBuffer[len] = '\0';
+		sPrintPending = 1U;
 		tx_push(I2C_ACK);
 		break;
 	}
@@ -267,7 +267,7 @@ static void decode_and_build_response(void)
 		// request is [cmd] only; the answer is the sentinel plus a fixed identifier
 		static const char id[] = "STM32F446R";
 
-		if (g_rx_len < I2C_LEN_ID_READ)
+		if (sRxLen < I2C_LEN_ID_READ)
 		{
 			tx_push(I2C_NACK);
 			break;
@@ -319,14 +319,14 @@ int main(void)
 	while (1)
 	{
 		//8. printf is not safe inside an ISR, so a deferred CMD_PRINT is served here
-		if (g_print_pending)
+		if (sPrintPending)
 		{
-			printf("slave print: %s\n", g_print_buf);
-			g_print_pending = 0U;
+			printf("slave print: %s\n", sPrintBuffer);
+			sPrintPending = 0U;
 		}
 
 		//9. stand-in for a sensor sample, so a read shows the slave is alive
-		g_sensor_value++;
+		sSensorValue++;
 		delay();
 	}
 
@@ -343,10 +343,10 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 		// the master is writing: take the byte and grow the request frame
 		uint8_t byte = I2C_SlaveReceiveData(I2C1);
 
-		if (g_rx_len < I2C_FRAME_MAX)
+		if (sRxLen < I2C_FRAME_MAX)
 		{
-			g_rx_buf[g_rx_len] = byte;
-			g_rx_len++;
+			sRxBuffer[sRxLen] = byte;
+			sRxLen++;
 		}
 		break;
 	}
@@ -357,7 +357,7 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 		// build the answer, then clear the request for the next transaction
 		decode_and_build_response();
 		tx_reset();
-		g_rx_len = 0U;
+		sRxLen = 0U;
 		break;
 	}
 
@@ -365,10 +365,10 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 	{
 		// the master is reading: serve the next answer byte. Past the end of the frame
 		// there is nothing left, so the sentinel is repeated instead of stale buffer data
-		if (g_tx_idx < g_tx_len)
+		if (sTxIndex < sTxLen)
 		{
-			(void)I2C_SlaveSendData(I2C1, g_tx_buf[g_tx_idx]);
-			g_tx_idx++;
+			(void)I2C_SlaveSendData(I2C1, sTxBuffer[sTxIndex]);
+			sTxIndex++;
 		}
 		else
 		{
@@ -389,8 +389,8 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 	{
 		// BERR, ARLO, OVR and TIMEOUT are real faults; the frame is dropped so the next
 		// transaction starts from a clean request buffer
-		g_rx_len = 0U;
-		g_tx_len = 0U;
+		sRxLen = 0U;
+		sTxLen = 0U;
 		tx_reset();
 		break;
 	}
@@ -400,11 +400,11 @@ void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
 /* @brief I2C1 event interrupt: ADDR, TXE, RXNE and STOPF are all served by the driver. */
 void I2C1_EV_IRQHandler(void)
 {
-	I2C_EV_IRQHandling(&I2C1Handle);
+	I2C_EV_IRQHandling(&sI2c1Handle);
 }
 
 /* @brief I2C1 error interrupt: BERR, ARLO, AF, OVR and TIMEOUT are served by the driver. */
 void I2C1_ER_IRQHandler(void)
 {
-	I2C_ER_IRQHandling(&I2C1Handle);
+	I2C_ER_IRQHandling(&sI2c1Handle);
 }

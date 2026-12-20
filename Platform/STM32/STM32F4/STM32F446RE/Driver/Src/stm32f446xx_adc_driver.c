@@ -14,7 +14,7 @@ static void adc_notify(ADC_Handle_t *pADCHandle, uint8_t AppEv);
 
 /* One entry per instance: ADC1, ADC2 and ADC3 all hang on APB2 */
 
-static const PeriClock_t ADC_ClockTable[] =
+static const PeriClock_t sAdcClockTable[] =
 {
 	{ ADC1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_ADC1EN, RCC_APB2RSTR_ADC1RST },
 	{ ADC2, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_ADC2EN, RCC_APB2RSTR_ADC2RST },
@@ -29,7 +29,7 @@ Status_t ADC_PeriClockControl(ADC_RegDef_t *pADCx, uint8_t EnorDi)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(ADC_ClockTable, pADCx, EnorDi);
+	return PERIPH_CLOCK_CONTROL(sAdcClockTable, pADCx, EnorDi);
 }
 
 Status_t ADC_Init(ADC_Handle_t *pADCHandle)
@@ -133,7 +133,7 @@ Status_t ADC_DeInit(ADC_RegDef_t *pADCx)
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(ADC_ClockTable, pADCx);
+	return PERIPH_RESET(sAdcClockTable, pADCx);
 }
 
 Status_t ADC_PeripheralControl(ADC_RegDef_t *pADCx, uint8_t EnorDi)
@@ -590,9 +590,9 @@ static bool adc_instance_valid(const ADC_RegDef_t *pADCx)
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(ADC_ClockTable) / sizeof(ADC_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sAdcClockTable) / sizeof(sAdcClockTable[0])); i++)
 	{
-		if (pADCx == (const ADC_RegDef_t *)ADC_ClockTable[i].pPeriph)
+		if (pADCx == (const ADC_RegDef_t *)sAdcClockTable[i].pPeriph)
 		{
 			return true;
 		}

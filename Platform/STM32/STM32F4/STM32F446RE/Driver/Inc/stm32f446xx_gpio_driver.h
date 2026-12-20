@@ -115,7 +115,6 @@ typedef struct
 	GPIO_RegDef_t		*gpio_port;					// GPIO port base address (GPIOA ... GPIOH)
 	GPIO_PinConfig_t	pin_config;					// Pin configuration (mode, speed, pull, output type) to apply
 	uint8_t				reserved[2];				// explicit tail padding, not used
-
 }GPIO_Handle_t;
 
 /******************************************************************************************

@@ -4,17 +4,20 @@
  * @ingroup project_nucleo_f446re_examples
  */
 
-#include "stm32f446xx.h"
 #include <stdio.h>
+
+#include "stm32f446xx.h"
 
 // shared with the EXTI ISR, so it has to be volatile
 static uint8_t volatile sButtonPressed = 0;
 
-static uint32_t sButtonPressCount =0;
+static uint32_t sButtonPressCount = 0U;
 
 static void delay(void)
 {
-	for (uint32_t i = 0; i < 250000U; i++);
+	for (uint32_t i = 0; i < 250000U; i++)
+	{
+	}
 }
 void EXTI15_10_IRQHandler(void);
 
@@ -56,7 +59,6 @@ int main(void)
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
 		}
 	}
-
 }
 
 void EXTI15_10_IRQHandler(void)

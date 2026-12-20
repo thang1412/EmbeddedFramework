@@ -19,7 +19,6 @@ typedef struct
 	uint8_t		ack_control;				// Possible values from @ack_control
 	uint8_t		fm_duty_cycle;				// Possible values from @fm_duty_cycle
 	uint8_t		reserved;					// explicit tail padding, not used
-
 }I2C_Config_t;
 
 typedef struct I2C_Handle_t I2C_Handle_t;

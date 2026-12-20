@@ -4,9 +4,10 @@
  * @ingroup project_nucleo_f446re_examples
  */
 
-#include "stm32f446xx.h"
 #include <stdio.h>
 #include <string.h>
+
+#include "stm32f446xx.h"
 
 /*
  * USART1 interrupt-driven full-duplex demo on the virtual COM port.
@@ -200,7 +201,6 @@ int main(void)
 			}
 		}
 	}
-
 }
 
 void USART1_IRQHandler(void)

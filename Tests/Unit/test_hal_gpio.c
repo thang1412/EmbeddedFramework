@@ -8,9 +8,10 @@
  * toggle forwarding, and status propagation.
  */
 
-#include "hal/hal_gpio.h"
-#include "fake_hal_gpio.h"
 #include "common/common_status.h"
+#include "hal/hal_gpio.h"
+
+#include "fake_hal_gpio.h"
 
 static int report_fail(const char *what)
 {
@@ -38,25 +39,46 @@ static int test_dispatch_validation(void)
 
 	/* NULL handle -> INVALID_PARAM for every dispatcher. */
 	st = HAL_GPIO_Init(NULL);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("init null handle");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("init null handle");
+	}
 
 	st = HAL_GPIO_Configure(NULL, pin, &config);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("configure null handle");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("configure null handle");
+	}
 
 	st = HAL_GPIO_Configure(&handle, pin, NULL);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("configure null config");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("configure null config");
+	}
 
 	st = HAL_GPIO_Write(NULL, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("write null handle");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("write null handle");
+	}
 
 	st = HAL_GPIO_Read(NULL, pin, &state);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("read null handle");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("read null handle");
+	}
 
 	st = HAL_GPIO_Read(&handle, pin, NULL);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("read null state");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("read null state");
+	}
 
 	st = HAL_GPIO_Toggle(NULL, pin);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("toggle null handle");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("toggle null handle");
+	}
 
 	return 0;
 }
@@ -71,19 +93,34 @@ static int test_invalid_handle_missing_ops(void)
 
 	/* ops NULL -> INVALID_PARAM for all dispatchers. */
 	st = HAL_GPIO_Init(&handle);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("init null ops");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("init null ops");
+	}
 
 	st = HAL_GPIO_Configure(&handle, pin, &config);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("configure null ops");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("configure null ops");
+	}
 
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("write null ops");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("write null ops");
+	}
 
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("read null ops");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("read null ops");
+	}
 
 	st = HAL_GPIO_Toggle(&handle, pin);
-	if (st != FW_STATUS_INVALID_PARAM) return report_fail("toggle null ops");
+	if (st != FW_STATUS_INVALID_PARAM)
+	{
+		return report_fail("toggle null ops");
+	}
 
 	return 0;
 }
@@ -112,7 +149,10 @@ static int test_not_supported_null_op_fn(void)
 		return report_fail("fake_gpio_set_null_op init");
 	}
 	st = HAL_GPIO_Init(&handle);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("init null op fn");
+	if (st != FW_STATUS_NOT_SUPPORTED)
+	{
+		return report_fail("init null op fn");
+	}
 	if (fake_gpio_reset(&fake) != FW_STATUS_OK)
 	{
 		return report_fail("fake_gpio_reset");
@@ -123,7 +163,10 @@ static int test_not_supported_null_op_fn(void)
 		return report_fail("fake_gpio_set_null_op configure");
 	}
 	st = HAL_GPIO_Configure(&handle, pin, &config);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("configure null op fn");
+	if (st != FW_STATUS_NOT_SUPPORTED)
+	{
+		return report_fail("configure null op fn");
+	}
 	if (fake_gpio_reset(&fake) != FW_STATUS_OK)
 	{
 		return report_fail("fake_gpio_reset");
@@ -134,7 +177,10 @@ static int test_not_supported_null_op_fn(void)
 		return report_fail("fake_gpio_set_null_op write");
 	}
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("write null op fn");
+	if (st != FW_STATUS_NOT_SUPPORTED)
+	{
+		return report_fail("write null op fn");
+	}
 	if (fake_gpio_reset(&fake) != FW_STATUS_OK)
 	{
 		return report_fail("fake_gpio_reset");
@@ -145,7 +191,10 @@ static int test_not_supported_null_op_fn(void)
 		return report_fail("fake_gpio_set_null_op read");
 	}
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("read null op fn");
+	if (st != FW_STATUS_NOT_SUPPORTED)
+	{
+		return report_fail("read null op fn");
+	}
 	if (fake_gpio_reset(&fake) != FW_STATUS_OK)
 	{
 		return report_fail("fake_gpio_reset");
@@ -156,7 +205,10 @@ static int test_not_supported_null_op_fn(void)
 		return report_fail("fake_gpio_set_null_op toggle");
 	}
 	st = HAL_GPIO_Toggle(&handle, pin);
-	if (st != FW_STATUS_NOT_SUPPORTED) return report_fail("toggle null op fn");
+	if (st != FW_STATUS_NOT_SUPPORTED)
+	{
+		return report_fail("toggle null op fn");
+	}
 
 	return 0;
 }
@@ -189,14 +241,23 @@ static int test_configure_write_read_toggle(void)
 
 	/* configure */
 	st = HAL_GPIO_Configure(&handle, pin, &config);
-	if (st != FW_STATUS_OK) return report_fail("configure ok");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("configure ok");
+	}
 
 	/* write */
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_OK) return report_fail("write high");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("write high");
+	}
 
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_LOW);
-	if (st != FW_STATUS_OK) return report_fail("write low");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("write low");
+	}
 
 	/* read */
 	if (fake_gpio_set_status(&fake, 3U, FW_STATUS_OK) != FW_STATUS_OK)
@@ -205,18 +266,30 @@ static int test_configure_write_read_toggle(void)
 	}
 	fake.last_read_state = HAL_GPIO_HIGH;
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_OK) return report_fail("read ok");
-	if (state != HAL_GPIO_HIGH) return report_fail("read state high");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("read ok");
+	}
+	if (state != HAL_GPIO_HIGH)
+	{
+		return report_fail("read state high");
+	}
 
 	/* toggle */
 	st = HAL_GPIO_Toggle(&handle, pin);
-	if (st != FW_STATUS_OK) return report_fail("toggle ok");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("toggle ok");
+	}
 
 	if (fake_gpio_get_call_count(&fake, &count) != FW_STATUS_OK)
 	{
 		return report_fail("fake_gpio_get_call_count");
 	}
-	if (count != 5U) return report_fail("call count");
+	if (count != 5U)
+	{
+		return report_fail("call count");
+	}
 
 	return 0;
 }
@@ -245,7 +318,10 @@ static int test_status_propagation(void)
 		return report_fail("fake_gpio_set_status configure");
 	}
 	st = HAL_GPIO_Configure(&handle, pin, &config);
-	if (st != FW_STATUS_ERROR) return report_fail("configure propagate error");
+	if (st != FW_STATUS_ERROR)
+	{
+		return report_fail("configure propagate error");
+	}
 
 	/* write returns BUSY -> dispatcher propagates BUSY. */
 	if (fake_gpio_set_status(&fake, 2U, FW_STATUS_BUSY) != FW_STATUS_OK)
@@ -253,7 +329,10 @@ static int test_status_propagation(void)
 		return report_fail("fake_gpio_set_status write");
 	}
 	st = HAL_GPIO_Write(&handle, pin, HAL_GPIO_HIGH);
-	if (st != FW_STATUS_BUSY) return report_fail("write propagate busy");
+	if (st != FW_STATUS_BUSY)
+	{
+		return report_fail("write propagate busy");
+	}
 
 	/* read returns TIMEOUT -> dispatcher propagates TIMEOUT. */
 	if (fake_gpio_set_status(&fake, 3U, FW_STATUS_TIMEOUT) != FW_STATUS_OK)
@@ -261,7 +340,10 @@ static int test_status_propagation(void)
 		return report_fail("fake_gpio_set_status read");
 	}
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_TIMEOUT) return report_fail("read propagate timeout");
+	if (st != FW_STATUS_TIMEOUT)
+	{
+		return report_fail("read propagate timeout");
+	}
 
 	/* toggle returns OK. */
 	if (fake_gpio_set_status(&fake, 4U, FW_STATUS_OK) != FW_STATUS_OK)
@@ -269,7 +351,10 @@ static int test_status_propagation(void)
 		return report_fail("fake_gpio_set_status toggle");
 	}
 	st = HAL_GPIO_Toggle(&handle, pin);
-	if (st != FW_STATUS_OK) return report_fail("toggle ok after reset");
+	if (st != FW_STATUS_OK)
+	{
+		return report_fail("toggle ok after reset");
+	}
 
 	return 0;
 }
@@ -298,20 +383,44 @@ static int test_read_output_only_on_success(void)
 		return report_fail("fake_gpio_set_status read");
 	}
 	st = HAL_GPIO_Read(&handle, pin, &state);
-	if (st != FW_STATUS_ERROR) return report_fail("read error");
-	if (state != HAL_GPIO_HIGH) return report_fail("read state unchanged on error");
+	if (st != FW_STATUS_ERROR)
+	{
+		return report_fail("read error");
+	}
+	if (state != HAL_GPIO_HIGH)
+	{
+		return report_fail("read state unchanged on error");
+	}
 
 	return 0;
 }
 
 int main(void)
 {
-	if (test_dispatch_validation() != 0) return 1;
-	if (test_invalid_handle_missing_ops() != 0) return 2;
-	if (test_not_supported_null_op_fn() != 0) return 3;
-	if (test_configure_write_read_toggle() != 0) return 4;
-	if (test_status_propagation() != 0) return 5;
-	if (test_read_output_only_on_success() != 0) return 6;
+	if (test_dispatch_validation() != 0)
+	{
+		return 1;
+	}
+	if (test_invalid_handle_missing_ops() != 0)
+	{
+		return 2;
+	}
+	if (test_not_supported_null_op_fn() != 0)
+	{
+		return 3;
+	}
+	if (test_configure_write_read_toggle() != 0)
+	{
+		return 4;
+	}
+	if (test_status_propagation() != 0)
+	{
+		return 5;
+	}
+	if (test_read_output_only_on_success() != 0)
+	{
+		return 6;
+	}
 
 	return 0;
 }

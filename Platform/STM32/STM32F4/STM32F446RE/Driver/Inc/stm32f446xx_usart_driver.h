@@ -269,6 +269,8 @@ Status_t USART_DeInit(USART_RegDef_t *usart_regs);
  *                    RCC_GetPCLK1Value for the others, so it matches the bus each instance
  *                    hangs on. BRR must be written while UE is cleared.
  */
+Status_t USART_SetBaudRate(USART_RegDef_t *usart_regs, uint32_t baud_rate);
+
 /*********************************************************************
  * @fn                USART_ComputeBRR
  *
@@ -285,8 +287,6 @@ Status_t USART_DeInit(USART_RegDef_t *usart_regs);
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM otherwise
  */
 Status_t USART_ComputeBRR(uint32_t pclk_hz, uint32_t baud_rate, uint8_t over8, uint32_t *brr_reg);
-
-Status_t USART_SetBaudRate(USART_RegDef_t *usart_regs, uint32_t baud_rate);
 
 /*
  * Other Peripheral Control APIs

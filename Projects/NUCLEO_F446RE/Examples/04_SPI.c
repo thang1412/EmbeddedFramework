@@ -4,9 +4,10 @@
  * @ingroup project_nucleo_f446re_examples
  */
 
-#include "stm32f446xx.h"
 #include <stdio.h>
 #include <string.h>
+
+#include "stm32f446xx.h"
 
 /*
  * PB14 --> SPI2_MISO
@@ -383,7 +384,6 @@ int main(void)
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10,ENABLE);
 		}
 	}
-
 }
 
 void EXTI15_10_IRQHandler(void)

@@ -6,14 +6,13 @@
 
 #include "stm32f4_hal_clock.h"
 
-#include "stm32f4_hal_status.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "common/common_status.h"
 
+#include "stm32f4_hal_status.h"
 #include "stm32f446xx.h"
 #include "stm32f446xx_common_driver.h"
 #include "stm32f446xx_rcc_driver.h"

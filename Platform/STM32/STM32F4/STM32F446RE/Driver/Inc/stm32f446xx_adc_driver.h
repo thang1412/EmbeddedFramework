@@ -330,7 +330,7 @@ Status_t ADC_MultiModeConfig(uint8_t mode, uint8_t delay, uint8_t dma_mode);
  *                    regular and injected group configuration
 ******************************************************************************************/
 
-/*
+/**
  * @fn                ADC_SequenceConfig
  *
  * @brief             Programs the regular conversion sequence: up to 16 channels
@@ -408,7 +408,7 @@ uint16_t ADC_ReadData(ADC_RegDef_t *adc_regs);
  */
 uint32_t ADC_ReadCommonData(void);
 
-/*
+/**
  * @fn                ADC_InjectedConfig
  *
  * @brief             Configures the four injected channels and their sample times.
@@ -428,7 +428,7 @@ uint32_t ADC_ReadCommonData(void);
  */
 Status_t ADC_InjectedConfig(ADC_RegDef_t *adc_regs, const ADC_InjectedConfig_t *inj_regs);
 
-/*
+/**
  * @fn                ADC_StartInjectedConversion
  *
  * @brief             Starts an injected conversion by setting JSWSTART in CR2.
@@ -440,7 +440,7 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *adc_regs, const ADC_InjectedConfig_t *
  */
 Status_t ADC_StartInjectedConversion(ADC_RegDef_t *adc_regs);
 
-/*
+/**
  * @fn                ADC_ReadInjectedData
  *
  * @brief             Reads an injected data register JDR1..JDR4.

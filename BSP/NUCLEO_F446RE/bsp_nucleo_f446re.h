@@ -11,8 +11,9 @@
 #ifndef BSP_NUCLEO_F446RE_H
 #define BSP_NUCLEO_F446RE_H
 
-#include "stm32f4_hal_clock.h"
 #include "hal/hal_gpio.h"
+
+#include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
 
 /*

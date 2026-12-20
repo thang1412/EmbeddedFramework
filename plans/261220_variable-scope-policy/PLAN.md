@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_variable-scope-policy`
 - **Task:** Define a consistent variable scope, linkage, and naming policy for Framework application/device state, including debug observability rules for global, static, and local variables.
-- **Status:** Active — P1 policy decisions and standards updates implemented; P2 verification/closeout pending
+- **Status:** Active — P1 policy/standards implemented; P2 repo-wide naming review/migration in progress
 - **Owner:** maintainer
 - **Task branch:** `refactor/variable-scope-policy`
 - **Stable trunk:** `master`
@@ -48,10 +48,12 @@ Success is observable when:
 
 In scope:
 
-- Policy for file-scope `static` variables, external-linkage globals,
-  function-local `static` variables, and automatic locals, primarily in
-  `Framework/Inc/app`, `Framework/Src/app`, `Framework/Inc/dev`, and
-  `Framework/Src/dev`.
+- Repo-wide review and behavior-preserving migration of project-owned C
+  variables, parameters, struct fields, and example file names to the naming
+  policy, starting with Framework `app`/`dev` and covering Platform Drivers,
+  HAL, BSP, Examples, and Tests. Excludes vendor runtime wrappers and the
+  memory-mapped register field names in `stm32f446xx.h`, plus explicit
+  exported ops-table names.
 - Naming and declaration rules (prefix letters, casing, `extern` header
   declarations, single definition, const/table handling).
 - Debug observability guidance for STM32CubeIDE/Keil Live Expressions/Live
@@ -66,18 +68,18 @@ Out of scope:
 - HAL API/interface changes, driver behavior changes, synchronization
   implementation changes, or new app/dev features.
 - Build configuration or toolchain policy changes (already merged as D-033).
-- Bulk renaming of Platform drivers, BSP, Examples, or Tests beyond the scope
-  explicitly approved in P1.
+- Public function/type/macro families outside variable/field/file-name
+  policy (legacy layer prefixes stay as recorded by D-006 unless separately
+  approved), hardware register-map fields, and vendor runtime sources.
 - Changing the no-Hungarian-notation rule without a recorded decision.
 
 Explicitly deferred:
 
 - Automated naming lint enforcement, if the P1 decision concludes it is not
   needed now; manual review and style-check integration can be planned later.
-- Migration of legacy `static ... g_...` names in Platform Drivers, Examples,
-  and other non-app/dev areas unless the maintainer expands this task's scope.
 - Applying the policy to future ESP32-S3 app/dev modules after those modules
   exist; this plan defines the rule they must follow.
+- Automated naming lint (still deferred pending P1 decision).
 
 ## 3. Inputs and prerequisites
 
@@ -128,7 +130,7 @@ Explicitly deferred:
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, survey, and research record | Branch/plan ready; current patterns and open decisions recorded | Done |
 | P1 | Policy decision and standards update | Maintainer-approved rules in decision log and official standards/docs; docs checks pass | Implemented |
-| P2 | Apply policy and add verification | Approved code/docs/tests updated with no behavior change; checks pass and builds/checksums recorded if C changes | Planned |
+| P2 | Apply policy and add verification | Approved code/docs/tests updated with no behavior change; checks pass and builds/checksums recorded if C changes | In progress |
 | P3 | Review, audit, and closeout | Review/audit evidence complete; plan cleanup and authorized merge follow rules | Planned |
 
 ### Phase P0 — Task setup and research
@@ -196,15 +198,17 @@ Explicitly deferred:
 - **Entry criteria:** P1 exit criteria met and migration scope explicitly
   approved.
 - **Work breakdown:**
-  - [ ] Apply naming/declaration/ownership updates to approved Framework
-    app/dev files; for new or existing `s`/`g` state, follow the P1 rules.
-  - [ ] If approved, migrate selected legacy names in other areas in separate
-    mechanical commits; keep moves/renames separate from behavior changes.
-  - [ ] Add or update small host tests/fixtures if renamed symbols affect
-    tests; if no app/dev code needs migration, add a focused documentation
-    example or verification note instead of artificial churn.
-  - [ ] Optionally add a lightweight check to `Tools/standards/` if approved
-    in P1; otherwise record manual review coverage.
+  - [ ] Rename example files to lowercase snake_case (`<NN>_<name>.c`) and
+    update all IDE/build/docs references in one mechanical commit.
+  - [ ] Rename all project-owned file-scope static variables to `s` +
+    `PascalCase` (including const data tables and test fixtures), updating
+    references and comments.
+  - [ ] Review and rename variable/parameter/struct-field identifiers across
+    Platform Drivers, HAL, BSP, Examples, and Tests to clear
+    `lower_snake_case` names (remove legacy Hungarian/type prefixes); keep
+    runtime behavior unchanged and preserve comments/Doxygen context.
+  - [ ] Add or update host tests/fixtures for renamed fields; keep vendor
+    runtime and register-map names untouched; record explicit exceptions.
   - [ ] Keep comments/Doxygen context and AGENTS layer rules intact; run
     `python Tools/run_host_tests.py`, `Tools/build` tests, `logic_sr` tests,
     style, docs, and whitespace checks.

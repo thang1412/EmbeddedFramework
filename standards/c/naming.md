@@ -16,6 +16,7 @@ choosing file, type, function, macro, enum, guard, or variable names.
 | MCU driver            | `stm32f446xx_<module>_driver.{h,c}` | `stm32f446xx_gpio_driver.c`  |
 | BSP                   | `bsp_<board>.{h,c}`              | `bsp_nucleo_f446re.c`           |
 | Test                  | `test_<unit>.c`                  | `test_dev_led.c`                |
+| Example               | `<NN>_<name>.c`                  | `01_led_toggle.c`               |
 
 Use lowercase `snake_case` for file names. Directory names keep their
 documented capitalization (`Framework/`, `Platform/`, `STM32F4`, ...).

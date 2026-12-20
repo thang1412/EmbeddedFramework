@@ -951,9 +951,12 @@ prohibited Hungarian notation and listed public variables as
   Hungarian prefixes; type/unit prefixes such as `pHandle`/`u32Count` remain
   forbidden. Compile-time constants, enumerators, and macros remain
   `SCREAMING_SNAKE_CASE`; exported ops tables keep `PREFIX_Peripheral_Ops`.
-- Existing legacy `static ... g_*` names outside Framework app/dev are frozen
-  until their module is refactored (D-006); no bulk rename is part of this
-  policy. Automated naming lint is deferred.
+- Existing non-conforming names across project-owned C sources, headers,
+  tests, examples, and example file names are migrated mechanically in the
+  same task as a behavior-preserving refactor. Hardware register-map field
+  names in `stm32f446xx.h`, vendor runtime wrappers, and the exported
+  `PREFIX_Peripheral_Ops` table pattern remain explicit exceptions. Automated
+  naming lint is deferred.
 
 **Consequences.**
 

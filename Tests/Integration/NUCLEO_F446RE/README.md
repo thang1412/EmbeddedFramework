@@ -6,13 +6,18 @@ devices.
 ## 1. Purpose
 
 This directory contains two integration tests selected through the active
-application source in each maintained wrapper:
+application target in each maintained wrapper:
 
 - `test_baseline.c` verifies the shared platform tree builds from one source
   set, runs on the board, and preserves the imported STM32F446RE driver
   baseline behavior.
 - `test_gpio.c` verifies the portable GPIO HAL, STM32F4 GPIO backend, BSP pin
   map, and `Dev_LED`/`Dev_Button` devices through real hardware.
+
+Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
+Any other `.c` file in this directory that does not define `main()` is a
+helper: it is compiled with whichever test is active and excluded while
+`Src/main.c` or an example is active. Do not define `main()` in helper files.
 
 The tests are not a full peripheral regression. SPI, I2C, TIM, DMA, ADC, CRC,
 and PWR remain covered by the examples until their framework modules are
@@ -74,9 +79,10 @@ following:
 
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
-- Exactly one selected application source is compiled: `test_baseline.c` for
-  the baseline test, `test_gpio.c` for the GPIO integration test, the product
-  `Src/main.c` composition root, or one example when running an example check.
+- Exactly one selected application target is compiled: `test_baseline.c` or
+  `test_gpio.c` (plus any helper `.c` files in this directory that do not define
+  `main()`), the product `Src/main.c` composition root, or one example when
+  running an example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -104,11 +110,11 @@ driver; framework code may not.
 
 ## 4. Flash gate
 
-The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow the
-GPIO integration test procedure in section 1.
+The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
+the GPIO integration test procedure in section 1.
 
 1. Connect the board through the on-board ST-LINK USB port.
-2. Select `test_baseline.c` as the active application source, build, and flash
+2. Select `test_baseline` as the active application target, build, and flash
    it from the IDE used for the build gate.
 3. Reset the board and observe it through the full prompt and result sequence.
 4. Confirm there is no hard fault, no repeated reset, and no hang in a bounded
@@ -249,25 +255,37 @@ Notes:
 - Keil project under `Projects/NUCLEO_F446RE/Keil/`.
 - Integration test sources:
   `Tests/Integration/NUCLEO_F446RE/test_baseline.c` and
-  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`.
-- Both wrappers always list both integration tests, all examples under
-  `Projects/NUCLEO_F446RE/Examples/`, and the product `Src/main.c`
-  composition-root file, and include exactly one of them in the build. The
-  default included source is the product composition root `Src/main.c`; both
-  integration tests and all examples stay listed but excluded.
-- To build the GPIO integration test, exclude `Src/main.c` and include
-  `test_gpio.c`; keep `test_baseline.c` excluded.
-- To build the baseline test, exclude `Src/main.c` and include
-  `test_baseline.c`; keep `test_gpio.c` excluded.
-- CubeIDE selects the included source with the `excluding` attribute of the
-  `Tests/Integration/NUCLEO_F446RE`, `Examples`, and `Src` source entries
-  (right-click a file > Resource Configurations > Exclude from Build).
-- Keil selects the included source with per-file **Include in Target Build** in
-  Options for File > Properties (`<IncludeInBuild>0</IncludeInBuild>` for every
-  file that is not the active one).
-- Switch sources one at a time: exclude the previous source, include the
-  selected one, clean rebuild, and check the build log lists only that
-  application source.
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`. A test is any flat `.c` file
+  in this directory that defines `main()`.
+- Any other `.c` file in `Tests/Integration/NUCLEO_F446RE/` without `main()`
+  is a helper: it is compiled with whichever test is active and must not
+  define `main()`.
+- Both wrappers always list the product `Src/main.c` composition-root file,
+  the examples under `Projects/NUCLEO_F446RE/Examples/`, and the integration
+  tests discovered under `Tests/Integration/NUCLEO_F446RE/`, and include
+  exactly one application target in the build. The default included source is
+  `Src/main.c`; tests, helper files, and all examples stay excluded.
+- Select the active target with the repository tool instead of editing either
+  wrapper by hand: run with no action for the interactive chooser, or
+  `python Tools/build/select_active_source.py --list` to see selectable test
+  files (the current target is marked `(active)`), then
+  `python Tools/build/select_active_source.py test_gpio` or
+  `python Tools/build/select_active_source.py test_baseline`.
+  The tool updates both CubeIDE and Keil together, includes the selected test
+  plus helper `.c` files, and excludes the product source and the other tests;
+  when the test run is over, restore the default with
+  `python Tools/build/select_active_source.py --main`.
+- CubeIDE selects the included target with the `excluding` attribute of the
+  `Tests/Integration/NUCLEO_F446RE`, `Examples`, and `Src` source entries. For
+  a test, the integration entry excludes only the other test `.c` files, so
+  helper `.c` files stay compiled with the selected test.
+- Keil selects the included target with per-file **Include in Target Build** in
+  Options for File > Properties for application sources, and with a generated
+  `IntegrationTest` group containing the selected test plus helper `.c` files
+  while a test is active. The group is removed when `Src/main.c` or an example
+  is active.
+- Switch targets one at a time with the selector tool, clean rebuild, and check
+  the build log lists only the selected application source set.
 - Same test sources; no forked driver code.
 
 ## 9. Evidence

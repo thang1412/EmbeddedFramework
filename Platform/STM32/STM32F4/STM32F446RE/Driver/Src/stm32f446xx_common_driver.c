@@ -11,6 +11,17 @@ uint32_t Driver_GetVersion(void)
 	return (uint32_t)STM32F446XX_DRIVER_VERSION;
 }
 
+void SCB_FPUEnable(void)
+{
+#if defined(__arm__)
+	(void)InsertBits(SCB_CPACR(), SCB_CPACR_FPU_MASK);
+	STM32F446_ASM_DSB();
+	STM32F446_ASM_ISB();
+#else
+	// Host builds have no Cortex-M CPACR; SystemInit is not linked into host tests.
+#endif
+}
+
 Status_t NVIC_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi)
 {
 	// IRQ 0-31 -> ISER0/ICER0, 32-63 -> ISER1/ICER1, 64-95 -> ISER2/ICER2, 96-127 -> ISER3/ICER3

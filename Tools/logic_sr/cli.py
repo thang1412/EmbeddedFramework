@@ -197,9 +197,11 @@ def main(argv=None):
             if args.out_file:
                 out_path = Path(args.out_file)
                 out_path.write_text(output, encoding="utf-8")
-                print(f"Output written to: {out_path}")
+                print(f"Output written to: {out_path}", file=sys.stderr)
             else:
-                print(output)
+                sys.stdout.write(output)
+                if output and not output.endswith("\n"):
+                    sys.stdout.write("\n")
     except zipfile.BadZipFile:
         print(f"ERROR: Not a valid zip file: {sr_path}", file=sys.stderr)
         return 1
@@ -268,7 +270,7 @@ def _handle_generic(zf, segments, args, sample_bytes=None):
     probe = args.probe
     transitions = extract_all_transitions(
         zf, segments, probe, args.max_segments, sample_bytes=sample_bytes)
-    print(f"D{probe} transitions: {len(transitions)}")
+    print(f"D{probe} transitions: {len(transitions)}", file=sys.stderr)
     output = generic.format_output_generic(transitions, args.output)
 
 
@@ -278,7 +280,8 @@ def _handle_spi(zf, segments, args, sample_bytes=None):
     miso_probe = args.miso_probe if args.miso_probe is not None else args.probe
     cs_probe = args.cs_probe
     print(f"SPI clock probe: D{clock_probe}, MISO probe: D{miso_probe}"
-          + (f", CS probe: D{cs_probe}" if cs_probe is not None else ""))
+          + (f", CS probe: D{cs_probe}" if cs_probe is not None else ""),
+          file=sys.stderr)
     clock_transitions = extract_all_transitions(
         zf, segments, clock_probe, args.max_segments,
         sample_bytes=sample_bytes)
@@ -290,12 +293,12 @@ def _handle_spi(zf, segments, args, sample_bytes=None):
         cs_transitions = extract_all_transitions(
             zf, segments, cs_probe, args.max_segments,
             sample_bytes=sample_bytes)
-    print(f"D{clock_probe} transitions: {len(clock_transitions)}")
-    print(f"D{miso_probe} transitions: {len(miso_transitions)}")
+    print(f"D{clock_probe} transitions: {len(clock_transitions)}", file=sys.stderr)
+    print(f"D{miso_probe} transitions: {len(miso_transitions)}", file=sys.stderr)
     frames = spi.decode_spi_frames(
         clock_transitions, miso_transitions,
         cs_transitions if cs_transitions else None)
-    print(f"SPI frames: {len(frames)}")
+    print(f"SPI frames: {len(frames)}", file=sys.stderr)
     output = spi.format_output_spi(frames, args.output)
 
 
@@ -303,27 +306,27 @@ def _handle_i2c(zf, segments, args, sample_bytes=None):
     global output
     sda_probe = args.sda_probe if args.sda_probe is not None else args.probe
     scl_probe = args.scl_probe if args.scl_probe is not None else args.probe
-    print(f"I2C SDA probe: D{sda_probe}, SCL probe: D{scl_probe}")
+    print(f"I2C SDA probe: D{sda_probe}, SCL probe: D{scl_probe}", file=sys.stderr)
     sda_transitions = extract_all_transitions(
         zf, segments, sda_probe, args.max_segments, sample_bytes=sample_bytes)
     scl_transitions = extract_all_transitions(
         zf, segments, scl_probe, args.max_segments, sample_bytes=sample_bytes)
-    print(f"D{sda_probe} transitions: {len(sda_transitions)}")
-    print(f"D{scl_probe} transitions: {len(scl_transitions)}")
+    print(f"D{sda_probe} transitions: {len(sda_transitions)}", file=sys.stderr)
+    print(f"D{scl_probe} transitions: {len(scl_transitions)}", file=sys.stderr)
     frames = i2c.decode_i2c_frames(sda_transitions, scl_transitions)
-    print(f"I2C frames: {len(frames)}")
+    print(f"I2C frames: {len(frames)}", file=sys.stderr)
     output = i2c.format_output_i2c(frames, args.output)
 
 
 def _handle_can(zf, segments, args, sample_bytes=None):
     global output
     can_probe = args.can_probe if args.can_probe is not None else args.probe
-    print(f"CAN probe: D{can_probe}")
+    print(f"CAN probe: D{can_probe}", file=sys.stderr)
     can_transitions = extract_all_transitions(
         zf, segments, can_probe, args.max_segments, sample_bytes=sample_bytes)
-    print(f"D{can_probe} transitions: {len(can_transitions)}")
+    print(f"D{can_probe} transitions: {len(can_transitions)}", file=sys.stderr)
     frames = can.decode_can_frames(can_transitions)
-    print(f"CAN frames: {len(frames)}")
+    print(f"CAN frames: {len(frames)}", file=sys.stderr)
     output = can.format_output_can(frames, args.output)
 
 

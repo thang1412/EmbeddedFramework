@@ -2,18 +2,19 @@
 
 Public API
 ----------
-    format_output_generic(records, output_format) -> str
+    format_output_generic(transitions, output_format) -> str
 
 Behavior
 --------
 - Dumps raw probe transitions as text, CSV, or JSON.
-- Each record has fields: sample (absolute sample index), level (0 or 1).
+- Each transition is a ``(sample_index, level)`` tuple as returned by
+  :func:`logic_sr.transitions.extract_all_transitions`; the level is 0 or 1.
 - Useful for inspecting captures before selecting a protocol decoder.
 
 Example
 -------
     from logic_sr.protocols.generic import format_output_generic
-    output = format_output_generic(records, output_format='text')
+    output = format_output_generic(transitions, output_format='text')
 """
 
 import csv
@@ -21,17 +22,21 @@ import io
 import json
 
 
-def format_output_generic(records, output_format: str):
+def format_output_generic(transitions, output_format: str) -> str:
     if output_format == "csv":
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, lineterminator="\n")
         writer.writerow(["sample", "level"])
-        for r in records:
-            writer.writerow([r["sample"], r["level"]])
+        for sample, level in transitions:
+            writer.writerow([sample, level])
         return buf.getvalue()
     if output_format == "json":
+        records = [
+            {"sample": sample, "level": level}
+            for sample, level in transitions
+        ]
         return json.dumps(records, indent=2)
-    lines = [f"Generic transitions: {len(records)}", "=" * 40]
-    for r in records:
-        lines.append(f"Sample {r['sample']:>14d}  Level: {r['level']}")
+    lines = [f"Generic transitions: {len(transitions)}", "=" * 40]
+    for sample, level in transitions:
+        lines.append(f"Sample {sample:>14d}  Level: {level}")
     return "\n".join(lines)

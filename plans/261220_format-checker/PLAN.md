@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_format-checker`
 - **Task:** Extend `Tools/standards/check_c_style.py` with automated CST-11..CST-15 checks for the remaining formatting and public API documentation rules in the C standard.
-- **Status:** Active — P0 research complete; P1 implementation pending
+- **Status:** Active — P1 implemented; review/audit PASS; cleanup/merge pending
 - **Owner:** maintainer
 - **Task branch:** `feat/format-checker` (from `master` `b407827`)
 - **Stable trunk:** `master`
@@ -69,8 +69,8 @@ Out of scope:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Research existing rules, checker structure, and violation baseline | Rule mapping and design recorded | Done |
-| P1 | Implement CST-11..CST-15, tests, docs, and any required code fixes | New checks/tests pass; repository passes all checks | Planned |
-| P2 | Verify, review, audit, cleanup, and authorized merge | All checks/builds pass; audit PASS; plan removed before merge | Planned |
+| P1 | Implement CST-11..CST-15, tests, docs, and any required code fixes | New checks/tests pass; repository passes all checks | Done (audit PASS) |
+| P2 | Verify, review, audit, cleanup, and authorized merge | All checks/builds pass; audit PASS; plan removed before merge | In progress (audit PASS; cleanup/merge pending) |
 
 ### Phase P0 — Research and design
 
@@ -93,42 +93,47 @@ Out of scope:
 - **Objective:** add automated checks and ensure repository compliance.
 - **Entry criteria:** P0 complete.
 - **Work breakdown:**
-  - [ ] Add CST-11 brace style/required braces check to `check_c_style.py`.
-  - [ ] Add CST-12 declaration/statement/pointer/operator/cast spacing check.
-  - [ ] Add CST-13 include group order check.
-  - [ ] Add CST-14 public API Doxygen block check.
-  - [ ] Add CST-15 header static-variable/blank-line brace padding check.
-  - [ ] Add positive/negative fixtures to `test_check_c_style.py` for each new
+  - [x] Add CST-11 brace style/required braces check to `check_c_style.py`.
+  - [x] Add CST-12 declaration/statement/pointer/operator/cast spacing check.
+  - [x] Add CST-13 include group order check.
+  - [x] Add CST-14 public API Doxygen block check.
+  - [x] Add CST-15 header static-variable/blank-line brace padding check.
+  - [x] Add positive/negative fixtures to `test_check_c_style.py` for each new
     rule and edge cases.
-  - [ ] Fix real project-owned violations if found; do not touch vendor files.
-  - [ ] Update `standards/c/checks.md`, `Tools/standards/README.md`, and
+  - [x] Fix real project-owned violations if found; do not touch vendor files.
+  - [x] Update `standards/c/checks.md`, `Tools/standards/README.md`, and
     `check_c_style.py` RULES/help text.
 - **Deliverables:** extended checker, tests, docs, compliance fixes if needed.
 - **Evidence/verification:** `python -m unittest discover -s Tools/standards -p
-  "test_*.py"`; `python Tools/standards/check_c_style.py --list-rules`;
-  `python Tools/standards/check_c_style.py`; existing checks/tests.
+  "test_*.py"` -> 83 tests OK; `python Tools/standards/check_c_style.py
+  --list-rules` lists CST-01..CST-15; `python
+  Tools/standards/check_c_style.py` -> 71 files, 0 violations;
+  `python Tools/standards/check_c_naming.py` -> 71 files, 0 violations.
+  Compliance edits cover BSP/Platform headers and sources, examples, integration
+  tests, and host tests; vendor paths untouched; behavior-preserving HEX
+  checksums unchanged (CubeIDE 3A40, Keil 414E).
 - **Exit criteria:** all rules tested; maintained repo passes with 0
   violations; no vendor files changed.
 - **Rollback:** revert checker/test/doc/format-fix commits; no runtime changes.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; compliance fixes and review findings verified.
 
 ### Phase P2 — Verify, review, audit, cleanup, merge
 
 - **Objective:** verify, review, audit, close and merge.
 - **Entry criteria:** P1 complete.
 - **Work breakdown:**
-  - [ ] Run full verification suite and final clean two-run builds.
-  - [ ] Solo self-review or independent review; fix findings.
-  - [ ] Record audit PASS in this plan.
+  - [x] Run full verification suite and final clean two-run builds.
+  - [x] Solo self-review or independent review; fix findings.
+  - [x] Record audit PASS in this plan.
   - [ ] Cleanup plan in a separate commit; reset plans index.
   - [ ] Merge `--no-ff` into `master` after verification; branch left intact;
     tags only with explicit authorization.
 - **Deliverables:** verification/audit/cleanup/merge evidence.
 - **Evidence/verification:** command output, clean build checksums, `git diff
-  --check`.
+  --check`; see the audit record below.
 - **Exit criteria:** audit PASS, plan removed before merge, branch untouched,
   vendor files untouched.
-- **Status:** Planned.
+- **Status:** In progress — audit PASS; cleanup and authorized merge pending.
 
 ## 5. Stage gates
 
@@ -187,9 +192,49 @@ before merge; leave branch intact; tags only explicitly authorized.
 ## 10. Audit record
 
 - Date: 2026-12-20
-- Auditor: pending
-- Review type: pending
-- Rule/test evidence: pending
-- Repository verification evidence: pending
-- Commit/tag state: plan commit follows; implementation/cleanup/merge pending
-- Result: **PENDING**
+- Auditor: solo self-review by author plus separate review-agent pass (not an
+  independent human review)
+- Review type: separate review-agent pass against rules/standards and diff;
+  findings resolved before audit. Findings fixed with regression tests:
+  CST-15 static-variable detection bypassed by parenthesized initializers,
+  function-pointer objects, and tab-separated declarations; CST-11 missed
+  controls sharing a line with a closing `}` and emitted a duplicate
+  do-while-tail error; CST-14 misclassified `_Static_assert`, macro
+  invocations, leading attributes, preprocessor-guarded prototypes, and
+  `_Noreturn void`; CST-12 pointer/operator heuristics had lowercase-typedef,
+  `(A*B)`, and post-type qualifier gaps, and cast checks falsely flagged
+  spaced compound literals while missing multi-word/qualified and repeated
+  cast forms; CST-13 missed `<tgmath.h>`; CST-14 rule wording was aligned in
+  docs. Re-verified after fixes: all findings closed.
+- Rule/test evidence: `check_c_style.py` implements CST-11 Allman/mandatory
+  braces (including trailing controls and do-while tails), CST-12 one
+  statement/declaration per line, pointer star binding, cast/operator spacing
+  (unary/binary and compound-literal/sizeof contexts), CST-13 include group
+  order/separation with all C11 standard headers including `<tgmath.h>`, CST-14
+  Doxygen header/API completeness (`@brief`, every parameter and no unknown
+  `@param`, `@return` for non-void, leading attributes/`_Static_assert`/macros/
+  preprocessor-separated blocks handled), and CST-15 header static variables
+  (structural variable/function distinction) plus brace padding; self-tests
+  83 tests OK; actual workspace scan 71 files, 0 violations; naming scan 71
+  files, 0 violations.
+- Repository verification evidence: actual workspace `Tools/run_host_tests.py`
+  8/8 PASS; `Tools/logic_sr/test_logic_sr.py` 19 tests OK;
+  `Tools/check_docs.py` 62 Markdown files/283 links, 0 broken/0 plan-policy
+  violations; `git diff --check` clean; `Tools/build` suite 51 tests OK and
+  clean two-run `build_project.py --require-clean` in an isolated clean copy
+  of the branch tree (pre-existing uncommitted user
+  `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx` kept untouched): CubeIDE
+  0 errors/0 warnings, run 2 `CHECKSUM MATCH (content)` (3A40.hex/84BE.elf);
+  Keil 0 errors/0 warnings, run 2 `CHECKSUM MATCH (content)`
+  (414E.hex/D7B4.axf). HEX checksums match the pre-change baseline
+  (CubeIDE 3A40, Keil 414E), confirming behavior preservation. In the actual
+  working tree the same builds pass 0 errors/0 warnings and run 2 matches
+  (CubeIDE 3A40.hex/9110.elf; Keil current user configuration 7302.hex/1C67.axf
+  builds test_baseline and is not the canonical branch artifact). The
+  pre-existing dirty Keil project file also makes the actual working-tree
+  `Tools/build` run fail one fixture assertion on renamed example entries;
+  the isolated clean copy with HEAD wrappers passes all 51 tests.
+- Commit/tag state: plan `95acc29`; tool/tests/docs `2b7a4e8`; compliance fixes
+  `463aaac`; cleanup and merge pending; no tags created.
+- Result: **PASS** — checker, tests, docs, and behavior-preserving compliance
+  fixes verified; cleanup and authorized merge follow.

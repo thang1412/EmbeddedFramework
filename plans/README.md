@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                                     | Status                              | Scope                                                        |
 | -------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
-| [261220_format-checker](261220_format-checker/PLAN.md)   | Active — P0 research complete; P1 implementation pending | Advanced C formatting and public API documentation checker   |
+| [261220_format-checker](261220_format-checker/PLAN.md)   | Active — audit PASS; cleanup/merge pending | Advanced C formatting and public API documentation checker   |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

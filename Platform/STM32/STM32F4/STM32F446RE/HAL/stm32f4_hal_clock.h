@@ -31,16 +31,16 @@
 typedef struct
 {
 	uint32_t hse_hz; /**< HSE input frequency in Hz; must equal RCC_HSE_FREQUENCY_HZ. */
-	uint32_t pll_m; /**< PLLM division factor, 2..63. */
-	uint32_t pll_n; /**< PLLN multiplication factor, 50..432. */
-	uint32_t pll_p; /**< PLLP division factor, 2, 4, 6, or 8. */
-	uint32_t pll_q; /**< PLLQ division factor, 2..15. */
+	uint32_t pll_m; /**< pll_m division factor, 2..63. */
+	uint32_t pll_n; /**< pll_n multiplication factor, 50..432. */
+	uint32_t pll_p; /**< pll_p division factor, 2, 4, 6, or 8. */
+	uint32_t pll_q; /**< pll_q division factor, 2..15. */
 	uint32_t ahb_div; /**< AHB prescaler: 1, 2, 4, 8, 16, 64, 128, 256, or 512. */
 	uint32_t apb1_div; /**< APB1 prescaler: 1, 2, 4, 8, or 16. */
 	uint32_t apb2_div; /**< APB2 prescaler: 1, 2, 4, 8, or 16. */
 	uint32_t flash_latency; /**< Flash wait states, 0..5 for VDD 2.7-3.6 V. */
 	bool hse_bypass; /**< true selects external clock on OSC_IN; false selects the crystal. */
-	uint8_t reserved[3]; /**< Reserved, must be zero; explicit layout padding. */
+	uint8_t reserved[3]; /**< reserved, must be zero; explicit layout padding. */
 } STM32F4_ClockConfig_t;
 
 /**
@@ -49,7 +49,7 @@ typedef struct
  * Validates the configuration (including exact integer PLL/bus division so the
  * read-back frequencies are exact), requires SYSCLK on HSI and no peripheral clock
  * enabled, enables HSE (bypass or oscillator), configures the main PLL and
- * PLLQ, programs flash wait states and caches, sets AHB/APB prescalers, switches
+ * pll_q, programs flash wait states and caches, sets AHB/APB prescalers, switches
  * SYSCLK to PLL, and verifies the read-back frequencies.
  *
  * @param[in] config Board clock configuration. Must not be NULL and must stay

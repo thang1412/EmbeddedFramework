@@ -38,7 +38,7 @@ typedef struct
 	HAL_GPIO_Pin_t pin; /**< Pin identity; opaque to upper layers. */
 	uint32_t debounce_ms; /**< Debounce period in milliseconds. */
 	uint32_t last_change_time_ms; /**< Timestamp of last level change. */
-	HAL_GPIO_State_t active_state; /**< Level that means the button is pressed. */
+	HAL_GPIO_State_t active_state; /**< level that means the button is pressed. */
 	bool initialized; /**< true after successful Dev_Button_Init. */
 	Dev_ButtonState_t stable_state; /**< Last debounced (reported) state. */
 	Dev_ButtonState_t current_state; /**< Current raw-level-derived state. */
@@ -52,7 +52,7 @@ typedef struct
  * @param[out] button      Button device context; must not be NULL.
  * @param[in]  gpio        Borrowed GPIO handle; must not be NULL.
  * @param[in]  pin         GPIO pin identity; interpreted by the HAL backend only.
- * @param[in]  active_state Level that means the button is pressed.
+ * @param[in]  active_state level that means the button is pressed.
  * @param[in]  debounce_ms Debounce period in milliseconds (must be > 0).
  *
  * @return FW_STATUS_OK on success.

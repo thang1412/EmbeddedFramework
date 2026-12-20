@@ -96,34 +96,34 @@ static void seconds_to_string(uint32_t total, char *buf)
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
 static void USART1_GPIOInits(void)
 {
-	GPIO_Handle_t UsartPins;
+	GPIO_Handle_t usart_pins;
 
-	UsartPins.pGPIOx = GPIOA;
-	UsartPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	UsartPins.GPIO_PinConfig.GPIO_PinAltFunMode = 7;
-	UsartPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	UsartPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	UsartPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	usart_pins.gpio_port = GPIOA;
+	usart_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	usart_pins.pin_config.alternate_function = 7;
+	usart_pins.pin_config.output_type = GPIO_OP_TYPE_PP;
+	usart_pins.pin_config.pull = GPIO_NO_PUPD;
+	usart_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	// TX: PA9
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_9;
+	(void)GPIO_Init(&usart_pins);
 
 	// RX: PA10
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_10;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_10;
+	(void)GPIO_Init(&usart_pins);
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
 static void USART1_Inits(void)
 {
-	sUsart1Handle.pUSARTx = USART1;
-	sUsart1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
-	sUsart1Handle.USART_Config.USART_Mode = USART_MODE_TXRX;
-	sUsart1Handle.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
-	sUsart1Handle.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
-	sUsart1Handle.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
-	sUsart1Handle.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
+	sUsart1Handle.usart_regs = USART1;
+	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
+	sUsart1Handle.config.mode = USART_MODE_TXRX;
+	sUsart1Handle.config.stop_bits = USART_STOPBITS_1;
+	sUsart1Handle.config.word_length = USART_WORDLEN_8BITS;
+	sUsart1Handle.config.parity_control = USART_PARITY_DISABLE;
+	sUsart1Handle.config.hw_flow_control = USART_HW_FLOW_CTRL_NONE;
 
 	// the demo has no recovery path for a refused baud rate, so the status is dropped on
 	// purpose
@@ -208,20 +208,20 @@ void USART1_IRQHandler(void)
 	USART_IRQHandling(&sUsart1Handle);
 }
 
-void USART_ApplicationEventCallback(USART_Handle_t *pUSARTHandle, uint8_t AppEv)
+void USART_ApplicationEventCallback(USART_Handle_t *usart_handle, uint8_t event)
 {
-	(void)pUSARTHandle;
+	(void)usart_handle;
 
-	if (AppEv == USART_EVENT_TX_CMPLT)
+	if (event == USART_EVENT_TX_CMPLT)
 	{
 		// a queued frame finished; nothing to do, the next queue retries until it is accepted
 	}
-	else if (AppEv == USART_EVENT_RX_CMPLT)
+	else if (event == USART_EVENT_RX_CMPLT)
 	{
 		// one byte finished: main picks it up and echoes it in thread context
 		sRxByteReady = 1U;
 	}
-	else if (AppEv == USART_ERR_ORE)
+	else if (event == USART_ERR_ORE)
 	{
 		// a byte was overwritten before it was read, so it was dropped; nothing to echo
 	}

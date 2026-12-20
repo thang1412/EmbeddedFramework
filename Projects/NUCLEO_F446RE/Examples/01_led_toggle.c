@@ -13,16 +13,16 @@ static void delay(void)
 
 int main(void)
 {
-	GPIO_Handle_t GpioLed;
+	GPIO_Handle_t led_gpio;
 
-	GpioLed.pGPIOx = GPIOA;
-	GpioLed.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_5;
-	GpioLed.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_OUT;
-	GpioLed.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioLed.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	GpioLed.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
+	led_gpio.gpio_port = GPIOA;
+	led_gpio.pin_config.pin_number = GPIO_PIN_NO_5;
+	led_gpio.pin_config.mode = GPIO_MODE_OUT;
+	led_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	led_gpio.pin_config.output_type = GPIO_OP_TYPE_PP;
+	led_gpio.pin_config.pull = GPIO_NO_PUPD;
 
-	(void)GPIO_Init(&GpioLed);
+	(void)GPIO_Init(&led_gpio);
 
 	while(1)
 	{

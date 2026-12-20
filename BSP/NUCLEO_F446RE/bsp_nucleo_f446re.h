@@ -18,7 +18,7 @@
 /*
  * @BSP_NUCLEO_F446RE_CLOCK
  * NUCLEO-F446RE clock-tree values: 8 MHz HSE bypass, 168 MHz SYSCLK,
- * HCLK 168 MHz, APB1 42 MHz, APB2 84 MHz, PLLQ 7 for the 48 MHz domain, and
+ * HCLK 168 MHz, APB1 42 MHz, APB2 84 MHz, pll_q 7 for the 48 MHz domain, and
  * 5 flash wait states at VDD 2.7-3.6 V.
  */
 

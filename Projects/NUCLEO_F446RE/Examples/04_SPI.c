@@ -69,66 +69,66 @@ void EXTI15_10_IRQHandler(void);
 
 static void SPI2_GPIOInits(void)
 {
-	GPIO_Handle_t SPIPins;
+	GPIO_Handle_t spi_pins;
 
-	SPIPins.pGPIOx = GPIOB;
-	SPIPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	SPIPins.GPIO_PinConfig.GPIO_PinAltFunMode = 5;
-	SPIPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	SPIPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	SPIPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	spi_pins.gpio_port = GPIOB;
+	spi_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	spi_pins.pin_config.alternate_function = 5;
+	spi_pins.pin_config.output_type = GPIO_OP_TYPE_PP;
+	spi_pins.pin_config.pull = GPIO_NO_PUPD;
+	spi_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	// SCLK
-	SPIPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	(void)GPIO_Init(&SPIPins);
+	spi_pins.pin_config.pin_number = GPIO_PIN_NO_13;
+	(void)GPIO_Init(&spi_pins);
 
 	// MOSI
-	SPIPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_15;
-	(void)GPIO_Init(&SPIPins);
+	spi_pins.pin_config.pin_number = GPIO_PIN_NO_15;
+	(void)GPIO_Init(&spi_pins);
 
 	// MISO
-	SPIPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_14;
-	(void)GPIO_Init(&SPIPins);
+	spi_pins.pin_config.pin_number = GPIO_PIN_NO_14;
+	(void)GPIO_Init(&spi_pins);
 
 	// CS: PB12 is driven as a plain GPIO output and not as the SPI2_NSS alternate function, so
 	// the application can pulse it around each frame
-	SPIPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_12;
-	SPIPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_OUT;
-	(void)GPIO_Init(&SPIPins);
+	spi_pins.pin_config.pin_number = GPIO_PIN_NO_12;
+	spi_pins.pin_config.mode = GPIO_MODE_OUT;
+	(void)GPIO_Init(&spi_pins);
 }
 
 static void SPI2_Inits(void)
 {
-	SPI_Handle_t SPI2handle;
+	SPI_Handle_t spi2_handle;
 
-	SPI2handle.pSPIx = SPI2;
-	SPI2handle.SPIConfig.SPI_BusConfig = SPI_BUS_CONFIG_FD;
-	SPI2handle.SPIConfig.SPI_DeviceMode = SPI_DEVICE_MODE_MASTER;
+	spi2_handle.spi_regs = SPI2;
+	spi2_handle.config.bus_config = SPI_BUS_CONFIG_FD;
+	spi2_handle.config.device_mode = SPI_DEVICE_MODE_MASTER;
 	// the ESP32 slave shifts the bus in software and its latency is about half a bit at the
 	// fastest the bus would allow, so the clock is left slow enough for it to keep up
-	SPI2handle.SPIConfig.SPI_SclkSpeed = SPI_SCLK_SPEED_DIV16;
-	SPI2handle.SPIConfig.SPI_DFF = SPI_DFF_8BITS;
-	SPI2handle.SPIConfig.SPI_CPOL = SPI_CPOL_HIGH;
-	SPI2handle.SPIConfig.SPI_CPHA = SPI_CPHA_LOW;
-	SPI2handle.SPIConfig.SPI_SSM = SPI_SSM_EN;	// software slave management enabled for NSS pin
+	spi2_handle.config.sclk_speed = SPI_SCLK_SPEED_DIV16;
+	spi2_handle.config.data_frame_format = SPI_DFF_8BITS;
+	spi2_handle.config.clock_polarity = SPI_CPOL_HIGH;
+	spi2_handle.config.clock_phase = SPI_CPHA_LOW;
+	spi2_handle.config.software_slave_management = SPI_SSM_EN;	// software slave management enabled for NSS pin
 
 	// SPI_Init drains a frame that is still on the wire and reports a bus that never releases
 	// BSY; this demo has no recovery path, so the status is dropped on purpose
-	(void)SPI_Init(&SPI2handle);
+	(void)SPI_Init(&spi2_handle);
 }
 
 static void Button_GPIOInits(void)
 {
-	GPIO_Handle_t GpioBtn;
+	GPIO_Handle_t button_gpio;
 
 	// the onboard button on PC13 is the send signal: pulled up, so the press is a falling edge
-	GpioBtn.pGPIOx = GPIOC;
-	GpioBtn.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	GpioBtn.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IT_FT;
-	GpioBtn.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioBtn.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
+	button_gpio.gpio_port = GPIOC;
+	button_gpio.pin_config.pin_number = GPIO_PIN_NO_13;
+	button_gpio.pin_config.mode = GPIO_MODE_IT_FT;
+	button_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	button_gpio.pin_config.pull = GPIO_PIN_PU;
 
-	(void)GPIO_Init(&GpioBtn);
+	(void)GPIO_Init(&button_gpio);
 
 	// GPIO_Init maps PC13 onto EXTI line 13, so the falling edge raises the EXTI15_10 IRQ
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_EXTI15_10,NVIC_IRQ_PRI15);
@@ -136,17 +136,17 @@ static void Button_GPIOInits(void)
 }
 
 /* @brief Full-duplex 8-bit exchange: clocks one byte out on MOSI and one in on MISO per step. */
-static Status_t spi2_transfer(const uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint32_t Len)
+static Status_t spi2_transfer(const uint8_t *tx_buffer, uint8_t *rx_buffer, uint32_t len)
 {
-	for (uint32_t i = 0U; i < Len; i++)
+	for (uint32_t i = 0U; i < len; i++)
 	{
-		uint8_t txbyte = pTxBuffer[i];
+		uint8_t txbyte = tx_buffer[i];
 
 		// the driver does the flag handshake: SPI_SendData waits for TXE and stores the byte,
 		// SPI_ReceiveData waits for RXNE and takes the byte the slave put on MISO meanwhile.
 		// Both waits spend the driver's poll budget, so a dead bus reports instead of hanging
 		if ((SPI_SendData(SPI2, &txbyte, 1U) != STATUS_OK) ||
-				(SPI_ReceiveData(SPI2, &pRxBuffer[i], 1U) != STATUS_OK))
+				(SPI_ReceiveData(SPI2, &rx_buffer[i], 1U) != STATUS_OK))
 		{
 			return STATUS_ERROR;
 		}
@@ -155,8 +155,8 @@ static Status_t spi2_transfer(const uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint
 	return STATUS_OK;
 }
 
-/* @brief One CS-bounded frame: select the slave, exchange Len bytes, release, let it re-arm. */
-static Status_t spi2_frame(const uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint32_t Len)
+/* @brief One CS-bounded frame: select the slave, exchange len bytes, release, let it re-arm. */
+static Status_t spi2_frame(const uint8_t *tx_buffer, uint8_t *rx_buffer, uint32_t len)
 {
 	Status_t ret;
 
@@ -164,7 +164,7 @@ static Status_t spi2_frame(const uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint32_
 	(void)GPIO_PinWrite(GPIOB,GPIO_PIN_NO_12,GPIO_PIN_RESET);
 
 	//2. clock the frame in both directions
-	ret = spi2_transfer(pTxBuffer, pRxBuffer, Len);
+	ret = spi2_transfer(tx_buffer, rx_buffer, len);
 
 	//3. wait for the last bit to leave the shift register, BUSY is set for the transfer; the
 	// budget is the driver's, so a slave that holds the bus cannot hang the demo
@@ -194,18 +194,18 @@ static uint8_t spi2_verify_response(uint8_t ackbyte)
 }
 
 /* @brief Sends the request frame, reads the response frame and reports the ACK/NACK byte. */
-static uint8_t spi2_command(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *pResponse, uint32_t RespLen)
+static uint8_t spi2_command(const uint8_t *request, uint32_t request_len, uint8_t *response, uint32_t response_len)
 {
 	uint8_t dummy[SPI_FRAME_MAX];
 
 	// reject a frame that does not fit the scratch buffer, or one with no response byte to report
-	if ((ReqLen == 0U) || (ReqLen > SPI_FRAME_MAX) || (RespLen == 0U) || (RespLen > SPI_FRAME_MAX))
+	if ((request_len == 0U) || (request_len > SPI_FRAME_MAX) || (response_len == 0U) || (response_len > SPI_FRAME_MAX))
 	{
 		return SPI_NACK;
 	}
 
 	//1. request frame: the slave only listens, the bytes it echoes back are discarded
-	if (spi2_frame(pRequest, dummy, ReqLen) != STATUS_OK)
+	if (spi2_frame(request, dummy, request_len) != STATUS_OK)
 	{
 		printf("request frame timed out\n");
 		return SPI_NACK;
@@ -213,29 +213,29 @@ static uint8_t spi2_command(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *p
 
 #if SPI_LINK_STAGE < 2
 	// stage 1: only the request frame is clocked, so there is no response to read back
-	(void)pResponse;
+	(void)response;
 	return SPI_NACK;
 #else
 	//2. response frame: dummy 0xFF bytes clock the slave's ACK/NACK and its data out
-	memset(dummy, 0xFFU, RespLen);
-	if (spi2_frame(dummy, pResponse, RespLen) != STATUS_OK)
+	memset(dummy, 0xFFU, response_len);
+	if (spi2_frame(dummy, response, response_len) != STATUS_OK)
 	{
 		printf("response frame timed out\n");
 		return SPI_NACK;
 	}
 
 	//3. dump the raw bytes of the answer, then report what the first one is
-	printf("response(%u):", (unsigned)RespLen);
-	for (uint32_t i = 0U; i < RespLen; i++)
+	printf("response(%u):", (unsigned)response_len);
+	for (uint32_t i = 0U; i < response_len; i++)
 	{
-		printf(" %02X", (unsigned)pResponse[i]);
+		printf(" %02X", (unsigned)response[i]);
 	}
 
-	if (pResponse[0] == SPI_ACK)
+	if (response[0] == SPI_ACK)
 	{
 		printf(" ACK\n");
 	}
-	else if (pResponse[0] == SPI_NACK)
+	else if (response[0] == SPI_NACK)
 	{
 		printf(" NACK\n");
 	}
@@ -244,7 +244,7 @@ static uint8_t spi2_command(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *p
 		printf(" unexpected\n");
 	}
 
-	return pResponse[0];
+	return response[0];
 #endif
 }
 

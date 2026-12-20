@@ -55,35 +55,35 @@ void EXTI15_10_IRQHandler(void);
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
 static void USART1_GPIOInits(void)
 {
-	GPIO_Handle_t UsartPins;
+	GPIO_Handle_t usart_pins;
 
 	// TX: PA9, AF7. Push-pull output, no pull, so the idle line is driven high by the peripheral
-	UsartPins.pGPIOx = GPIOA;
-	UsartPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	UsartPins.GPIO_PinConfig.GPIO_PinAltFunMode = 7;
-	UsartPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	UsartPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	UsartPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	usart_pins.gpio_port = GPIOA;
+	usart_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	usart_pins.pin_config.alternate_function = 7;
+	usart_pins.pin_config.output_type = GPIO_OP_TYPE_PP;
+	usart_pins.pin_config.pull = GPIO_NO_PUPD;
+	usart_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	// TX: PA9
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_9;
+	(void)GPIO_Init(&usart_pins);
 
 	// RX: PA10, AF7
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_10;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_10;
+	(void)GPIO_Init(&usart_pins);
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
 static void USART1_Inits(void)
 {
-	sUsart1Handle.pUSARTx = USART1;
-	sUsart1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
-	sUsart1Handle.USART_Config.USART_Mode = USART_MODE_TXRX;
-	sUsart1Handle.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
-	sUsart1Handle.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
-	sUsart1Handle.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
-	sUsart1Handle.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
+	sUsart1Handle.usart_regs = USART1;
+	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
+	sUsart1Handle.config.mode = USART_MODE_TXRX;
+	sUsart1Handle.config.stop_bits = USART_STOPBITS_1;
+	sUsart1Handle.config.word_length = USART_WORDLEN_8BITS;
+	sUsart1Handle.config.parity_control = USART_PARITY_DISABLE;
+	sUsart1Handle.config.hw_flow_control = USART_HW_FLOW_CTRL_NONE;
 
 	// USART_Init programs CR1/CR2/CR3 and BRR and reports a refused baud rate; this demo has
 	// nothing to fall back to, so the status is dropped on purpose
@@ -92,16 +92,16 @@ static void USART1_Inits(void)
 
 static void Button_GPIOInits(void)
 {
-	GPIO_Handle_t GpioBtn;
+	GPIO_Handle_t button_gpio;
 
 	// the onboard button on PC13 is the send signal: pulled up, so the press is a falling edge
-	GpioBtn.pGPIOx = GPIOC;
-	GpioBtn.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	GpioBtn.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IT_FT;
-	GpioBtn.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioBtn.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
+	button_gpio.gpio_port = GPIOC;
+	button_gpio.pin_config.pin_number = GPIO_PIN_NO_13;
+	button_gpio.pin_config.mode = GPIO_MODE_IT_FT;
+	button_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	button_gpio.pin_config.pull = GPIO_PIN_PU;
 
-	(void)GPIO_Init(&GpioBtn);
+	(void)GPIO_Init(&button_gpio);
 
 	// GPIO_Init maps PC13 onto EXTI line 13, so the falling edge raises the EXTI15_10 IRQ
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_EXTI15_10, NVIC_IRQ_PRI15);

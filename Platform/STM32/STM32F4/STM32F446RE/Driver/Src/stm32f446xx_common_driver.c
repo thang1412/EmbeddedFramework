@@ -22,37 +22,37 @@ void SCB_FPUEnable(void)
 #endif
 }
 
-Status_t NVIC_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi)
+Status_t NVIC_IRQInterruptConfig(uint8_t irq_number, uint8_t enable)
 {
 	// IRQ 0-31 -> ISER0/ICER0, 32-63 -> ISER1/ICER1, 64-95 -> ISER2/ICER2, 96-127 -> ISER3/ICER3
-	__vo uint32_t * const pISER[4] = { NVIC_ISER0, NVIC_ISER1, NVIC_ISER2, NVIC_ISER3 };
-	__vo uint32_t * const pICER[4] = { NVIC_ICER0, NVIC_ICER1, NVIC_ICER2, NVIC_ICER3 };
+	__vo uint32_t * const iser_reg[4] = { NVIC_ISER0, NVIC_ISER1, NVIC_ISER2, NVIC_ISER3 };
+	__vo uint32_t * const icer_reg[4] = { NVIC_ICER0, NVIC_ICER1, NVIC_ICER2, NVIC_ICER3 };
 	uint32_t bit;
-	if ((IRQNumber > NVIC_IRQ_LINE_MAX) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
+	if ((irq_number > NVIC_IRQ_LINE_MAX) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	bit = (1U << (IRQNumber % 32U));
-	if (EnorDi == ENABLE)
+	bit = (1U << (irq_number % 32U));
+	if (enable == ENABLE)
 	{
 		// ISER is write-1-to-enable; write only this line instead of a read-modify-write
-		*pISER[IRQNumber / 32U] = bit;
+		*iser_reg[irq_number / 32U] = bit;
 	}
 	else
 	{
 		// ICER is write-1-to-disable; writing zero to other bits has no effect
-		*pICER[IRQNumber / 32U] = bit;
+		*icer_reg[irq_number / 32U] = bit;
 	}
 	return STATUS_OK;
 }
 
-Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority)
+Status_t NVIC_IRQPriorityConfig(uint8_t irq_number, uint32_t irq_priority)
 {
 	// The NVIC helpers of this driver cover IRQ lines 0-127 (the ISER0-ISER3 range), so a
 	// larger line could never be enabled and, at the top of the uint8_t range, the priority
 	// byte would leave the IPR block
-	if (IRQNumber > NVIC_IRQ_LINE_MAX)
+	if (irq_number > NVIC_IRQ_LINE_MAX)
 	{
 		return STATUS_INVALID_PARAM;
 	}
@@ -60,24 +60,24 @@ Status_t NVIC_IRQPriorityConfig(uint8_t IRQNumber, uint32_t IRQPriority)
 	// A priority above the NVIC_IRQ_PRI15 limit would be truncated by the mask below into a
 	// different, silently wrong priority, so it is refused instead of masked; the IRQ line is
 	// left at the priority it had
-	if (IRQPriority > NVIC_IRQ_PRI15)
+	if (irq_priority > NVIC_IRQ_PRI15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	// Each of the 4 IPR registers holds 4 priorities (one byte per IRQ line), so only the
-	// byte that belongs to IRQNumber is written and the other 3 priorities are preserved
-	__vo uint8_t *pIPR = ((__vo uint8_t *)NVIC_PR_BASE_ADDR) + IRQNumber;
-	*pIPR = (uint8_t)((IRQPriority & ((1U << NO_PR_BITS_IMPLEMENTED) - 1U))
+	// byte that belongs to irq_number is written and the other 3 priorities are preserved
+	__vo uint8_t *ipr_reg = ((__vo uint8_t *)NVIC_PR_BASE_ADDR) + irq_number;
+	*ipr_reg = (uint8_t)((irq_priority & ((1U << NO_PR_BITS_IMPLEMENTED) - 1U))
 			<< (8 - NO_PR_BITS_IMPLEMENTED));
 	return STATUS_OK;
 }
 
 /* @brief Writes the reload value, clears the counter and COUNTFLAG, and starts SysTick. */
-static void systick_start(uint32_t Reload)
+static void systick_start(uint32_t reload)
 {
 	*SYSTICK_CTRL = 0U;
-	*SYSTICK_LOAD = Reload;
+	*SYSTICK_LOAD = reload;
 	*SYSTICK_VAL = 0U;
 	*SYSTICK_CTRL = (1U << SYSTICK_CTRL_CLKSOURCE) | (1U << SYSTICK_CTRL_ENABLE);
 }
@@ -94,24 +94,24 @@ Status_t SysTick_Init(uint32_t reload)
 	return STATUS_OK;
 }
 
-/* @brief Counts Count SysTick periods of Reload+1 core cycles with the interrupt off. */
-static void systick_delay(uint32_t Reload, uint32_t Count)
+/* @brief Counts count SysTick periods of reload+1 core cycles with the interrupt off. */
+static void systick_delay(uint32_t reload, uint32_t count)
 {
-	if (Count == 0U)
+	if (count == 0U)
 	{
 		return;
 	}
 
-	systick_start(Reload);
+	systick_start(reload);
 
 	// COUNTFLAG is read-clear, so each pass waits for one whole reload period
-	while (Count > 0U)
+	while (count > 0U)
 	{
 		while (!(*SYSTICK_CTRL & (1U << SYSTICK_CTRL_COUNTFLAG)))
 		{
 		}
 
-		Count--;
+		count--;
 	}
 
 	*SYSTICK_CTRL &= ~(1U << SYSTICK_CTRL_ENABLE);
@@ -146,36 +146,36 @@ void SysTick_DelayUs(uint32_t us)
 	systick_delay(reload - 1, us);
 }
 
-Status_t InsertBits(__vo uint32_t *pReg, uint32_t Mask)
+Status_t InsertBits(__vo uint32_t *reg, uint32_t mask)
 {
-	if (pReg == NULL)
+	if (reg == NULL)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	*pReg |= Mask;
+	*reg |= mask;
 	return STATUS_OK;
 }
 
-Status_t ClearBits(__vo uint32_t *pReg, uint32_t Mask)
+Status_t ClearBits(__vo uint32_t *reg, uint32_t mask)
 {
-	if (pReg == NULL)
+	if (reg == NULL)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	*pReg &= ~Mask;
+	*reg &= ~mask;
 	return STATUS_OK;
 }
 
-uint8_t GetFlagStatus(__vo uint32_t *pSR, uint32_t FlagName)
+uint8_t GetFlagStatus(__vo uint32_t *status_reg, uint32_t flag_name)
 {
-	if (pSR == NULL)
+	if (status_reg == NULL)
 	{
 		return (uint8_t)FLAG_RESET;
 	}
 
-	if ((*pSR & FlagName) != 0U)
+	if ((*status_reg & flag_name) != 0U)
 	{
 		return (uint8_t)FLAG_SET;
 	}
@@ -183,29 +183,29 @@ uint8_t GetFlagStatus(__vo uint32_t *pSR, uint32_t FlagName)
 	return (uint8_t)FLAG_RESET;
 }
 
-Status_t ClearFlag(__vo uint32_t *pSR, uint32_t FlagName)
+Status_t ClearFlag(__vo uint32_t *status_reg, uint32_t flag_name)
 {
-	if ((pSR == NULL) || (FlagName == 0U))
+	if ((status_reg == NULL) || (flag_name == 0U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	*pSR &= ~FlagName;
+	*status_reg &= ~flag_name;
 	return STATUS_OK;
 }
 
-Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
+Status_t WaitForFlagSet(__vo uint32_t *status_reg, uint32_t flag_name, uint32_t timeout)
 {
-	if ((pSR == NULL) || (FlagName == 0U) || (Timeout == 0U))
+	if ((status_reg == NULL) || (flag_name == 0U) || (timeout == 0U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	// pre-decrement, so the budget cannot wrap: the loop spends at most Timeout poll checks and
+	// pre-decrement, so the budget cannot wrap: the loop spends at most timeout poll checks and
 	// the last one also decides, which is where a post-decrement guard silently returns OK
-	while (GetFlagStatus(pSR, FlagName) == (uint8_t)FLAG_RESET)
+	while (GetFlagStatus(status_reg, flag_name) == (uint8_t)FLAG_RESET)
 	{
-		if (--Timeout == 0U)
+		if (--timeout == 0U)
 		{
 			return STATUS_TIMEOUT;
 		}
@@ -214,16 +214,16 @@ Status_t WaitForFlagSet(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
 	return STATUS_OK;
 }
 
-Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeout)
+Status_t WaitForFlagReset(__vo uint32_t *status_reg, uint32_t flag_name, uint32_t timeout)
 {
-	if ((pSR == NULL) || (FlagName == 0U) || (Timeout == 0U))
+	if ((status_reg == NULL) || (flag_name == 0U) || (timeout == 0U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	while (GetFlagStatus(pSR, FlagName) == (uint8_t)FLAG_SET)
+	while (GetFlagStatus(status_reg, flag_name) == (uint8_t)FLAG_SET)
 	{
-		if (--Timeout == 0U)
+		if (--timeout == 0U)
 		{
 			return STATUS_TIMEOUT;
 		}
@@ -232,125 +232,125 @@ Status_t WaitForFlagReset(__vo uint32_t *pSR, uint32_t FlagName, uint32_t Timeou
 	return STATUS_OK;
 }
 
-Status_t PeriClockControl(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph, uint8_t EnorDi)
+Status_t PeriClockControl(const PeriClock_t *table, uint32_t count, const void *peripheral, uint8_t enable)
 {
 	uint32_t i;
-	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U) ||
-			((EnorDi != ENABLE) && (EnorDi != DISABLE)))
+	if ((table == NULL) || (peripheral == NULL) || (count == 0U) ||
+			((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	//1. the row of this instance names the RCC register and the bit, so the if/else chain that
 	// every driver used to carry is replaced by data and an unknown instance is reported here
-	for (i = 0U; i < Count; i++)
+	for (i = 0U; i < count; i++)
 	{
-		if (pTable[i].pPeriph == pPeriph)
+		if (table[i].peripheral == peripheral)
 		{
-			if ((pTable[i].pENR == NULL) || (pTable[i].ENPos >= 32U))
+			if ((table[i].enable_reg == NULL) || (table[i].enable_pos >= 32U))
 			{
 				return STATUS_ERROR;
 			}
 
-			if (EnorDi == ENABLE)
+			if (enable == ENABLE)
 			{
-				return InsertBits(pTable[i].pENR, (1U << pTable[i].ENPos));
+				return InsertBits(table[i].enable_reg, (1U << table[i].enable_pos));
 			}
 
-			return ClearBits(pTable[i].pENR, (1U << pTable[i].ENPos));
+			return ClearBits(table[i].enable_reg, (1U << table[i].enable_pos));
 		}
 	}
 
 	return STATUS_INVALID_PARAM;
 }
 
-uint8_t PeriIsClockEnabled(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph)
+uint8_t PeriIsClockEnabled(const PeriClock_t *table, uint32_t count, const void *peripheral)
 {
 	uint32_t i;
 
-	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U))
+	if ((table == NULL) || (peripheral == NULL) || (count == 0U))
 	{
 		return 0U;
 	}
 
 	// the same row match PeriClockControl uses, so the answer cannot drift from what it writes
-	for (i = 0U; i < Count; i++)
+	for (i = 0U; i < count; i++)
 	{
-		if (pTable[i].pPeriph == pPeriph)
+		if (table[i].peripheral == peripheral)
 		{
-			if ((pTable[i].pENR == NULL) || (pTable[i].ENPos >= 32U))
+			if ((table[i].enable_reg == NULL) || (table[i].enable_pos >= 32U))
 			{
 				return 0U;
 			}
 
-			return (uint8_t)(((*pTable[i].pENR & (1U << pTable[i].ENPos)) != 0U) ? 1U : 0U);
+			return (uint8_t)(((*table[i].enable_reg & (1U << table[i].enable_pos)) != 0U) ? 1U : 0U);
 		}
 	}
 
 	return 0U;
 }
 
-Status_t PeriReset(const PeriClock_t *pTable, uint32_t Count, const void *pPeriph)
+Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *peripheral)
 {
 	uint32_t i;
 	Status_t ret;
-	if ((pTable == NULL) || (pPeriph == NULL) || (Count == 0U))
+	if ((table == NULL) || (peripheral == NULL) || (count == 0U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	//1. pulse the reset bit: set then clear, so the peripheral leaves reset at its reset values
 	// and is not held there until some later call clears the bit
-	for (i = 0U; i < Count; i++)
+	for (i = 0U; i < count; i++)
 	{
-		if (pTable[i].pPeriph == pPeriph)
+		if (table[i].peripheral == peripheral)
 		{
-			if ((pTable[i].pRSTR == NULL) || (pTable[i].RSTPos >= 32U))
+			if ((table[i].reset_reg == NULL) || (table[i].reset_pos >= 32U))
 			{
 				return STATUS_ERROR;
 			}
 
-			ret = InsertBits(pTable[i].pRSTR, (1U << pTable[i].RSTPos));
+			ret = InsertBits(table[i].reset_reg, (1U << table[i].reset_pos));
 			if (ret != STATUS_OK)
 			{
 				return ret;
 			}
 
-			return ClearBits(pTable[i].pRSTR, (1U << pTable[i].RSTPos));
+			return ClearBits(table[i].reset_reg, (1U << table[i].reset_pos));
 		}
 	}
 
 	return STATUS_INVALID_PARAM;
 }
 
-Status_t PeriEnable(__vo uint32_t *pReg, uint32_t Pos, uint8_t EnorDi)
+Status_t PeriEnable(__vo uint32_t *reg, uint32_t pos, uint8_t enable)
 {
-	if ((pReg == NULL) || (Pos >= 32U) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
+	if ((reg == NULL) || (pos >= 32U) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (EnorDi == ENABLE)
+	if (enable == ENABLE)
 	{
-		return InsertBits(pReg, (1U << Pos));
+		return InsertBits(reg, (1U << pos));
 	}
 
-	return ClearBits(pReg, (1U << Pos));
+	return ClearBits(reg, (1U << pos));
 }
 
-Status_t PeriControlMask(__vo uint32_t *pReg, uint32_t Mask, uint8_t EnorDi)
+Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable)
 {
-	if ((pReg == NULL) || (Mask == 0U) || ((EnorDi != ENABLE) && (EnorDi != DISABLE)))
+	if ((reg == NULL) || (mask == 0U) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (EnorDi == ENABLE)
+	if (enable == ENABLE)
 	{
-		return InsertBits(pReg, Mask);
+		return InsertBits(reg, mask);
 	}
 
-	return ClearBits(pReg, Mask);
+	return ClearBits(reg, mask);
 }
 
 /*
@@ -361,30 +361,30 @@ Status_t PeriControlMask(__vo uint32_t *pReg, uint32_t Mask, uint8_t EnorDi)
  * Blocking, no interrupt involvement.
  */
 
-Status_t ModifyField(__vo uint32_t *pReg, uint32_t Pos, uint32_t Width, uint32_t Value)
+Status_t ModifyField(__vo uint32_t *reg, uint32_t pos, uint32_t width, uint32_t value)
 {
-	uint32_t Mask;
+	uint32_t mask;
 
-	if ((pReg == NULL) || (Width == 0U) || (Width > 32U))
+	if ((reg == NULL) || (width == 0U) || (width > 32U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	// the field must end inside the register; Pos is checked on its own because a Pos near
-	// UINT32_MAX would wrap Pos + Width back into range
-	if ((Pos >= 32U) || ((Pos + Width) > 32U))
+	// the field must end inside the register; pos is checked on its own because a pos near
+	// UINT32_MAX would wrap pos + width back into range
+	if ((pos >= 32U) || ((pos + width) > 32U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	// Width 32 cannot be built with 1U << Width (undefined), so the full mask is spelled out
-	Mask = (Width == 32U) ? 0xFFFFFFFFU : ((1U << Width) - 1U);
-	if (Value > Mask)
+	// width 32 cannot be built with 1U << width (undefined), so the full mask is spelled out
+	mask = (width == 32U) ? 0xFFFFFFFFU : ((1U << width) - 1U);
+	if (value > mask)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	*pReg = (*pReg & ~(Mask << Pos)) | ((Value & Mask) << Pos);
+	*reg = (*reg & ~(mask << pos)) | ((value & mask) << pos);
 	return STATUS_OK;
 }
 
@@ -431,17 +431,17 @@ uint32_t Driver_EnterCriticalSection(void)
 	return primask;
 }
 
-void Driver_ExitCriticalSection(uint32_t Primask)
+void Driver_ExitCriticalSection(uint32_t primask)
 {
 	// only the outermost matching exit unmasks; inner levels keep PRIMASK set
-	if ((Primask == 0U) && (sCriticalSectionNesting > 0U))
+	if ((primask == 0U) && (sCriticalSectionNesting > 0U))
 	{
 		sCriticalSectionNesting--;
 	}
 
 	// a section entered while interrupts were already disabled leaves them disabled: unmasking
 	// here would re-enable an interrupt the caller had masked before Driver_EnterCriticalSection
-	if ((Primask == 0U) && (sCriticalSectionNesting == 0U))
+	if ((primask == 0U) && (sCriticalSectionNesting == 0U))
 	{
 #if defined(__arm__)
 
@@ -470,7 +470,7 @@ Status_t PeriphDeInitAll(void)
 	RCC->APB1LPENR = 0U;
 	RCC->APB2LPENR = 0U;
 
-	// Pulse every reset bit so all peripherals return to reset state
+	// pulse every reset bit so all peripherals return to reset state
 	RCC->AHB1RSTR = 0xFFFFFFFFU;
 	RCC->AHB2RSTR = 0xFFFFFFFFU;
 	RCC->AHB3RSTR = 0xFFFFFFFFU;

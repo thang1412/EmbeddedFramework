@@ -11,7 +11,7 @@
 
 /*
  * @CRC_POLYSIZE
- * Polynomial size: width of the polynomial
+ * polynomial size: width of the polynomial
  */
 #define CRC_POLYSIZE_32BIT		0
 #define CRC_POLYSIZE_16BIT		1
@@ -50,11 +50,11 @@
  *                    through PERIPH_CLOCK_CONTROL, so the clock table stays
  *                    private to this driver.
  *
- * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
+ * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
  *
  * @return            STATUS_OK from PERIPH_CLOCK_CONTROL (PeriClockControl).
  */
-Status_t CRC_PeriClockControl(uint8_t EnorDi);
+Status_t CRC_PeriClockControl(uint8_t enable);
 
 /* Reset and configuration */
 
@@ -77,13 +77,13 @@ Status_t CRC_Reset(void);
  *                    polynomial at 0x04C11DB7 and has no register for it, so only its width is
  *                    selectable. Rejects an out-of-range argument before it touches a register.
  *
- * @param[in]         PolySize: CRC_POLYSIZE_7BIT up to CRC_POLYSIZE_32BIT
- * @param[in]         RevIn: input reversal, CRC_REV_IN_NONE up to CRC_REV_IN_WORD
- * @param[in]         RevOut: output reversal, CRC_REV_OUT_DISABLE or CRC_REV_OUT_ENABLE
+ * @param[in]         poly_size: CRC_POLYSIZE_7BIT up to CRC_POLYSIZE_32BIT
+ * @param[in]         rev_in: input reversal, CRC_REV_IN_NONE up to CRC_REV_IN_WORD
+ * @param[in]         rev_out: output reversal, CRC_REV_OUT_DISABLE or CRC_REV_OUT_ENABLE
  *
  * @return            STATUS_OK, or STATUS_INVALID_PARAM when a parameter is out of range
  */
-Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut);
+Status_t CRC_Config(uint8_t poly_size, uint8_t rev_in, uint8_t rev_out);
 
 /* Computation */
 
@@ -94,44 +94,44 @@ Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut);
  *                    CRC. Each call advances the running value, so feed the words of a message
  *                    in order. Blocking for one register write, no polling.
  *
- * @param[in]         Data: 32-bit word to feed into the calculator
+ * @param[in]         data: 32-bit word to feed into the calculator
  *
  * @return            The CRC value after the word has been absorbed
  */
-uint32_t CRC_Calculate(uint32_t Data);
+uint32_t CRC_Calculate(uint32_t data);
 
 /*********************************************************************
  * @fn                CRC_CalculateBuffer
  *
- * @brief             Feeds Length consecutive 32-bit words into the calculator and returns the
- *                    final CRC. A NULL pBuffer is rejected before the loop. Blocking for
- *                    Length register writes, no polling.
+ * @brief             Feeds length consecutive 32-bit words into the calculator and returns the
+ *                    final CRC. A NULL buffer is rejected before the loop. Blocking for
+ *                    length register writes, no polling.
  *
- * @param[in]         pBuffer: pointer to Length words, NULL returns 0U
- * @param[in]         Length: number of words to feed, 0 leaves the CRC untouched
+ * @param[in]         buffer: pointer to length words, NULL returns 0U
+ * @param[in]         length: number of words to feed, 0 leaves the CRC untouched
  *
- * @return            The CRC value after the last word, or 0U when pBuffer is NULL
+ * @return            The CRC value after the last word, or 0U when buffer is NULL
  */
-uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length);
+uint32_t CRC_CalculateBuffer(const uint32_t *buffer, uint32_t length);
 
 /*********************************************************************
  * @fn                CRC_CalculateBuffer8
  *
- * @brief             Computes the CRC of Length consecutive bytes in software using the
+ * @brief             Computes the CRC of length consecutive bytes in software using the
  *                    fixed STM32F446 CRC-32/MPEG-2 polynomial (0x04C11DB7), MSB-first, from
  *                    the reset seed 0xFFFFFFFF. The hardware CRC data register accepts only
  *                    32-bit words, so bytes are not written to CRC_DR one at a time.
  *
- * @param[in]         pBuffer: pointer to Length bytes, NULL returns 0U
- * @param[in]         Length: number of bytes to process, 0 returns the reset seed
+ * @param[in]         buffer: pointer to length bytes, NULL returns 0U
+ * @param[in]         length: number of bytes to process, 0 returns the reset seed
  *
- * @return            The CRC value after the last byte, or 0U when pBuffer is NULL
+ * @return            The CRC value after the last byte, or 0U when buffer is NULL
  *
  * @Note              This byte API is independent of the CRC_CR reversal/polynomial-size
  *                    settings and does not advance the hardware word calculator. Use
  *                    CRC_Calculate/CRC_CalculateBuffer for hardware word transfers.
  */
-uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length);
+uint32_t CRC_CalculateBuffer8(const uint8_t *buffer, uint32_t length);
 
 /*********************************************************************
  * @fn                CRC_ReadIDR

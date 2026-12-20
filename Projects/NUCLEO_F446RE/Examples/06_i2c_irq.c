@@ -74,47 +74,47 @@ void I2C1_ER_IRQHandler(void);
 
 static void I2C1_GPIOInits(void)
 {
-	GPIO_Handle_t I2CPins;
+	GPIO_Handle_t i2c_pins;
 
-	I2CPins.pGPIOx = GPIOB;
-	I2CPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	I2CPins.GPIO_PinConfig.GPIO_PinAltFunMode = 4;
-	I2CPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_OD;
-	I2CPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
-	I2CPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	i2c_pins.gpio_port = GPIOB;
+	i2c_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	i2c_pins.pin_config.alternate_function = 4;
+	i2c_pins.pin_config.output_type = GPIO_OP_TYPE_OD;
+	i2c_pins.pin_config.pull = GPIO_PIN_PU;
+	i2c_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	// scl: PB8, AF4
-	I2CPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_8;
-	(void)GPIO_Init(&I2CPins);
+	i2c_pins.pin_config.pin_number = GPIO_PIN_NO_8;
+	(void)GPIO_Init(&i2c_pins);
 
 	// sda: PB9, AF4
-	I2CPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
-	(void)GPIO_Init(&I2CPins);
+	i2c_pins.pin_config.pin_number = GPIO_PIN_NO_9;
+	(void)GPIO_Init(&i2c_pins);
 }
 
 static void I2C1_Inits(void)
 {
-	sI2c1Handle.pI2Cx = I2C1;
-	sI2c1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
-	sI2c1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
-	sI2c1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
-	sI2c1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
+	sI2c1Handle.i2c_regs = I2C1;
+	sI2c1Handle.config.ack_control = I2C_ACK_ENABLE;
+	sI2c1Handle.config.device_address = I2C_OWN_ADDR;
+	sI2c1Handle.config.fm_duty_cycle = I2C_FM_DUTY_2;
+	sI2c1Handle.config.scl_speed = I2C_SCL_SPEED_SM;
 
 	(void)I2C_Init(&sI2c1Handle);
 }
 
 static void Button_GPIOInits(void)
 {
-	GPIO_Handle_t GpioBtn;
+	GPIO_Handle_t button_gpio;
 
 	// the onboard button on PC13 is the send signal: pulled up, so the press is a falling edge
-	GpioBtn.pGPIOx = GPIOC;
-	GpioBtn.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	GpioBtn.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IT_FT;
-	GpioBtn.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioBtn.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
+	button_gpio.gpio_port = GPIOC;
+	button_gpio.pin_config.pin_number = GPIO_PIN_NO_13;
+	button_gpio.pin_config.mode = GPIO_MODE_IT_FT;
+	button_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	button_gpio.pin_config.pull = GPIO_PIN_PU;
 
-	(void)GPIO_Init(&GpioBtn);
+	(void)GPIO_Init(&button_gpio);
 
 	// GPIO_Init maps PC13 onto EXTI line 13, so the falling edge raises the EXTI15_10 IRQ
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_EXTI15_10, NVIC_IRQ_PRI15);
@@ -144,12 +144,12 @@ static uint8_t i2c_verify_response(uint8_t ackbyte)
 }
 
 /* @brief Sends the request over I2C IT and blocks until the callback reports the end. */
-static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
+static uint8_t i2c_write_it(const uint8_t *request, uint32_t request_len)
 {
 	sTxDone		= 0U;
 	sI2cError	= 0U;
 	// keep asking until the driver accepts the start (a previous transfer must be finished)
-	while (I2C_MasterSendDataIT(&sI2c1Handle, (uint8_t *)(uintptr_t)pRequest, ReqLen,
+	while (I2C_MasterSendDataIT(&sI2c1Handle, (uint8_t *)(uintptr_t)request, request_len,
 		I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
 	}
@@ -168,12 +168,12 @@ static uint8_t i2c_write_it(const uint8_t *pRequest, uint32_t ReqLen)
 }
 
 /* @brief Receives the response over I2C IT and blocks until the callback reports the end. */
-static uint8_t i2c_read_it(uint8_t *pResponse, uint8_t RespLen)
+static uint8_t i2c_read_it(uint8_t *response, uint8_t response_len)
 {
 	sRxDone		= 0U;
 	sI2cError	= 0U;
 
-	while (I2C_MasterReceiveDataIT(&sI2c1Handle, pResponse, RespLen, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
+	while (I2C_MasterReceiveDataIT(&sI2c1Handle, response, response_len, I2C_SLAVE_ADDR, I2C_DISABLE_SR) != I2C_READY)
 	{
 	}
 
@@ -190,17 +190,17 @@ static uint8_t i2c_read_it(uint8_t *pResponse, uint8_t RespLen)
 }
 
 /* @brief One command as two IT transactions: write the request, read the response. */
-static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t *pResponse, uint32_t RespLen)
+static uint8_t i2c_command_it(const uint8_t *request, uint32_t request_len, uint8_t *response, uint32_t response_len)
 {
 	// reject a frame that does not fit the scratch buffer, or one with no response byte to report
-	if ((ReqLen == 0U) || (ReqLen > I2C_FRAME_MAX) || (RespLen == 0U) || (RespLen > I2C_FRAME_MAX))
+	if ((request_len == 0U) || (request_len > I2C_FRAME_MAX) || (response_len == 0U) || (response_len > I2C_FRAME_MAX))
 	{
 		return I2C_NACK;
 	}
 
 	//1. request transaction: START, slave address + W, the command bytes, STOP (all in the ISR)
 	sI2cError = 0U;
-	i2c_write_it(pRequest, ReqLen);
+	i2c_write_it(request, request_len);
 	if (sI2cError != 0U)
 	{
 		printf("command aborted on write\n");
@@ -211,7 +211,7 @@ static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t 
 	delay();
 
 	//3. response transaction: START, slave address + R, the ACK/NACK and data, STOP
-	i2c_read_it(pResponse, (uint8_t)RespLen);
+	i2c_read_it(response, (uint8_t)response_len);
 	if (sI2cError != 0U)
 	{
 		printf("command aborted on read\n");
@@ -219,17 +219,17 @@ static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t 
 	}
 
 	//4. dump the raw bytes of the answer, then report what the first one is
-	printf("response(%u):", (unsigned)RespLen);
-	for (uint32_t i = 0U; i < RespLen; i++)
+	printf("response(%u):", (unsigned)response_len);
+	for (uint32_t i = 0U; i < response_len; i++)
 	{
-		printf(" %02X", (unsigned)pResponse[i]);
+		printf(" %02X", (unsigned)response[i]);
 	}
 
-	if (pResponse[0] == I2C_ACK)
+	if (response[0] == I2C_ACK)
 	{
 		printf(" ACK\n");
 	}
-	else if (pResponse[0] == I2C_NACK)
+	else if (response[0] == I2C_NACK)
 	{
 		printf(" NACK\n");
 	}
@@ -238,7 +238,7 @@ static uint8_t i2c_command_it(const uint8_t *pRequest, uint32_t ReqLen, uint8_t 
 		printf(" unexpected\n");
 	}
 
-	return pResponse[0];
+	return response[0];
 }
 
 /* @brief CMD_LED_CTRL: command code, pin number and the on value. */
@@ -400,25 +400,25 @@ void I2C1_ER_IRQHandler(void)
 	I2C_ER_IRQHandling(&sI2c1Handle);
 }
 
-void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
+void I2C_ApplicationEventCallback(I2C_Handle_t *i2c_handle, uint8_t event)
 {
-	(void)pI2CHandle;
+	(void)i2c_handle;
 
-	if (AppEv == I2C_EV_TX_CMPLT)
+	if (event == I2C_EV_TX_CMPLT)
 	{
 		// the request frame finished and the driver already generated the STOP
 		sTxDone = 1;
 	}
-	else if (AppEv == I2C_EV_RX_CMPLT)
+	else if (event == I2C_EV_RX_CMPLT)
 	{
 		// the response frame finished, so main can read the answer buffer
 		sRxDone = 1;
 	}
-	else if (AppEv >= I2C_ERROR_BERR)
+	else if (event >= I2C_ERROR_BERR)
 	{
 		// any error interrupt closes the transfer in the driver; only the code is
 		// stored here, the message is printed in main context because printf is
 		// not safe inside an ISR and garbles the console output
-		sI2cError = AppEv;
+		sI2cError = event;
 	}
 }

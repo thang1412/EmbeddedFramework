@@ -106,7 +106,7 @@ static int test_peripheral_helpers(void)
 	if (PeriClockControl(table, 1U, NULL, ENABLE) != STATUS_INVALID_PARAM)
 		return fail("PeriClockControl null periph");
 	if (PeriClockControl(table, 1U, &periph, 2U) != STATUS_INVALID_PARAM)
-		return fail("PeriClockControl bad EnorDi");
+		return fail("PeriClockControl bad enable");
 	if (PeriClockControl(table, 1U, &periph, ENABLE) != STATUS_OK) return fail("clock enable");
 	if (enr != (1U << 3)) return fail("clock enable bit");
 	if (PeriIsClockEnabled(table, 1U, &periph) != 1U) return fail("clock is enabled");
@@ -129,7 +129,7 @@ static int test_enable_helpers(void)
 
 	if (PeriEnable(NULL, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable null");
 	if (PeriEnable(&reg, 32U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable pos 32");
-	if (PeriEnable(&reg, 1U, 2U) != STATUS_INVALID_PARAM) return fail("PeriEnable bad EnorDi");
+	if (PeriEnable(&reg, 1U, 2U) != STATUS_INVALID_PARAM) return fail("PeriEnable bad enable");
 	if (PeriEnable(&reg, 1U, ENABLE) != STATUS_OK) return fail("PeriEnable ok");
 	if (reg != 0x02U) return fail("PeriEnable bit");
 	if (PeriEnable(&reg, 1U, DISABLE) != STATUS_OK) return fail("PeriEnable disable");

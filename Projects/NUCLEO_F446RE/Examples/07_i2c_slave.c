@@ -108,50 +108,50 @@ static void delay(void)
 /* @brief Routes PB8/PB9 to I2C1 SCL/SDA, identical wiring to the master demos. */
 static void i2c1_gpio_inits(void)
 {
-	GPIO_Handle_t I2CPins;
+	GPIO_Handle_t i2c_pins;
 
-	I2CPins.pGPIOx = GPIOB;
-	I2CPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	I2CPins.GPIO_PinConfig.GPIO_PinAltFunMode = 4;
-	I2CPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_OD;
-	I2CPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
-	I2CPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	i2c_pins.gpio_port = GPIOB;
+	i2c_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	i2c_pins.pin_config.alternate_function = 4;
+	i2c_pins.pin_config.output_type = GPIO_OP_TYPE_OD;
+	i2c_pins.pin_config.pull = GPIO_PIN_PU;
+	i2c_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	//1. scl: PB8, AF4
-	I2CPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_8;
-	(void)GPIO_Init(&I2CPins);
+	i2c_pins.pin_config.pin_number = GPIO_PIN_NO_8;
+	(void)GPIO_Init(&i2c_pins);
 
 	//2. sda: PB9, AF4
-	I2CPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
-	(void)GPIO_Init(&I2CPins);
+	i2c_pins.pin_config.pin_number = GPIO_PIN_NO_9;
+	(void)GPIO_Init(&i2c_pins);
 }
 
 /* @brief Drives the LED that CMD_LED_CTRL / CMD_LED_READ address. Board specific pin. */
 static void slave_led_init(void)
 {
-	GPIO_Handle_t GpioLed;
+	GPIO_Handle_t led_gpio;
 
-	GpioLed.pGPIOx = GPIOA;
-	GpioLed.GPIO_PinConfig.GPIO_PinNumber = I2C_SLAVE_LED_PIN;
-	GpioLed.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_OUT;
-	GpioLed.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioLed.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	GpioLed.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
+	led_gpio.gpio_port = GPIOA;
+	led_gpio.pin_config.pin_number = I2C_SLAVE_LED_PIN;
+	led_gpio.pin_config.mode = GPIO_MODE_OUT;
+	led_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	led_gpio.pin_config.output_type = GPIO_OP_TYPE_PP;
+	led_gpio.pin_config.pull = GPIO_NO_PUPD;
 
 	(void)GPIO_PeriClockControl(GPIOA, ENABLE);
-	(void)GPIO_Init(&GpioLed);
+	(void)GPIO_Init(&led_gpio);
 }
 
 /* @brief Programs OAR1/CCR/TRISE for slave operation while PE is still cleared. */
 static void i2c1_inits(void)
 {
-	sI2c1Handle.pI2Cx = I2C1;
-	sI2c1Handle.I2C_Config.I2C_AckControl = I2C_ACK_ENABLE;
+	sI2c1Handle.i2c_regs = I2C1;
+	sI2c1Handle.config.ack_control = I2C_ACK_ENABLE;
 
 	// OAR1 is what makes this a slave: the address the peripheral answers on
-	sI2c1Handle.I2C_Config.I2C_DeviceAddress = I2C_OWN_ADDR;
-	sI2c1Handle.I2C_Config.I2C_FMDutyCycle = I2C_FM_DUTY_2;
-	sI2c1Handle.I2C_Config.I2C_SCLSpeed = I2C_SCL_SPEED_SM;
+	sI2c1Handle.config.device_address = I2C_OWN_ADDR;
+	sI2c1Handle.config.fm_duty_cycle = I2C_FM_DUTY_2;
+	sI2c1Handle.config.scl_speed = I2C_SCL_SPEED_SM;
 
 	(void)I2C_Init(&sI2c1Handle);
 }
@@ -332,11 +332,11 @@ int main(void)
 
 }
 
-void I2C_ApplicationEventCallback(I2C_Handle_t *pI2CHandle, uint8_t AppEv)
+void I2C_ApplicationEventCallback(I2C_Handle_t *i2c_handle, uint8_t event)
 {
-	(void)pI2CHandle;
+	(void)i2c_handle;
 
-	switch (AppEv)
+	switch (event)
 	{
 	case I2C_EV_DATA_RCV:
 	{

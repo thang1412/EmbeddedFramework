@@ -1470,34 +1470,34 @@ typedef struct
 /*************************** Bit position definitions of DMA peripheral ***************************/
 
 /*
- * @DMA_SxCR_BITS
+ * @DMA_SXCR_BITS
  * Bit position definitions DMA_SxCR
  */
 
-#define DMA_SxCR_EN			0
-#define DMA_SxCR_DMEIE		1
-#define DMA_SxCR_TEIE		2
-#define DMA_SxCR_HTIE		3
-#define DMA_SxCR_TCIE		4
-#define DMA_SxCR_DIR		6
-#define DMA_SxCR_CIRC		8
-#define DMA_SxCR_MINC		9
-#define DMA_SxCR_PINC		10
-#define DMA_SxCR_PSIZE		11
-#define DMA_SxCR_MSIZE		13
-#define DMA_SxCR_PL			16
-#define DMA_SxCR_PBURST		21
-#define DMA_SxCR_MBURST		23
-#define DMA_SxCR_CHSEL		25
+#define DMA_SXCR_EN			0
+#define DMA_SXCR_DMEIE		1
+#define DMA_SXCR_TEIE		2
+#define DMA_SXCR_HTIE		3
+#define DMA_SXCR_TCIE		4
+#define DMA_SXCR_DIR		6
+#define DMA_SXCR_CIRC		8
+#define DMA_SXCR_MINC		9
+#define DMA_SXCR_PINC		10
+#define DMA_SXCR_PSIZE		11
+#define DMA_SXCR_MSIZE		13
+#define DMA_SXCR_PL			16
+#define DMA_SXCR_PBURST		21
+#define DMA_SXCR_MBURST		23
+#define DMA_SXCR_CHSEL		25
 
 /*
- * @DMA_SxFCR_BITS
+ * @DMA_SXFCR_BITS
  * Bit position definitions DMA_SxFCR
  */
 
-#define DMA_SxFCR_FTH		0
-#define DMA_SxFCR_DMDIS		2
-#define DMA_SxFCR_FEIE		7
+#define DMA_SXFCR_FTH		0
+#define DMA_SXFCR_DMDIS		2
+#define DMA_SXFCR_FEIE		7
 
 /*
  * @SCB_SCR_BITS
@@ -1518,7 +1518,7 @@ typedef struct
  * @fn                SCB_SCR
  *
  * @brief             Returns a pointer to the Cortex-M4 System Control
- *                    Register (SCB->SCR), which holds SLEEPONEXIT and
+ *                    Register (SCB->SCR), which holds sleep_on_exit and
  *                    SLEEPDEEP. Pass it to PeriEnable or ClearBits with
  *                    SCB_SCR_SLEEPONEXIT or SCB_SCR_SLEEPDEEP.
  *

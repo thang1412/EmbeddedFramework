@@ -33,7 +33,7 @@ static GPIO_RegDef_t *sGpioPortTable[STM32F4_GPIO_PORT_COUNT] =
 
 /*
  * @stm32f4_gpio_map_speed
- * Maps portable HAL_GPIO_Speed_t to the driver's GPIO_PinSpeed.
+ * Maps portable HAL_GPIO_Speed_t to the driver's speed.
  * Driver uses GPIO_SPEED_FAST where the portable enum says HIGH.
  */
 static uint8_t stm32f4_gpio_map_speed(HAL_GPIO_Speed_t speed)
@@ -51,7 +51,7 @@ static uint8_t stm32f4_gpio_map_speed(HAL_GPIO_Speed_t speed)
 
 /*
  * @stm32f4_gpio_map_output_type
- * Maps portable HAL_GPIO_OutputType_t to the driver's GPIO_PinOPType.
+ * Maps portable HAL_GPIO_OutputType_t to the driver's output_type.
  */
 static uint8_t stm32f4_gpio_map_output_type(HAL_GPIO_OutputType_t type)
 {
@@ -139,19 +139,19 @@ static bool stm32f4_gpio_validate_config(const HAL_GPIO_Config_t *config,
 		return false;
 	}
 
-	driver_config->GPIO_PinNumber = 0; /* filled by caller */
-	driver_config->GPIO_PinMode = mode;
-	driver_config->GPIO_PinSpeed = speed;
-	driver_config->GPIO_PinPuPdControl = pull;
-	driver_config->GPIO_PinOPType = otype;
-	driver_config->GPIO_PinAltFunMode = config->alternate_function;
+	driver_config->pin_number = 0; /* filled by caller */
+	driver_config->mode = mode;
+	driver_config->speed = speed;
+	driver_config->pull = pull;
+	driver_config->output_type = otype;
+	driver_config->alternate_function = config->alternate_function;
 
 	return true;
 }
 
 /*
  * @stm32f4_gpio_map_mode
- * Maps portable HAL_GPIO_Mode_t to the driver's GPIO_PinMode.
+ * Maps portable HAL_GPIO_Mode_t to the driver's mode.
  */
 static uint8_t stm32f4_gpio_map_mode(HAL_GPIO_Mode_t mode)
 {
@@ -168,7 +168,7 @@ static uint8_t stm32f4_gpio_map_mode(HAL_GPIO_Mode_t mode)
 
 /*
  * @stm32f4_gpio_map_pull
- * Maps portable HAL_GPIO_Pull_t to the driver's GPIO_PinPuPdControl.
+ * Maps portable HAL_GPIO_Pull_t to the driver's pull.
  */
 static uint8_t stm32f4_gpio_map_pull(HAL_GPIO_Pull_t pull)
 {
@@ -244,10 +244,10 @@ static FW_Status_t stm32f4_gpio_configure(void *context,
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	driver_config.GPIO_PinNumber = (uint8_t)pin.pin;
+	driver_config.pin_number = (uint8_t)pin.pin;
 
-	driver_handle.pGPIOx = ctx->port;
-	driver_handle.GPIO_PinConfig = driver_config;
+	driver_handle.gpio_port = ctx->port;
+	driver_handle.pin_config = driver_config;
 
 	/* GPIO_Init enables the port clock if needed and applies the config. */
 	driver_status = GPIO_Init(&driver_handle);

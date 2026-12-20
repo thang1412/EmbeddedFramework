@@ -164,7 +164,7 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  *                    Every input is range-checked first, including the VCO input,
  *                    VCO output, and SYSCLK limits; on an invalid argument nothing is
  *                    programmed and STATUS_INVALID_PARAM is returned. Each field is written on
- *                    its own, so pll_q, PLLR, and the I2S fields of RCC_PLLCFGR keep the
+ *                    its own, so PLLQ, PLLR, and the I2S fields of RCC_PLLCFGR keep the
  *                    value they already hold. Does not enable the PLL; call RCC_PLLCmd
  *                    afterwards.
  *
@@ -186,7 +186,7 @@ Status_t RCC_PLLConfig(uint8_t pll_source, uint32_t pll_m, uint32_t pll_n, uint3
 /*********************************************************************
  * @fn                RCC_PLLQConfig
  *
- * @brief             Configures the pll_q division factor used by the 48 MHz domain
+ * @brief             Configures the PLLQ division factor used by the 48 MHz domain
  *                    (USB OTG FS, SDIO, RNG). The PLL must be disabled while PLLCFGR is
  *                    written.
  *

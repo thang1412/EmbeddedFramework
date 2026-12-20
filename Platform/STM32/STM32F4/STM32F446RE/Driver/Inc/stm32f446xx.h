@@ -1518,7 +1518,7 @@ typedef struct
  * @fn                SCB_SCR
  *
  * @brief             Returns a pointer to the Cortex-M4 System Control
- *                    Register (SCB->SCR), which holds sleep_on_exit and
+ *                    Register (SCB->SCR), which holds SLEEPONEXIT and
  *                    SLEEPDEEP. Pass it to PeriEnable or ClearBits with
  *                    SCB_SCR_SLEEPONEXIT or SCB_SCR_SLEEPDEEP.
  *

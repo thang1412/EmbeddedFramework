@@ -26,7 +26,7 @@ typedef struct
 {
 	HAL_GPIO_Handle_t *gpio; /**< Borrowed GPIO handle; not owned by the device. */
 	HAL_GPIO_Pin_t pin; /**< Pin identity; opaque to upper layers. */
-	HAL_GPIO_State_t active_state; /**< level that turns the LED on. */
+	HAL_GPIO_State_t active_state; /**< Level that turns the LED on. */
 	bool initialized; /**< true after successful Dev_LED_Init. */
 	uint8_t reserved[2]; /**< Padding for ABI alignment. */
 } Dev_LED_t;
@@ -37,7 +37,7 @@ typedef struct
  * @param[out] led        LED device context; must not be NULL.
  * @param[in]  gpio       Borrowed GPIO handle; must not be NULL.
  * @param[in]  pin        GPIO pin identity; interpreted by the HAL backend only.
- * @param[in]  active_state level that drives the LED on (HAL_GPIO_HIGH or LOW).
+ * @param[in]  active_state Level that drives the LED on (HAL_GPIO_HIGH or LOW).
  *
  * @return FW_STATUS_OK on success.
  * @retval FW_STATUS_INVALID_PARAM if any pointer argument is NULL or

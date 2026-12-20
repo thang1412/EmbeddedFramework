@@ -36,8 +36,8 @@
  * typically resets, halts, or triggers a platform fault; a host test may record
  * the call and return.
  *
- * @param[in] file source file containing the failed assertion. Never NULL.
- * @param[in] line source line containing the failed assertion.
+ * @param[in] file Source file containing the failed assertion. Never NULL.
+ * @param[in] line Source line containing the failed assertion.
  *
  * @note Task or ISR context depends on the caller. The hook must not call
  *       stdio, allocate memory, or return normally in production unless the

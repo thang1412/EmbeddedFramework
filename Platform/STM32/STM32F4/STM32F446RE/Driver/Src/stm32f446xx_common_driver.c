@@ -323,19 +323,19 @@ Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *periphe
 	return STATUS_INVALID_PARAM;
 }
 
-Status_t PeriEnable(__vo uint32_t *reg, uint32_t pos, uint8_t enable)
+Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable)
 {
-	if ((reg == NULL) || (pos >= 32U) || ((enable != ENABLE) && (enable != DISABLE)))
+	if ((reg == NULL) || (bit_pos >= 32U) || ((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	if (enable == ENABLE)
 	{
-		return InsertBits(reg, (1U << pos));
+		return InsertBits(reg, (1U << bit_pos));
 	}
 
-	return ClearBits(reg, (1U << pos));
+	return ClearBits(reg, (1U << bit_pos));
 }
 
 Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable)
@@ -361,7 +361,7 @@ Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable)
  * Blocking, no interrupt involvement.
  */
 
-Status_t ModifyField(__vo uint32_t *reg, uint32_t pos, uint32_t width, uint32_t value)
+Status_t ModifyField(__vo uint32_t *reg, uint32_t bit_pos, uint32_t width, uint32_t value)
 {
 	uint32_t mask;
 
@@ -370,9 +370,9 @@ Status_t ModifyField(__vo uint32_t *reg, uint32_t pos, uint32_t width, uint32_t 
 		return STATUS_INVALID_PARAM;
 	}
 
-	// the field must end inside the register; pos is checked on its own because a pos near
-	// UINT32_MAX would wrap pos + width back into range
-	if ((pos >= 32U) || ((pos + width) > 32U))
+	// the field must end inside the register; bit_pos is checked on its own because a bit_pos near
+	// UINT32_MAX would wrap bit_pos + width back into range
+	if ((bit_pos >= 32U) || ((bit_pos + width) > 32U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
@@ -384,7 +384,7 @@ Status_t ModifyField(__vo uint32_t *reg, uint32_t pos, uint32_t width, uint32_t 
 		return STATUS_INVALID_PARAM;
 	}
 
-	*reg = (*reg & ~(mask << pos)) | ((value & mask) << pos);
+	*reg = (*reg & ~(mask << bit_pos)) | ((value & mask) << bit_pos);
 	return STATUS_OK;
 }
 

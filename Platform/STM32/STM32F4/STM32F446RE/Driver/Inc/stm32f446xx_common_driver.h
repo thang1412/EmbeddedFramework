@@ -271,17 +271,17 @@ Status_t PeriReset(const PeriClock_t *table, uint32_t count, const void *periphe
  *                    involvement.
  *
  * @param[in]         reg: pointer to the word-aligned register to modify
- * @param[in]         pos: bit position inside *reg, never the bit mask itself
+ * @param[in]         bit_pos: bit position inside *reg, never the bit mask itself
  * @param[in]         enable: ENABLE sets the bit, DISABLE clears it; any other
  *                    value is rejected
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM if reg is NULL,
- *                    pos is outside 0..31, or enable is not ENABLE/DISABLE
+ *                    bit_pos is outside 0..31, or enable is not ENABLE/DISABLE
  *
- * @Note              pos is validated against the 32-bit register width; an
+ * @Note              bit_pos is validated against the 32-bit register width; an
  *                    out-of-range position writes nothing.
  */
-Status_t PeriEnable(__vo uint32_t *reg, uint32_t pos, uint8_t enable);
+Status_t PeriEnable(__vo uint32_t *reg, uint32_t bit_pos, uint8_t enable);
 
 /*********************************************************************
  * @fn                PeriControlMask
@@ -312,13 +312,13 @@ Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable);
  * @fn                ModifyField
  *
  * @brief             Writes one bit field of a register in a single read-modify-write:
- *                    the field is cleared and then the value is ORed into place. pos is
+ *                    the field is cleared and then the value is ORed into place. bit_pos is
  *                    the bit position of the field (not a mask) and width is the number
  *                    of bits the field occupies; both are validated so the write cannot
  *                    touch a bit outside the field. Blocking, no interrupt involvement.
  *
  * @param[in]         reg: pointer to the word-aligned register to modify
- * @param[in]         pos: bit position of the field inside *reg
+ * @param[in]         bit_pos: bit position of the field inside *reg
  * @param[in]         width: number of bits of the field, 1 to 32
  * @param[in]         value: field value, must fit in width bits
  *
@@ -327,10 +327,10 @@ Status_t PeriControlMask(__vo uint32_t *reg, uint32_t mask, uint8_t enable);
  *                    or a value that does not fit in width bits
  *
  * @Note              This is the shared primitive every driver uses for a field write, so
- *                    the REG &= ~(mask << pos); REG |= value << pos; pair exists only
+ *                    the REG &= ~(mask << bit_pos); REG |= value << bit_pos; pair exists only
  *                    there. It costs one bus access instead of two.
  */
-Status_t ModifyField(__vo uint32_t *reg, uint32_t pos, uint32_t width, uint32_t value);
+Status_t ModifyField(__vo uint32_t *reg, uint32_t bit_pos, uint32_t width, uint32_t value);
 
 /*
  * Common register flag helpers

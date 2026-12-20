@@ -202,10 +202,10 @@ Status_t PWR_EnterSleepMode(uint8_t regulator);
  *
  * @brief             Selects the regulator with PWR_RegulatorLowPowerConfig, clears PDDS to pick
  *                    Stop mode, clears a stale wakeup flag through CWUF, saves the core sleep
- *                    bits, clears sleep_on_exit and sets SLEEPDEEP through SCB_SCR, and executes
+ *                    bits, clears SLEEPONEXIT and sets SLEEPDEEP through SCB_SCR, and executes
  *                    WFI. All clocks except LSI and LSE stop, so the wakeup source has to be an
  *                    EXTI line that keeps its clock in Stop mode. After wakeup the prior
- *                    SLEEPDEEP and sleep_on_exit bits are restored.
+ *                    SLEEPDEEP and SLEEPONEXIT bits are restored.
  *
  * @param[in]         regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator or
  *                    PWR_REGULATOR_ON for the main regulator

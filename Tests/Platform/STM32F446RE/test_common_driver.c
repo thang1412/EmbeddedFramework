@@ -55,7 +55,7 @@ static int test_modify_field(void)
 	uint32_t reg = 0xA5A5A5A5U;
 
 	if (ModifyField(NULL, 0U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField null");
-	if (ModifyField(&reg, 32U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField pos 32");
+	if (ModifyField(&reg, 32U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField bit_pos 32");
 	if (ModifyField(&reg, 30U, 4U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField overflow");
 	if (ModifyField(&reg, 0U, 0U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField width 0");
 	if (ModifyField(&reg, 0U, 33U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField width 33");
@@ -128,7 +128,7 @@ static int test_enable_helpers(void)
 	uint32_t reg = 0U;
 
 	if (PeriEnable(NULL, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable null");
-	if (PeriEnable(&reg, 32U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable pos 32");
+	if (PeriEnable(&reg, 32U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable bit_pos 32");
 	if (PeriEnable(&reg, 1U, 2U) != STATUS_INVALID_PARAM) return fail("PeriEnable bad enable");
 	if (PeriEnable(&reg, 1U, ENABLE) != STATUS_OK) return fail("PeriEnable ok");
 	if (reg != 0x02U) return fail("PeriEnable bit");

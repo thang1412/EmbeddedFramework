@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_gpio-slice`
 - **Task:** M3 — validate the layered architecture with a complete GPIO vertical slice
-- **Status:** Active — P0 done; P1–P3 planned; implementation handoff ready
+- **Status:** Active — P0-P2 done (audit PASS); integration test and final default builds pass; plan cleanup, merge, and tags pending
 - **Owner:** maintainer
 - **Task branch:** `feature/gpio-slice`
 - **Stable trunk:** `master`
@@ -50,8 +50,11 @@ In scope:
 - `Dev_LED` and `Dev_Button` device headers/implementations and host tests.
 - NUCLEO-F446RE BSP GPIO pin map and board configuration for LD2 (PA5) and B1
   (PC13).
-- Demo composition root in `Projects/NUCLEO_F446RE/Src/main.c` using the HAL
-  and devices; wrappers keep exactly one active application source.
+- Dedicated target integration test in
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c` using the HAL and devices;
+  the product `Projects/NUCLEO_F446RE/Src/main.c` remains the minimal
+  composition-root skeleton and is not used as a test/demo harness. Wrappers
+  keep exactly one active application source.
 - Target build/flash/behavior verification and D-015 checksum evidence.
 - Documentation, decision-log entries, and audit record.
 
@@ -134,9 +137,13 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
   - [x] Define the exact GPIO HAL types/ops/dispatch signatures, STM32F4
         backend context and port mapping, fake GPIO behavior, and host test
         plan (see API/test design baseline below).
-  - [x] Decide target verification/demo wiring: `Projects/NUCLEO_F446RE/Src/main.c`
-        is the active demo composition root; the baseline test remains listed
-        in both wrappers but excluded; document source-toggle steps.
+  - [x] Decide target verification wiring: `Projects/NUCLEO_F446RE/Src/main.c`
+        remains the minimal product composition-root skeleton (not a test/demo
+        harness); the baseline test and dedicated
+        `Tests/Integration/NUCLEO_F446RE/test_gpio.c` integration test remain
+        listed in both wrappers with exactly one active application source.
+        Target verification uses `test_gpio.c`; source-toggle steps are
+        documented.
   - [x] Decide model feature alignment: set
         `MODEL_FEATURE_BUTTON_DEBOUNCE=1` for NUCLEO_F446RE (LED driver is
         already 1); enable LED/button-debounce feature flags for HOST_TEST
@@ -168,11 +175,13 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
     HAL_GPIO_State_t active_state, uint32_t debounce_ms)`,
     `Dev_Button_Process(Dev_Button_t *button, uint32_t current_time_ms)`, and
     a status-returning pressed-state query; debounce uses only injected time.
-  - Target demo: `main.c` binds static GPIO handles/contexts to
-    `STM32F4_GPIO_Ops`, configures BSP pins, initializes devices, and runs a
-    bare-metal superloop with a millisecond timestamp supplied to the button
-    device; CubeIDE/Keil source lists add `Framework/Src/dev` and
-    `stm32f4_hal_gpio.c` and keep exactly one active application source.
+  - Target integration test: `Tests/Integration/NUCLEO_F446RE/test_gpio.c`
+    binds static GPIO handles/contexts to `STM32F4_GPIO_Ops`, configures BSP
+    pins, initializes devices, and runs the bounded self-checks and button
+    prompt with a SysTick 10 ms timestamp; CubeIDE/Keil source lists add
+    `Framework/Src/dev` and `stm32f4_hal_gpio.c` and keep exactly one active
+    application source. Product `main.c` remains the minimal composition-root
+    skeleton and is reverted whenever demo bindings are removed.
 - **Deliverables:** approved OD decisions, API/test plan, target verification
   approach, and updated decision/documentation records.
 - **Evidence:** D-021..D-024 in `Documents/07-decision-log.md`; HAL design,
@@ -188,7 +197,7 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
   the fake implementation, and host tests.
 - **Entry criteria:** P0 exit; decisions recorded; BR-19 baseline recorded.
 - **Work breakdown:**
-  - [ ] Implement `Framework/Inc/hal/hal_gpio.h`:
+  - [x] Implement `Framework/Inc/hal/hal_gpio.h`:
         - `HAL_GPIO_Pin_t`, `HAL_GPIO_State_t`, `HAL_GPIO_Config_t`, portable
           mode/pull/speed/output-type enums per approved OD-01/OD-03;
         - `HAL_GPIO_Ops_t` with `init`, `configure`, `write`, `read`,
@@ -198,7 +207,7 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
           `HAL_GPIO_Write`, `HAL_GPIO_Read`, `HAL_GPIO_Toggle` with complete
           validation, NULL ops -> `FW_STATUS_NOT_SUPPORTED`, and output-only-
           on-success rules.
-  - [ ] Implement `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_gpio.h`
+  - [x] Implement `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_gpio.h`
         and `.c`:
         - backend context for one GPIO port and exported
           `const HAL_GPIO_Ops_t STM32F4_GPIO_Ops`;
@@ -211,26 +220,39 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
           where appropriate;
         - no Device/Manager/Application/BSP includes and no vendor types in
           Framework headers.
-  - [ ] Implement a fake GPIO ops table under `Tests/Unit/` (for example
+  - [x] Implement a fake GPIO ops table under `Tests/Unit/` (for example
         `fake_hal_gpio.h/.c`) that records calls, supports configurable
         return statuses, and uses NULL entries to test
         `FW_STATUS_NOT_SUPPORTED`.
-  - [ ] Add host tests for `hal_gpio.h` dispatch validation, configure,
+  - [x] Add host tests for `hal_gpio.h` dispatch validation, configure,
         write, read, toggle, missing ops, and backend-independent behavior;
         keep register access out of host tests.
-  - [ ] Ensure framework code remains C11-clean, follows the C standard and
+  - [x] Ensure framework code remains C11-clean, follows the C standard and
         style checker/formatter, and contains no dynamic allocation, stdio,
         or mutable global state.
-  - [ ] Run `Tools/run_host_tests.py`, tool tests, style checks, and docs
+  - [x] Run `Tools/run_host_tests.py`, tool tests, style checks, and docs
         checks; record evidence.
 - **Deliverables:** `hal_gpio.h`, STM32F4 GPIO backend, fake GPIO, host
   tests, and any needed host-runner updates.
 - **Evidence:** host test output, style checker/formatter output, target
   compile verification, docs checks.
+  - `Tools/run_host_tests.py` 2026-12-20: PASS common, common_assert_disabled,
+    hal_gpio, dev_led, dev_button (All 5 host tests passed).
+  - `Tools/standards/check_c_style.py` on 16 M3 files: 0 violations.
+  - `Tools/check_docs.py`: 61 markdown, 272 links, 0 broken, 0 plan-policy.
+  - ARM GCC syntax check with `-Wpadded -Werror`: pass for M3 sources.
+  - CubeIDE clean build 2026-12-20: 0 errors, 0 warnings; text 10400, data 32,
+    bss 1640; `NUCLEO_F446RE_26121700_3D34.hex` (3D34),
+    `NUCLEO_F446RE_26121700_97CC.elf` (97CC); 2nd clean build
+    `CHECKSUM MATCH (content)`.
+  - Keil clean rebuild 2026-12-20: 0 errors, 0 warnings; Code 15348,
+    RO-data 792, RW-data 32, ZI-data 1168; `NUCLEO_F446RE_26121700_384A.hex`
+    (384A), `NUCLEO_F446RE_26121700_E7EA.axf` (E7EA); 2nd clean rebuild
+    `CHECKSUM MATCH (content)`.
 - **Exit criteria:** GPIO HAL contract and fake pass host tests; backend
   compiles cleanly in target builds; `configure` exists in ops, dispatch,
   backend, and fake; missing operations return `FW_STATUS_NOT_SUPPORTED`.
-- **Status:** Planned.
+- **Status:** Done (audit PASS, solo self-review 2026-12-20).
 
 ### Phase P2 — Devices, BSP, demo application, and target verification
 
@@ -238,14 +260,14 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
   composition root, and verify the slice on the real NUCLEO-F446RE.
 - **Entry criteria:** P1 exit; decisions and API stable.
 - **Work breakdown:**
-  - [ ] Implement `Framework/Inc/dev/dev_led.h` and
+  - [x] Implement `Framework/Inc/dev/dev_led.h` and
         `Framework/Src/dev/dev_led.c`:
         - device stores a borrowed `HAL_GPIO_Handle_t *` and `HAL_GPIO_Pin_t`;
         - explicit init/on/off/toggle behavior with parameter validation and
           status propagation;
         - explicit active state supplied by BSP/project during initialization;
           NUCLEO LD2 is active high; error/status paths documented.
-  - [ ] Implement `Framework/Inc/dev/dev_button.h` and
+  - [x] Implement `Framework/Inc/dev/dev_button.h` and
         `Framework/Src/dev/dev_button.c`:
         - device stores borrowed handle, pin, active level, and debounce
           state;
@@ -254,40 +276,72 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
           timer;
         - define/document pressed/released state access and edge-reporting
           needed by the demo; handle time wrap or document the contract.
-  - [ ] Extend `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.h/.c` with portable pin
+  - [x] Extend `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.h/.c` with portable pin
         identities for LD2 (PA5, active high) and B1 (PC13, active low
         external pull-up), board defaults/config helpers, and any required
         port IDs from the platform GPIO backend header; keep BSP free of
         Device/Manager/Application includes.
-  - [ ] Implement the demo composition root in
-        `Projects/NUCLEO_F446RE/Src/main.c`:
-        - clock init first (M2 API), bind static GPIO handles/contexts to
-          `STM32F4_GPIO_Ops`, configure BSP pins through `HAL_GPIO_Configure`,
-          initialize `Dev_LED`/`Dev_Button`;
-        - bare-metal superloop supplies a millisecond timestamp to
-          `Dev_Button_Process` and demonstrates LED output and button
-          response; no framework printf/stdio.
-  - [ ] Update CubeIDE `.cproject` and Keil `.uvprojx` source lists/include
+  - [x] Keep the product `Projects/NUCLEO_F446RE/Src/main.c` as the minimal
+        composition-root skeleton (clock initialization only). Per maintainer
+        direction, `main.c` is not used as a test/demo harness and was reverted
+        to its committed baseline after the dedicated target integration test
+        was introduced.
+  - [x] Update CubeIDE `.cproject` and Keil `.uvprojx` source lists/include
         paths for `Framework/Src/dev`, `Platform/.../HAL/stm32f4_hal_gpio.c`,
-        and the active demo source; keep exactly one application source active
-        and leave the baseline test listed but excluded; update wrapper notes
+        the baseline test, the GPIO integration test, examples, and product
+        `main.c`; keep exactly one application source active. The GPIO
+        integration test is selected for target verification and product
+        `main.c` remains the default after verification; update wrapper notes
         and test/baseline README as needed.
-  - [ ] Add host tests for `Dev_LED` and `Dev_Button` using the fake GPIO:
+  - [x] Add host tests for `Dev_LED` and `Dev_Button` using the fake GPIO:
         - LED init/on/off/toggle and error paths;
         - deterministic debounce with injected timestamps (bounce, press,
           hold, release, invalid params, long time gaps/time wrap);
         - verify device sources contain no MCU/platform/BSP includes.
-  - [ ] Build clean in CubeIDE and Keil with 0 errors/0 warnings; record
-        D-015 checksums; flash the demo on NUCLEO-F446RE and record real-board
-        LED/button behavior evidence (maintainer run; do not fabricate).
-  - [ ] Update affected docs/README and record evidence in this plan.
-- **Deliverables:** `Dev_LED`, `Dev_Button`, BSP GPIO map, demo `main.c`,
-  updated wrappers, host tests, target build/hardware evidence.
+  - [x] Update affected docs/README and record evidence in this plan
+        (Tools/build/README.md and Tests/Integration/NUCLEO_F446RE/README.md
+        active-source wording).
+  - [x] Add dedicated target integration test
+        `Tests/Integration/NUCLEO_F446RE/test_gpio.c`: binds real STM32F4 GPIO
+        backend/BSP/device handles, checks contract validation and LED/button
+        behavior, and reports PASS/FAIL through LD2 patterns.
+  - [x] Build dedicated integration test clean in CubeIDE and Keil with
+        0 errors/0 warnings after selecting it as the active source in both
+        wrappers (CubeIDE hex 7841 / elf 3FF4, Keil hex 3002 / axf 7C0C, both
+        CHECKSUM MATCH on second clean build).
+  - [x] Flash `test_gpio.c` build on NUCLEO-F446RE and record the observed
+        press/release prompt and PASS/FAIL LED pattern (maintainer hardware
+        run; do not fabricate). Observed: press/release prompt flow completed
+        and LD2 showed the slow 500 ms PASS pattern.
+- **Deliverables:** `Dev_LED`, `Dev_Button`, BSP GPIO map, GPIO integration
+  test, updated wrappers, host tests, target build/hardware evidence.
 - **Evidence:** host tests, clean build logs/checksums, real-board LED/button
   observation record, docs checks.
+  - Host tests/style/docs/ARM -Wpadded syntax: see P1 evidence.
+  - Dedicated integration-test build (2026-12-20): CubeIDE clean build 0
+    errors, 0 warnings; `NUCLEO_F446RE_26121700_7841.hex` (7841),
+    `NUCLEO_F446RE_26121700_3FF4.elf` (3FF4), 2nd build
+    `CHECKSUM MATCH (content)`. Keil clean rebuild 0 errors, 0 warnings;
+    `NUCLEO_F446RE_26121700_3002.hex` (3002),
+    `NUCLEO_F446RE_26121700_7C0C.axf` (7C0C), 2nd rebuild
+    `CHECKSUM MATCH (content)`.
+  - Dedicated integration-test hardware observation (maintainer hardware run,
+    2026-12-20): press/release prompt flow completed; final LD2 slow blink
+    (500 ms on / 500 ms off) PASS.
+  - Final default product-main build after reverting `main.c` to the minimal
+    composition-root skeleton:
+    - CubeIDE clean build ×2: 0 errors, 0 warnings; text 5748, data 0,
+      bss 1568; `NUCLEO_F446RE_26121700_4F3C.hex` (4F3C),
+      `NUCLEO_F446RE_26121700_E287.elf` (E287); 2nd build
+      `CHECKSUM MATCH (content)`.
+    - Keil clean rebuild ×2: 0 errors, 0 warnings; Code 7242, RO-data 598,
+      RW-data 0, ZI-data 1032; `NUCLEO_F446RE_26121700_4F03.hex` (4F03),
+      `NUCLEO_F446RE_26121700_603C.axf` (603C); 2nd rebuild
+      `CHECKSUM MATCH (content)`.
 - **Exit criteria:** M3 roadmap exit criteria 1–7 satisfied (see section 6);
   target builds and board behavior verified; D-015 evidence recorded.
-- **Status:** Planned.
+- **Status:** Done (audit PASS, solo self-review 2026-12-20; integration and
+  final default target builds/hardware evidence recorded).
 
 ### Phase P3 — Review, audit, and close
 
@@ -295,11 +349,11 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
   merge, tag, and clean up the plan.
 - **Entry criteria:** P1 and P2 exit criteria met.
 - **Work breakdown:**
-  - [ ] Review the diff against layer rules, status handling,
+  - [x] Review the diff against layer rules, status handling,
         task/ISR/blocking contract, ownership, tests, and docs.
-  - [ ] Perform a separate solo self-review pass if no independent reviewer is
+  - [x] Perform a separate solo self-review pass if no independent reviewer is
         available; record it as `solo self-review`, never independent.
-  - [ ] Audit M3 exit criteria and section 6 acceptance criteria with
+  - [x] Audit M3 exit criteria and section 6 acceptance criteria with
         concrete evidence.
   - [ ] Record D-015 checksum trailers on code/build-config commits.
   - [ ] Delete only this plan in a separate cleanup commit on the task branch
@@ -310,13 +364,25 @@ RO-data 1680, RW-data 0, ZI-data 1096); both 0 errors/0 warnings,
         the D-017 project tag if the Keil `modelversion_checksum` changed,
         with maintainer authorization.
   - [ ] Leave branch deletion to the user.
+- **Solo self-review findings (2026-12-20):** build wrappers keep exactly one
+  active application source (CubeIDE `Src/main.c`, Keil `main.c`; baseline
+  test listed but excluded); device `.c` includes use `dev/*.h`; struct
+  padding covers ARM EABI short enums (`-Wpadded -Werror` clean); HAL
+  backend validates `pin.port == ctx->port_id` and state; Dev_LED_Toggle uses
+  HAL toggle and propagates status; Dev_Button_Init clears `initialized`
+  before reading and only commits on success; dedicated `test_gpio.c` uses
+  SysTick 10 ms tick with `SysTick_Init`; Keil build is warning-free
+  (`-Wcovered-switch-default`, `-Wunreachable-code-return`,
+  `-Wmissing-noreturn` fixed). Limitation recorded: driver `Status_t` has no
+  BUSY (deferred to driver-hardening). No blocking finding remains.
 - **Deliverables:** review/audit record, plan cleanup commit, merged M3,
   authorized annotated tags.
 - **Evidence:** review findings, host/target build evidence, hardware
   observation, checksum trailers, merge/tag record.
 - **Exit criteria:** audit PASS, plan removed before merge, merge complete,
   required tags created when authorized.
-- **Status:** Planned.
+- **Status:** In progress — review/audit complete (PASS); plan cleanup
+  commit, merge, and tags in progress per maintainer authorization.
 
 ## 5. Stage gates
 
@@ -339,7 +405,7 @@ Deliverables:
 - STM32F4 GPIO HAL backend and fake GPIO ops table.
 - `Framework/Inc/dev/dev_led.h` / `Src/dev/dev_led.c`,
   `Framework/Inc/dev/dev_button.h` / `Src/dev/dev_button.c`.
-- NUCLEO-F446RE BSP GPIO pin map and demo composition root.
+- NUCLEO-F446RE BSP GPIO pin map and GPIO integration test.
 - Updated CubeIDE/Keil target source lists and host tests.
 - Real-board LED/button verification evidence.
 - Decision-log entries, updated docs, and audit record.
@@ -469,15 +535,47 @@ Before any edit under `Framework/`, `Platform/`, or `Projects/`, the merged
 
 ## 12. Audit record
 
-- Date: pending
-- Auditor: pending
-- Review type: solo self-review planned; independent review not performed
+- Date: 2026-12-20
+- Auditor: solo self-review (developer); independent review not performed
+- Review type: solo self-review; independent review not performed
 - OD-01/OD-03/OD-04/OD-05 decisions: approved 2026-12-20 (D-021..D-024)
-- HAL/backend/fake/host-test evidence: pending
-- Device/BSP/demo evidence: pending
-- CubeIDE build/target evidence: pending
-- Keil build/target evidence: pending
-- Target LED/button behavior evidence: pending
-- Documentation updated: pending
-- Commit/tag state: pending
-- Result: **PENDING**
+- HAL/backend/fake/host-test evidence: host tests PASS (common,
+  common_assert_disabled, hal_gpio, dev_led, dev_button); fake GPIO + host
+  tests cover dispatch validation, NOT_SUPPORTED, configure/write/read/toggle,
+  status propagation; style check 0 violations on 16 M3 files; ARM GCC
+  `-Wpadded -Werror` syntax pass; fake records last write state; device
+  purity tests confirm no MCU/platform/BSP includes.
+- Device/BSP/integration-test evidence: Dev_LED/Dev_Button device purity;
+  deterministic debounce tests (bounce, press, hold, release, time wrap,
+  process status propagation, failed re-init disables device); BSP pin map
+  LD2=PA5/B1=PC13; dedicated `test_gpio.c` uses real SysTick 10 ms tick and
+  real GPIO HAL backend; product `main.c` reverted to minimal composition-root
+  skeleton per maintainer direction; docs/README active-source wording
+  updated.
+- CubeIDE build/target evidence: integration-test build 2026-12-20 0 errors,
+  0 warnings; `NUCLEO_F446RE_26121700_7841.hex` (7841),
+  `NUCLEO_F446RE_26121700_3FF4.elf` (3FF4), 2nd build
+  `CHECKSUM MATCH (content)`. Final default product-main build 2026-12-20
+  (after reverting `main.c`) 0 errors, 0 warnings; text 5748, data 0,
+  bss 1568; `NUCLEO_F446RE_26121700_4F3C.hex` (4F3C),
+  `NUCLEO_F446RE_26121700_E287.elf` (E287), 2nd build
+  `CHECKSUM MATCH (content)`.
+- Keil build/target evidence: integration-test rebuild 2026-12-20 0 errors,
+  0 warnings; Code 17756, RO-data 792, RW-data 32, ZI-data 1096;
+  `NUCLEO_F446RE_26121700_3002.hex` (3002),
+  `NUCLEO_F446RE_26121700_7C0C.axf` (7C0C), 2nd rebuild
+  `CHECKSUM MATCH (content)`. Final default product-main rebuild 2026-12-20
+  (after reverting `main.c`) 0 errors, 0 warnings; Code 7242, RO-data 598,
+  RW-data 0, ZI-data 1032; `NUCLEO_F446RE_26121700_4F03.hex` (4F03),
+  `NUCLEO_F446RE_26121700_603C.axf` (603C), 2nd rebuild
+  `CHECKSUM MATCH (content)`.
+- Target LED/button behavior evidence: dedicated integration test hardware
+  run 2026-12-20 completed the press/release prompt flow and produced the
+  LD2 slow 500 ms PASS pattern (maintainer-supplied observation).
+- Documentation updated: `Tools/build/README.md`,
+  `Tests/Integration/NUCLEO_F446RE/README.md`, and new
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`; this plan evidence/audit
+  record updated.
+- Commit/tag state: changes not yet committed; D-015 checksum trailers,
+  plan cleanup commit, merge (`--no-ff`), and tags pending execution.
+- Result: **PASS**

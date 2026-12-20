@@ -110,13 +110,32 @@ typedef struct
 }TIM_Config_t;
 
 /*
+ * @TIM_EVENTS
+ * Events reported to a per-handle TIM callback.
+ */
+#define TIM_EVENT_UPDATE				0
+#define TIM_EVENT_CAPTURE_COMPARE		1
+
+typedef struct TIM_Handle_t TIM_Handle_t;
+
+/*
+ * @TIM_CALLBACK_T
+ * Per-handle TIM event callback. Runs in ISR context; the user context is
+ * passed first. The callback must be short and ISR-safe.
+ */
+typedef void (*TIM_Callback_t)(void *pUserContext, TIM_Handle_t *pTIMHandle, uint8_t Event,
+	uint8_t Channel);
+
+/*
  * This is a Handle structure for a TIMx peripheral
  */
-typedef struct
+struct TIM_Handle_t
 {
-	TIM_RegDef_t	*pTIMx;					// TIMx base address (TIM1 ... TIM14)
-	TIM_Config_t	TIM_Config;				// Timer configuration (prescaler, mode, period, clock division)
-}TIM_Handle_t;
+	TIM_RegDef_t	*pTIMx; // TIMx base address (TIM1 ... TIM14)
+	TIM_Config_t	TIM_Config; // Timer configuration (prescaler, mode, period, clock division)
+	TIM_Callback_t	callback; // Optional per-handle event callback
+	void *user_context; // Opaque context passed to callback
+};
 
 /******************************************************************************************
  *									APIs supported by this driver
@@ -136,11 +155,8 @@ typedef struct
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  * @param[in]         EnorDi: ENABLE sets the peripheral clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTIMx or on one that is not
- *                    a valid TIM instance
- *
- * @Note              A pTIMx outside TIM1 ... TIM14 has no row in the clock table and returns
- *                    STATUS_ERROR.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL pTIMx, an invalid
+ *                    instance, or EnorDi other than ENABLE/DISABLE
 ******************************************************************************************/
 Status_t TIM_PeriClockControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi);
 
@@ -153,9 +169,8 @@ Status_t TIM_PeriClockControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi);
  *
  * @param[in]         pTIMHandle: handle of the TIM instance to initialise
  *
- * @return            STATUS_OK when the configuration was written, STATUS_ERROR on a NULL handle
- *                    or timer base address, or on an out-of-range prescaler, period or clock
- *                    division
+ * @return            STATUS_OK when the configuration was written, STATUS_INVALID_PARAM on a
+ *                    NULL/invalid handle, timer, prescaler, period, mode or clock division
  *
  * @Note              Nothing is written on an invalid request. The timer clock is enabled first,
  *                    because the registers cannot be written without it. CR1 is built from zero,
@@ -172,10 +187,7 @@ Status_t TIM_Init(TIM_Handle_t *pTIMHandle);
  *
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pTIMx or on one that is not
- *                    a valid TIM instance
- *
- * @Note              A pTIMx outside TIM1 ... TIM14 is not reset and returns STATUS_ERROR.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL or invalid TIM instance
 ******************************************************************************************/
 Status_t TIM_DeInit(TIM_RegDef_t *pTIMx);
 
@@ -192,10 +204,10 @@ Status_t TIM_DeInit(TIM_RegDef_t *pTIMx);
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  * @param[in]         Prescaler: prescaler value, 0 to 0xFFFF
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL timer base address or on a
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL timer base address or on a
  *                    Prescaler above 0xFFFF
  *
- * @Note              A Prescaler above 0xFFFF returns STATUS_ERROR instead of being truncated into PSC.
+ * @Note              A Prescaler above 0xFFFF returns STATUS_INVALID_PARAM instead of being truncated into PSC.
 ******************************************************************************************/
 Status_t TIM_SetPrescaler(TIM_RegDef_t *pTIMx, uint32_t Prescaler);
 
@@ -208,9 +220,9 @@ Status_t TIM_SetPrescaler(TIM_RegDef_t *pTIMx, uint32_t Prescaler);
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  * @param[in]         AutoReload: auto-reload value, the counter wraps at this value
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL timer base address
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL timer base address
  *
- * @Note              A NULL timer base address returns STATUS_ERROR and writes nothing.
+ * @Note              A NULL timer base address returns STATUS_INVALID_PARAM and writes nothing.
 ******************************************************************************************/
 Status_t TIM_SetAutoReload(TIM_RegDef_t *pTIMx, uint32_t AutoReload);
 
@@ -226,9 +238,9 @@ Status_t TIM_SetAutoReload(TIM_RegDef_t *pTIMx, uint32_t AutoReload);
  *
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL timer base address
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL timer base address
  *
- * @Note              A NULL timer base address returns STATUS_ERROR and generates nothing.
+ * @Note              A NULL timer base address returns STATUS_INVALID_PARAM and generates nothing.
 ******************************************************************************************/
 Status_t TIM_GenerateUpdateEvent(TIM_RegDef_t *pTIMx);
 
@@ -245,9 +257,9 @@ Status_t TIM_GenerateUpdateEvent(TIM_RegDef_t *pTIMx);
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  * @param[in]         EnorDi: ENABLE starts the counter, DISABLE stops it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL timer base address
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL timer base address
  *
- * @Note              A NULL timer base address returns STATUS_ERROR and writes nothing.
+ * @Note              A NULL timer base address returns STATUS_INVALID_PARAM and writes nothing.
 ******************************************************************************************/
 Status_t TIM_CounterControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi);
 
@@ -261,7 +273,7 @@ Status_t TIM_CounterControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi);
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 or TIM8)
  * @param[in]         Repetition: repetition value, 0 to 0xFF
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port, an instance that is not
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port, an instance that is not
  *                    TIM1/TIM8, or a Repetition above 0xFF
  *
  * @Note              RCR exists on the advanced timers only; on TIM2..TIM7 and TIM9..TIM14 the
@@ -282,7 +294,7 @@ Status_t TIM_RepetitionCounterConfig(TIM_RegDef_t *pTIMx, uint32_t Repetition);
  * @param[in]         BreakEnable: ENABLE enables the break input, any other value disables it
  * @param[in]         AutomaticOutput: ENABLE sets AOE, any other value clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port, an instance that is not
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port, an instance that is not
  *                    TIM1/TIM8, or a DeadTime above 0xFF
  *
  * @Note              Only TIM1 and TIM8 own BDTR. MOE is left where TIM_PWM_Init set it, this call
@@ -307,7 +319,7 @@ Status_t TIM_BreakDeadTimeConfig(TIM_RegDef_t *pTIMx, uint32_t DeadTime, uint8_t
  * @param[in]         Mode: one of TIM_OC_MODE_*
  * @param[in]         Pulse: initial compare value (CCR register)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *                    or invalid channel or mode.
  *
  * @Note              OCxPE is set, so a pulse written later by TIM_OC_SetPulse
@@ -328,7 +340,7 @@ Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_
  * @param[in]         Channel: TIM_CHANNEL_1 .. _4
  * @param[in]         Pulse: new compare value
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *                    or invalid channel.
  */
 Status_t TIM_OC_SetPulse(TIM_RegDef_t *pTIMx, uint8_t Channel, uint32_t Pulse);
@@ -346,11 +358,11 @@ Status_t TIM_OC_SetPulse(TIM_RegDef_t *pTIMx, uint8_t Channel, uint32_t Pulse);
  * @param[in]         Mode: TIM_OC_MODE_PWM1 or TIM_OC_MODE_PWM2
  * @param[in]         Pulse: initial compare value, the duty cycle
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input.
  *
  * @Note              TIM_Init() must not be called before this; this function writes
  *                    PSC, ARR, CR1, CCMRx and CCRx itself. Only PWM1 and PWM2 are
- *                    accepted; any other Mode returns STATUS_ERROR. BDTR.MOE is set
+ *                    accepted; any other Mode returns STATUS_INVALID_PARAM. BDTR.MOE is set
  *                    on TIM1 and TIM8 only, the two instances that own the register.
  */
 Status_t TIM_PWM_Init(TIM_Handle_t *pTIMHandle, uint8_t Channel, uint8_t Mode, uint32_t Pulse);
@@ -372,7 +384,7 @@ Status_t TIM_PWM_Init(TIM_Handle_t *pTIMHandle, uint8_t Channel, uint8_t Mode, u
  * @param[in]         Prescaler: input capture prescaler (0-3)
  * @param[in]         Filter: input capture digital filter (0-15)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port,
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port,
  *                    invalid channel or out-of-range prescaler or filter.
  *
  * @Note              Each channel captures its own input (CCxS = 01, the direct
@@ -406,7 +418,7 @@ uint32_t TIM_IC_GetCapture(TIM_RegDef_t *pTIMx, uint8_t Channel);
  * @param[in]         pTIMx: base address of the TIM peripheral
  * @param[in]         Mode: one of TIM_ENCODER_MODE_*
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *                    or invalid mode.
  *
  * @Note              Both TI1 and TI2 become capture inputs with a rising edge
@@ -430,11 +442,11 @@ Status_t TIM_EncoderInterface(TIM_RegDef_t *pTIMx, uint8_t Mode);
  * @param[in]         Interrupt: TIM_IT_* mask to arm or drop, several may be ORed
  * @param[in]         EnorDi: ENABLE sets the selected lines, DISABLE clears them
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL timer base address or an
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL timer base address or an
  *                    Interrupt mask with bits outside TIM_IT_UPDATE | TIM_IT_CC1 .. TIM_IT_CC4
  *
  * @Note              The matching NVIC line still has to be enabled by the application with
- *                    NVIC_EnableIRQ. A NULL base address returns STATUS_ERROR and writes nothing.
+ *                    NVIC_EnableIRQ. A NULL base address returns STATUS_INVALID_PARAM and writes nothing.
 ******************************************************************************************/
 Status_t TIM_InterruptControl(TIM_RegDef_t *pTIMx, uint32_t Interrupt, uint8_t EnorDi);
 
@@ -461,7 +473,7 @@ uint8_t TIM_GetFlagStatus(TIM_RegDef_t *pTIMx, uint32_t Flag);
  * @param[in]         pTIMx: base address of the TIM peripheral (TIM1 ... TIM14)
  * @param[in]         Flag: TIM_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  */
 Status_t TIM_ClearFlag(TIM_RegDef_t *pTIMx, uint32_t Flag);
 
@@ -507,6 +519,22 @@ __weak void TIM_UpdateEventCallback(TIM_Handle_t *pTIMHandle);
  *
  * @return            None
  */
+Status_t TIM_RegisterCallback(TIM_Handle_t *pTIMHandle, TIM_Callback_t pCallback,
+	void *pUserContext);
+
+/*********************************************************************
+ * @fn                TIM_UpdateInterruptHandler
+ *
+ * @brief             Handles an update interrupt: checks UIF and UIE, clears
+ *                    UIF, and invokes the registered callback or the weak
+ *                    TIM_UpdateEventCallback. Call from the TIM update IRQ.
+ *
+ * @param[in]         pTIMHandle: handle of the TIM instance
+ *
+ * @return            None
+ */
+void TIM_UpdateInterruptHandler(TIM_Handle_t *pTIMHandle);
+
 __weak void TIM_CaptureCompareCallback(TIM_Handle_t *pTIMHandle, uint8_t Channel);
 
 #endif /* INC_STM32F446XX_TIM_DRIVER_H_ */

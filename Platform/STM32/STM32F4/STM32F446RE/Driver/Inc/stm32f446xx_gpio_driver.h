@@ -92,7 +92,7 @@ typedef uint8_t GPIO_PinState_t;
  * Per-pin interrupt callback type
  */
 
-typedef void (*GPIO_IRQCallback_t)(uint8_t PinNumber);
+typedef void (*GPIO_IRQCallback_t)(void *pUserContext, uint8_t PinNumber);
 
 /*
  * This is a Configuration structure for a GPIO pin
@@ -137,9 +137,8 @@ typedef struct
  * @param[in]         pGPIOx: base address of the GPIO port (GPIOA ... GPIOH)
  * @param[in]         EnorDi: ENABLE sets the port clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pGPIOx is NULL
- *
- * @Note              A pGPIOx outside GPIOA ... GPIOH is silently ignored.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pGPIOx is NULL or not
+ *                    one of GPIOA ... GPIOH, or EnorDi is neither ENABLE nor DISABLE
  */
 Status_t GPIO_PeriClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EnorDi);
 
@@ -157,7 +156,7 @@ Status_t GPIO_PeriClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EnorDi);
  *
  * @param[in]         pGPIOHandle: handle with pGPIOx and the GPIO_PinConfig to apply
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              For GPIO_MODE_IT_FT/RT/RFT the pin stays an input and the EXTI line is
  *                    configured instead: FTSR/RTSR, SYSCFG->EXTICR and EXTI IMR, with the
@@ -182,10 +181,10 @@ Status_t GPIO_Init(GPIO_Handle_t *pGPIOHandle);
  * @param[in]         pConfigs: array of GPIO_PinConfig_t, one per pin to configure
  * @param[in]         Count:    number of entries in pConfigs (1 to 16)
  *
- * @return            STATUS_OK when all pins configured, STATUS_ERROR on any invalid input
+ * @return            STATUS_OK when all pins configured, STATUS_INVALID_PARAM on any invalid input
  *
  * @Note              NULL pGPIOx / pConfigs, Count == 0, Count > 16 or any out-of-range config
- *                    value returns STATUS_ERROR and configures nothing.
+ *                    value returns STATUS_INVALID_PARAM and configures nothing.
  */
 
 Status_t GPIO_InitMultiple(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pConfigs, uint8_t Count);
@@ -199,8 +198,8 @@ Status_t GPIO_InitMultiple(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pConfi
  *
  * @param[in]         pGPIOx: base address of the GPIO port (GPIOA ... GPIOH)
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pGPIOx is NULL or is not one of
- *                    GPIOA ... GPIOH
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pGPIOx is NULL or is not one
+ *                    of GPIOA ... GPIOH
  *
  * @Note              The port clock is not disabled by this function. A base address that is not
  *                    one of GPIOA ... GPIOH has no reset bit, so nothing is reset.
@@ -216,8 +215,8 @@ Status_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx);
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         PinNumber: pin to de-initialize, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port or on PinNumber
- *                    above 15
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port or
+ *                    PinNumber above 15
  *
  * @Note              A NULL port or PinNumber above 15 is ignored.
  */
@@ -255,7 +254,7 @@ void GPIO_DeInitAll(void);
  * @param[in]         pPinConfig: pin number plus the mode, speed, pull, output type and
  *                    alternate function to apply
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              The port clock is not touched, the caller enables it. For the EXTI modes
  *                    the pin stays an input and FTSR/RTSR, SYSCFG->EXTICR and EXTI IMR are
@@ -276,9 +275,9 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
  * @param[in]         PinNumber: pin to read back, 0 to 15
  * @param[out]        pPinConfig: filled with the current pin configuration
  *
- * @return            STATUS_OK on success, STATUS_ERROR if pGPIOx is NULL or PinNumber > 15
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pGPIOx is invalid or PinNumber > 15
  *
- * @Note              A NULL pPinConfig returns STATUS_ERROR and writes nothing.
+ * @Note              A NULL pPinConfig returns STATUS_INVALID_PARAM and writes nothing.
  */
 Status_t GPIO_PinConfigGet(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber, GPIO_PinConfig_t *pPinConfig);
 
@@ -286,16 +285,18 @@ Status_t GPIO_PinConfigGet(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber, GPIO_PinCon
  * @fn                GPIO_PinLockMultiple
  *
  * @brief             Locks multiple pins of one port at once using the LCKR register.
- *                    Each bit set in Pins locks the corresponding pin. Follows the LCKK
- *                    write sequence required by the reference manual for every selected
- *                    pin, one after another.
+ *                    Each bit set in Pins locks the corresponding pin in one RM0390
+ *                    LCKK sequence with the required read-backs.
  *
  * @param[in]         pGPIOx: base address of the GPIO port
- * @param[in]         Pins: 16-bit mask, bit n locks pin n
+ * @param[in]         Pins: 16-bit mask, bit n locks pin n; zero is rejected
  *
- * @return            STATUS_OK when all selected locks took effect, STATUS_ERROR on NULL port
+ * @return            STATUS_OK when all selected locks took effect, STATUS_INVALID_PARAM on
+ *                    an invalid port or empty mask, STATUS_ERROR when the lock read-back
+ *                    does not confirm LCKK and the selected pin bits
  *
- * @Note              A NULL port returns STATUS_ERROR. Pins above 15 are masked out.
+ * @Note              Pins above 15 are masked out. A failed hardware lock leaves the
+ *                    register locked or partially locked as reported by the read-back.
  */
 Status_t GPIO_PinLockMultiple(GPIO_RegDef_t *pGPIOx, uint16_t Pins);
 
@@ -372,7 +373,7 @@ uint8_t GPIO_PinGetOutputState(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber);
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         Value: 16-bit mask, bit x sets pin x
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port
  */
 Status_t GPIO_PortWrite(GPIO_RegDef_t *pGPIOx, uint16_t Value);
 
@@ -386,7 +387,7 @@ Status_t GPIO_PortWrite(GPIO_RegDef_t *pGPIOx, uint16_t Value);
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         Mask: 16-bit mask, bit x sets pin x
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port.
  */
 Status_t GPIO_PinSetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask);
 
@@ -400,7 +401,7 @@ Status_t GPIO_PinSetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask);
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         Mask: 16-bit mask, bit x resets pin x
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port.
  */
 Status_t GPIO_PinResetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask);
 
@@ -416,10 +417,10 @@ Status_t GPIO_PinResetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask);
  * @param[in]         PinNumber: pin to write, 0 to 15
  * @param[in]         PinState: GPIO_PIN_SET or GPIO_PIN_RESET
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
- *                    or PinNumber above 15.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port, pin
+ *                    above 15, or PinState other than GPIO_PIN_SET/GPIO_PIN_RESET.
  *
- * @Note              A NULL port or PinNumber above 15 is rejected. This is
+ * @Note              This is
  *                    the single-pin counterpart of GPIO_PinSetBatch /
  *                    GPIO_PinResetBatch, which take a multi-pin mask.
  */
@@ -434,8 +435,8 @@ Status_t GPIO_PinWrite(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber, uint8_t PinStat
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         PinNumber: pin to toggle, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
- *                    or PinNumber above 15.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port or
+ *                    PinNumber above 15.
  *
  * @Note              BSRR cannot toggle, so ODR is read-modify-written. This is the single-pin
  *                    counterpart of GPIO_PinToggleMask, which takes a multi-pin mask.
@@ -451,7 +452,7 @@ Status_t GPIO_PinToggle(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber);
  * @param[in]         pGPIOx: base address of the GPIO port
  * @param[in]         Mask: 16-bit mask, bit x toggles pin x (GPIO_PINS_ALL toggles the port)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *
  * @Note              BSRR cannot toggle, so the whole ODR is read-modify-written: only the bits
  *                    of Mask change and the rest of the port keeps its state.
@@ -478,8 +479,8 @@ Status_t GPIO_PinToggleMask(GPIO_RegDef_t *pGPIOx, uint16_t Mask);
  * @param[in]         pGPIOx: base address of the GPIO port that owns the pin
  * @param[in]         PinNumber: pin number, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port or pin
- *                    number above 15.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid port or
+ *                    pin number above 15.
  *
  * @Note              After calling this, use GPIO_EXTISetTrigger() to select
  *                    the edge and EXTI->IMR / NVIC to unmask the interrupt.
@@ -496,9 +497,9 @@ Status_t GPIO_EXTILineConfig(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber);
  * @param[in]         PinNumber: EXTI line / pin number, 0 to 15
  * @param[in]         Trigger: one of GPIO_EXTI_TRIGGER_RISING / FALLING / RISING_FALLING
  *
- * @return            STATUS_OK on success, STATUS_ERROR if PinNumber > 15
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if PinNumber > 15
  *
- * @Note              PinNumber above 15 returns STATUS_ERROR and changes nothing.
+ * @Note              PinNumber above 15 returns STATUS_INVALID_PARAM and changes nothing.
  */
 Status_t GPIO_EXTISetTrigger(uint8_t PinNumber, uint8_t Trigger);
 
@@ -512,7 +513,7 @@ Status_t GPIO_EXTISetTrigger(uint8_t PinNumber, uint8_t Trigger);
  * @param[in]         PinNumber: EXTI line / pin number, 0 to 15
  * @param[out]        pTrigger: filled with one of GPIO_EXTI_TRIGGER_*
  *
- * @return            STATUS_OK on success, STATUS_ERROR if PinNumber > 15,
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if PinNumber > 15,
  *                    pTrigger is NULL, or no trigger edge is enabled
  *
  * @Note              Returns STATUS_ERROR when neither rising nor falling is
@@ -529,7 +530,7 @@ Status_t GPIO_GetITTrigger(uint8_t PinNumber, uint8_t *pTrigger);
  *
  * @param[in]         PinNumber: EXTI line, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input.
  */
 Status_t GPIO_EventPinEnable(uint8_t PinNumber);
 
@@ -540,7 +541,7 @@ Status_t GPIO_EventPinEnable(uint8_t PinNumber);
  *
  * @param[in]         PinNumber: EXTI line, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input.
  */
 Status_t GPIO_EventPinDisable(uint8_t PinNumber);
 
@@ -553,7 +554,7 @@ Status_t GPIO_EventPinDisable(uint8_t PinNumber);
  *
  * @param[in]         PinNumber: EXTI line, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input.
  */
 Status_t GPIO_SWIERTrigger(uint8_t PinNumber);
 
@@ -565,7 +566,7 @@ Status_t GPIO_SWIERTrigger(uint8_t PinNumber);
  *
  * @param[in]         PinNumber: EXTI line to clear, 0 to 15
  *
- * @return            STATUS_OK on success, STATUS_ERROR on PinNumber above 15
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on PinNumber above 15
  *
  * @Note              PR is cleared by writing 1, not by writing 0. A PinNumber above 15 is
  *                    ignored, and a line that is not pending reports nothing: its callback is
@@ -592,18 +593,22 @@ __weak void GPIO_IRQCallback(uint8_t PinNumber);
 /*********************************************************************
  * @fn                GPIO_RegisterIRQCallback
  *
- * @brief             Registers a per-pin interrupt callback. When GPIO_IRQHandling runs,
- *                    it calls this callback instead of the weak GPIO_IRQCallback.
- *                    Pass NULL to fall back to the weak default.
+ * @brief             Registers a per-pin interrupt callback with its user context.
+ *                    When GPIO_IRQHandling runs, it calls this callback instead of the
+ *                    weak GPIO_IRQCallback. Pass NULL to fall back to the weak default.
+ *                    The callback runs in ISR context and must be short and ISR-safe.
  *
  * @param[in]         PinNumber: EXTI line, 0 to 15
  * @param[in]         pCallback: callback function, or NULL to use the weak default
+ * @param[in]         pUserContext: opaque context passed first to pCallback
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid pin number
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid pin number
  *
- * @Note              PinNumber above 15 returns STATUS_ERROR.
+ * @Note              The callback table is shared by the MCU-wide EXTI lines and is
+ *                    updated under the common critical section.
  */
-Status_t GPIO_RegisterIRQCallback(uint8_t PinNumber, GPIO_IRQCallback_t pCallback);
+Status_t GPIO_RegisterIRQCallback(uint8_t PinNumber, GPIO_IRQCallback_t pCallback,
+	void *pUserContext);
 
 /*
  * Status queries

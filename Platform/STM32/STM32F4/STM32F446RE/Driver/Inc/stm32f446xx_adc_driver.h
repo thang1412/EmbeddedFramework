@@ -55,6 +55,7 @@
  */
 
 #define ADC_FLAG_EOC		(1U << ADC_SR_EOC)
+#define ADC_FLAG_JEOC		(1U << ADC_SR_JEOC)
 #define ADC_FLAG_OVR		(1U << ADC_SR_OVR)
 #define ADC_FLAG_STRT		(1U << ADC_SR_STRT)
 #define ADC_FLAG_AWD		(1U << ADC_SR_AWD)
@@ -66,6 +67,7 @@
 
 #define ADC_IT_EOC		(1U << ADC_CR1_EOCIE)
 #define ADC_IT_JEOC		(1U << ADC_CR1_JEOCIE)
+#define ADC_IT_OVR		(1U << ADC_CR1_OVRIE)
 
 /*
  * @ADC_EVENTS
@@ -75,6 +77,7 @@
 
 #define ADC_EVENT_EOC		1
 #define ADC_EVENT_OVR		2
+#define ADC_EVENT_JEOC		3
 
 /*
  * @ADC_LIMITS
@@ -146,14 +149,25 @@ typedef struct
 	uint32_t	ADC_Channel;				// Regular channel, 0 to 18 (16=TEMP, 17=VREF, 18=VBAT)
 }ADC_Config_t;
 
+typedef struct ADC_Handle_t ADC_Handle_t;
+
+/*
+ * @ADC_CALLBACK_T
+ * Per-handle event callback. Runs in ISR context; the user context is passed
+ * first. The callback must be short and ISR-safe and must defer task work.
+ */
+typedef void (*ADC_EventCallback_t)(void *pUserContext, ADC_Handle_t *pADCHandle, uint8_t AppEv);
+
 /*
  * This is a Handle structure for an ADCx peripheral
  */
-typedef struct
+struct ADC_Handle_t
 {
-	ADC_RegDef_t	*pADCx;					// ADCx base address (ADC1 ... ADC3)
-	ADC_Config_t	ADC_Config;				// Resolution, alignment, mode, sample time, channel
-}ADC_Handle_t;
+	ADC_RegDef_t	*pADCx; // ADCx base address (ADC1 ... ADC3)
+	ADC_Config_t	ADC_Config; // Resolution, alignment, mode, sample time, channel
+	ADC_EventCallback_t	EventCallback; // Optional per-handle event callback
+	void *UserContext; // Opaque context passed to EventCallback
+};
 
 /*
  * ADC injected channel configuration
@@ -214,11 +228,8 @@ typedef struct
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  * @param[in]         EnorDi: ENABLE sets the peripheral clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pADCx or on one that is not
- *                    a valid ADC instance
- *
- * @Note              A pADCx outside ADC1 ... ADC3 has no row in the clock table and returns
- *                    STATUS_ERROR.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid ADC
+ *                    instance or EnorDi other than ENABLE/DISABLE
 ******************************************************************************************/
 Status_t ADC_PeriClockControl(ADC_RegDef_t *pADCx, uint8_t EnorDi);
 
@@ -235,9 +246,8 @@ Status_t ADC_PeriClockControl(ADC_RegDef_t *pADCx, uint8_t EnorDi);
  *
  * @param[in]         pADCHandle: handle of the ADC instance to initialise
  *
- * @return            STATUS_OK when the configuration was written, STATUS_ERROR on a NULL handle
- *                    or ADC base address, on an out-of-range resolution, alignment, conversion
- *                    mode, sample time or channel
+ * @return            STATUS_OK when the configuration was written, STATUS_INVALID_PARAM on a
+ *                    NULL/invalid handle, port, or configuration field
  *
  * @Note              Nothing is written on an invalid request. The ADC clock is enabled first,
  *                    because the registers cannot be written without it.
@@ -253,10 +263,7 @@ Status_t ADC_Init(ADC_Handle_t *pADCHandle);
  *
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pADCx or on one that is not
- *                    a valid ADC instance
- *
- * @Note              A pADCx outside ADC1 ... ADC3 is not reset and returns STATUS_ERROR.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid ADC instance
 ******************************************************************************************/
 Status_t ADC_DeInit(ADC_RegDef_t *pADCx);
 
@@ -275,7 +282,7 @@ Status_t ADC_DeInit(ADC_RegDef_t *pADCx);
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  * @param[in]         EnorDi: ENABLE sets ADON, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              A NULL ADC base address is ignored.
 ******************************************************************************************/
@@ -289,7 +296,7 @@ Status_t ADC_PeripheralControl(ADC_RegDef_t *pADCx, uint8_t EnorDi);
  *
  * @param[in]         Prescaler: ADC_CLK_DIV2, ADC_CLK_DIV4, ADC_CLK_DIV6 or ADC_CLK_DIV8
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a Prescaler outside its group
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a Prescaler outside its group
  *
  * @Note              Common to the whole ADC group, so it is called once before a converter is
  *                    enabled. The resulting ADC clock has to stay inside the limit of the
@@ -309,7 +316,7 @@ Status_t ADC_ClockPrescalerConfig(uint8_t Prescaler);
  * @param[in]         Delay: inter-converter delay code, 0 to 15 (5 ADCCLK cycles per step)
  * @param[in]         DmaMode: ADC_MULTI_DMA_DISABLE or _MODE1 .. _MODE3
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a Mode that is not one of the
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a Mode that is not one of the
  *                    supported encodings, or a Delay/DmaMode outside its field width
  *
  * @Note              The converters themselves are still configured with ADC_Init and
@@ -333,7 +340,7 @@ Status_t ADC_MultiModeConfig(uint8_t Mode, uint8_t Delay, uint8_t DmaMode);
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         pSeq: sequence configuration (channels array + length)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or array, a length
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port or array, a length
  *                    outside 1 to 16, or a channel above ADC_CHANNEL_MAX
  *
  * @Note              Caller must keep the channels array valid until the sequence
@@ -351,7 +358,7 @@ Status_t ADC_SequenceConfig(ADC_RegDef_t *pADCx, const ADC_SequenceConfig_t *pSe
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         EnorDi: ENABLE turns scan mode on, DISABLE turns it off
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port.
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port.
  */
 Status_t ADC_ScanModeConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi);
 
@@ -364,7 +371,7 @@ Status_t ADC_ScanModeConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi);
  *
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL ADC base address
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL ADC base address
  *
  * @Note              Requires the ADC to be on first (ADC_PeripheralControl ENABLE); with ADON
  *                    clear the write has no effect and still reports STATUS_OK, because the
@@ -412,7 +419,7 @@ uint32_t ADC_ReadCommonData(void);
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         pInj: injected channel configuration
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or configuration, a
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port or configuration, a
  *                    channel above ADC_CHANNEL_MAX, or a sample time above ADC_SAMPLETIME_240CYCLES
  *
  * @Note              Each injected channel result lands in JDR1..JDR4. The injected sequence
@@ -429,7 +436,7 @@ Status_t ADC_InjectedConfig(ADC_RegDef_t *pADCx, const ADC_InjectedConfig_t *pIn
  *
  * @param[in]         pADCx: base address of the ADC peripheral
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  */
 Status_t ADC_StartInjectedConversion(ADC_RegDef_t *pADCx);
 
@@ -460,11 +467,11 @@ uint16_t ADC_ReadInjectedData(ADC_RegDef_t *pADCx, uint8_t InjectedChannel);
  * @param[in]         Interrupt: ADC_IT_* mask to arm or drop, several may be ORed
  * @param[in]         EnorDi: ENABLE sets the selected enables, DISABLE clears them
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL ADC base address or an
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL ADC base address or an
  *                    Interrupt mask with bits outside ADC_IT_EOC | ADC_IT_JEOC
  *
  * @Note              The matching NVIC line still has to be enabled by the application with
- *                    NVIC_EnableIRQ. A NULL base address returns STATUS_ERROR and writes nothing.
+ *                    NVIC_EnableIRQ. A NULL base address returns STATUS_INVALID_PARAM and writes nothing.
 ******************************************************************************************/
 Status_t ADC_InterruptControl(ADC_RegDef_t *pADCx, uint32_t Interrupt, uint8_t EnorDi);
 
@@ -485,7 +492,7 @@ Status_t ADC_InterruptControl(ADC_RegDef_t *pADCx, uint32_t Interrupt, uint8_t E
  * @param[in]         Regular: ENABLE watches regular conversions
  * @param[in]         Injected: ENABLE watches injected conversions
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *                    or invalid channel.
  *
  * @Note              The watchdog threshold registers HTR and LTR must
@@ -519,7 +526,7 @@ uint8_t ADC_GetAnalogWatchdogFlag(ADC_RegDef_t *pADCx);
  *
  * @param[in]         pADCx: base address of the ADC peripheral (ADC1 ... ADC3)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  */
 Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx);
 
@@ -533,9 +540,9 @@ Status_t ADC_ClearAnalogWatchdogFlag(ADC_RegDef_t *pADCx);
  * @param[in]         pADCx: base address of the ADC peripheral
  * @param[in]         Flag: ADC_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
- * @Note              The write-0 flags are OVR and AWD. A NULL port returns STATUS_ERROR and
+ * @Note              The write-0 flags are OVR and AWD. A NULL/invalid port returns STATUS_INVALID_PARAM and
  *                    writes nothing.
  */
 Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag);
@@ -554,12 +561,12 @@ Status_t ADC_ClearFlag(ADC_RegDef_t *pADCx, uint32_t Flag);
  * @param[in]         DDS: if ENABLE, DMA requests stop after the last
  *                    transfer of a multi-conversion sequence
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              Program the DMA stream (peripheral = ADCx->DR, memory = result buffer)
  *                    before calling this. The ADC keeps asserting the request until DR is read,
  *                    so the stream must keep up or an overrun occurs. A NULL ADC base address
- *                    returns STATUS_ERROR and writes nothing.
+ *                    returns STATUS_INVALID_PARAM and writes nothing.
  */
 Status_t ADC_DMAConfig(ADC_RegDef_t *pADCx, uint8_t EnorDi, uint8_t DDS);
 
@@ -625,5 +632,21 @@ void ADC_IRQHandling(ADC_Handle_t *pADCHandle);
  * @Note              Keep the body short, it is called from the ADC ISR.
 ******************************************************************************************/
 __weak void ADC_ApplicationEventCallback(ADC_Handle_t *pADCHandle, uint8_t AppEv);
+
+/*********************************************************************
+ * @fn                ADC_RegisterEventCallback
+ *
+ * @brief             Registers a per-handle event callback with its user context.
+ *                    Pass NULL to fall back to the weak ADC_ApplicationEventCallback.
+ *                    The callback runs in ISR context and must be short and ISR-safe.
+ *
+ * @param[in]         pADCHandle: handle with a valid ADC instance
+ * @param[in]         pCallback: callback, or NULL to use the weak callback
+ * @param[in]         pUserContext: context passed first to pCallback
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid handle
+ */
+Status_t ADC_RegisterEventCallback(ADC_Handle_t *pADCHandle, ADC_EventCallback_t pCallback,
+	void *pUserContext);
 
 #endif /* INC_STM32F446XX_ADC_DRIVER_H_ */

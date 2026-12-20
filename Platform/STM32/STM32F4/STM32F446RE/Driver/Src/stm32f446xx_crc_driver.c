@@ -6,6 +6,10 @@
 
 #include "stm32f446xx_crc_driver.h"
 
+/* Fixed STM32F446 CRC polynomial and reset seed (CRC-32/MPEG-2, RM0390). */
+#define CRC_POLYNOMIAL			0x04C11DB7U
+#define CRC_INITIAL_VALUE		0xFFFFFFFFU
+
 /* One entry for CRC: hangs on AHB1 */
 
 static const PeriClock_t CRC_ClockTable[] =
@@ -28,19 +32,23 @@ Status_t CRC_Reset(void)
 
 Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut)
 {
+	Status_t ret;
+
 	if ((PolySize > CRC_POLYSIZE_7BIT) || (RevIn > CRC_REV_IN_WORD) || (RevOut > CRC_REV_OUT_ENABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	//1. the reset comes first, so the data register starts from 0xFFFFFFFF and the fields below
 	// are written into a settled control image
-	(void)CRC_Reset();
+	ret = CRC_Reset();
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
 
 	//2. POLYSIZE is CRC_CR [4:3], REV_IN [6:5] and REV_OUT [8]. The polynomial itself is fixed
 	// at 0x04C11DB7 on the F446 and has no register, only its width is selectable
-	Status_t ret;
-
 	ret = ModifyField(&CRC->CR, CRC_CR_POLYSIZE, 2U, PolySize);
 	if (ret != STATUS_OK)
 	{
@@ -86,19 +94,31 @@ uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length)
 uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length)
 {
 	uint32_t i;
-	uint32_t crc;
+	uint32_t bit;
+	uint32_t crc = CRC_INITIAL_VALUE;
 
 	if (pBuffer == NULL)
 	{
 		return 0U;
 	}
 
-	// the peripheral absorbs the low byte of each write, so one byte per call is enough
-	crc = CRC->DR;
-
+	// The F446 CRC data register accepts 32-bit words only; writing each byte as a
+	// 32-bit word would absorb 24 trailing zero bits. Compute the byte stream in software
+	// using the fixed CRC-32/MPEG-2 polynomial, MSB-first, reset seed 0xFFFFFFFF.
 	for (i = 0U; i < Length; i++)
 	{
-		crc = CRC_Calculate((uint32_t)pBuffer[i]);
+		crc ^= ((uint32_t)pBuffer[i]) << 24;
+		for (bit = 0U; bit < 8U; bit++)
+		{
+			if ((crc & 0x80000000U) != 0U)
+			{
+				crc = (crc << 1) ^ CRC_POLYNOMIAL;
+			}
+			else
+			{
+				crc <<= 1;
+			}
+		}
 	}
 
 	return crc;

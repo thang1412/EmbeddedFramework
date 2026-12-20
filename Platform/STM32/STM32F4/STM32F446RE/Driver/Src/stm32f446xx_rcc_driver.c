@@ -27,17 +27,15 @@ static Status_t rcc_mco_config(uint32_t SourcePos, uint32_t PrescalerPos, uint8_
 {
 	// Source and prescaler share RCC_CFGR, so both writes are read-modify-writes of the same
 	// word and every other field of the register keeps its value
-	if (ModifyField(&RCC->CFGR, SourcePos, 2U, Source) != STATUS_OK)
+	Status_t ret;
+
+	ret = ModifyField(&RCC->CFGR, SourcePos, 2U, Source);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	if (ModifyField(&RCC->CFGR, PrescalerPos, 3U, Prescaler) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->CFGR, PrescalerPos, 3U, Prescaler);
 }
 
 /* Oscillators */
@@ -46,13 +44,16 @@ Status_t RCC_HSEConfig(uint8_t EnorDi)
 {
 	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// HSEON is a plain read-write bit, so the set and the clear are one primitive call each
-	if (PeriEnable(&RCC->CR, RCC_CR_HSEON, EnorDi) != STATUS_OK)
+	Status_t ret;
+
+	ret = PeriEnable(&RCC->CR, RCC_CR_HSEON, EnorDi);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// HSERDY proves the oscillator is stable on enable and that it stopped on disable
@@ -78,56 +79,72 @@ Status_t RCC_HSEBypassConfig(uint8_t EnorDi)
 {
 	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// HSEBYP is writable only while HSE is disabled (RM0390 RCC_CR)
 	if ((RCC->CR & (1U << RCC_CR_HSEON)) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_BUSY;
 	}
 
-	if (ModifyField(&RCC->CR, RCC_CR_HSEBYP, 1U, (EnorDi == ENABLE) ? 1U : 0U) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->CR, RCC_CR_HSEBYP, 1U, (EnorDi == ENABLE) ? 1U : 0U);
 }
 
 Status_t RCC_LSEConfig(uint8_t EnorDi)
 {
-	// LSEON only takes a write once the backup domain is unprotected (PWR_CR DBP), which is
-	// the caller's job; this driver leaves the protection alone
-	if (PeriEnable(&RCC->BDCR, RCC_BDCR_LSEON, EnorDi) != STATUS_OK)
+	Status_t ret;
+
+	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->BDCR, (1U << RCC_BDCR_LSERDY), RCC_LSE_READY_POLL_LIMIT) != STATUS_OK))
+	// LSEON only takes a write once the backup domain is unprotected (PWR_CR DBP).
+	ret = PeriEnable(&RCC->BDCR, RCC_BDCR_LSEON, EnorDi);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_TIMEOUT;
+		return ret;
 	}
 
-	return STATUS_OK;
+	if (EnorDi == ENABLE)
+	{
+		ret = WaitForFlagSet(&RCC->BDCR, (1U << RCC_BDCR_LSERDY), RCC_LSE_READY_POLL_LIMIT);
+	}
+	else
+	{
+		ret = WaitForFlagReset(&RCC->BDCR, (1U << RCC_BDCR_LSERDY), RCC_LSE_READY_POLL_LIMIT);
+	}
+
+	return (ret == STATUS_OK) ? STATUS_OK : STATUS_TIMEOUT;
 }
 
 Status_t RCC_LSIConfig(uint8_t EnorDi)
 {
-	// LSION lives in RCC_CSR, so the enable and the ready flag share one register
-	if (PeriEnable(&RCC->CSR, RCC_CSR_LSION, EnorDi) != STATUS_OK)
+	Status_t ret;
+
+	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	if ((EnorDi == ENABLE) &&
-		(WaitForFlagSet(&RCC->CSR, (1U << RCC_CSR_LSIRDY), RCC_LSI_READY_POLL_LIMIT) != STATUS_OK))
+	// LSION lives in RCC_CSR, so the enable and the ready flag share one register.
+	ret = PeriEnable(&RCC->CSR, RCC_CSR_LSION, EnorDi);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_TIMEOUT;
+		return ret;
 	}
 
-	return STATUS_OK;
+	if (EnorDi == ENABLE)
+	{
+		ret = WaitForFlagSet(&RCC->CSR, (1U << RCC_CSR_LSIRDY), RCC_LSI_READY_POLL_LIMIT);
+	}
+	else
+	{
+		ret = WaitForFlagReset(&RCC->CSR, (1U << RCC_CSR_LSIRDY), RCC_LSI_READY_POLL_LIMIT);
+	}
+
+	return (ret == STATUS_OK) ? STATUS_OK : STATUS_TIMEOUT;
 }
 
 /* Clock Security System (CSS) */
@@ -136,22 +153,12 @@ Status_t RCC_ClockSecuritySystemEnable(void)
 {
 	// CSSON is a plain read-write bit in RCC_CR: the hardware then switches SYSCLK to HSI and
 	// raises an NMI on its own when HSE stops
-	if (PeriEnable(&RCC->CR, RCC_CR_CSSON, ENABLE) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return PeriEnable(&RCC->CR, RCC_CR_CSSON, ENABLE);
 }
 
 Status_t RCC_ClockSecuritySystemDisable(void)
 {
-	if (PeriEnable(&RCC->CR, RCC_CR_CSSON, DISABLE) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return PeriEnable(&RCC->CR, RCC_CR_CSSON, DISABLE);
 }
 
 uint8_t RCC_GetClockSecuritySystemFlag(void)
@@ -175,104 +182,93 @@ Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PL
 	uint32_t vco_output_hz;
 	uint32_t sysclk_hz;
 
+	Status_t ret;
+
 	if ((PLLSRC > 1U) || (PLLM < 2U) || (PLLM > 63U) || (PLLN < 50U) || (PLLN > 432U) ||
 		((PLLP != 2U) && (PLLP != 4U) && (PLLP != 6U) && (PLLP != 8U)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	if ((RCC->CR & (1U << RCC_CR_PLLON)) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_BUSY;
 	}
 
 	source_hz = (PLLSRC == 1U) ? RCC_HSE_FREQUENCY_HZ : RCC_HSI_FREQUENCY_HZ;
-	if ((source_hz % PLLM) != 0U)
-	{
-		return STATUS_ERROR;
-	}
 
+	// Hardware uses integer dividers; exact source/PLLM and VCO/PLLP divisibility is not
+	// required by RM0390. Compare floors against the published VCO and SYSCLK ranges.
 	vco_input_hz = source_hz / PLLM;
 	if ((vco_input_hz < RCC_PLL_VCO_INPUT_MIN_HZ) || (vco_input_hz > RCC_PLL_VCO_INPUT_MAX_HZ))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	vco_output_hz = vco_input_hz * PLLN;
 	if ((vco_output_hz < RCC_PLL_VCO_OUTPUT_MIN_HZ) || (vco_output_hz > RCC_PLL_VCO_OUTPUT_MAX_HZ))
 	{
-		return STATUS_ERROR;
-	}
-
-	if ((vco_output_hz % PLLP) != 0U)
-	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	sysclk_hz = vco_output_hz / PLLP;
 	if (sysclk_hz > RCC_PLL_SYSCLK_MAX_HZ)
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// PLLCFGR is written one field at a time so the unconfigured PLLR and I2S fields keep
-	// their value instead of being overwritten by a whole-register store
-	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLM, 6U, PLLM) != STATUS_OK)
+	ret = ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLM, 6U, PLLM);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
-	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLN, 9U, PLLN) != STATUS_OK)
+	ret = ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLN, 9U, PLLN);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// PLLP is encoded as 2 * (PLLP + 1), so the 2, 4, 6 and 8 the caller passes become 0..3
-	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLP, 2U, (PLLP / 2) - 1) != STATUS_OK)
+	ret = ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLP, 2U, (PLLP / 2U) - 1U);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// PLLSRC is a single bit: 0 takes the VCO input from HSI, 1 from HSE
-	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLSRC, 1U, PLLSRC) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLSRC, 1U, PLLSRC);
 }
 
 Status_t RCC_PLLQConfig(uint32_t PLLQ)
 {
 	if ((PLLQ < 2U) || (PLLQ > 15U))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	if ((RCC->CR & (1U << RCC_CR_PLLON)) != 0U)
 	{
-		return STATUS_ERROR;
+		return STATUS_BUSY;
 	}
 
-	if (ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLQ, 4U, PLLQ) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->PLLCFGR, RCC_PLLCFGR_PLLQ, 4U, PLLQ);
 }
 
 Status_t RCC_PLLCmd(uint8_t EnorDi)
 {
 	if ((EnorDi != ENABLE) && (EnorDi != DISABLE))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// PLLON is a plain read-write bit, so the set and the clear are one primitive call each
-	if (PeriEnable(&RCC->CR, RCC_CR_PLLON, EnorDi) != STATUS_OK)
+	Status_t ret;
+
+	ret = PeriEnable(&RCC->CR, RCC_CR_PLLON, EnorDi);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// PLLRDY is the lock indication on enable and reports the stopped PLL on disable
@@ -300,17 +296,20 @@ Status_t RCC_SysClkConfig(uint8_t ClockSrc)
 {
 	uint32_t timeout;
 
+	Status_t ret;
+
 	if ((ClockSrc != RCC_SYSCLK_SOURCE_HSI) && (ClockSrc != RCC_SYSCLK_SOURCE_HSE) &&
 		(ClockSrc != RCC_SYSCLK_SOURCE_PLL))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// SW is the CFGR[1:0] field; SWS below is read back directly because it is a field and
 	// not a flag, so no primitive covers the comparison
-	if (ModifyField(&RCC->CFGR, RCC_CFGR_SW, 2U, ClockSrc) != STATUS_OK)
+	ret = ModifyField(&RCC->CFGR, RCC_CFGR_SW, 2U, ClockSrc);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// the budget is checked before it is spent, which keeps a real timeout from wrapping
@@ -334,7 +333,7 @@ Status_t RCC_MCO1Config(uint8_t Source, uint8_t Prescaler)
 {
 	if ((Source > RCC_MCO1SOURCE_PLL) || (Prescaler > RCC_MCO_PRE_DIV5))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// MCO1 source is CFGR[22:21] and its prescaler CFGR[26:24]
@@ -344,19 +343,14 @@ Status_t RCC_MCO1Config(uint8_t Source, uint8_t Prescaler)
 Status_t RCC_MCO1Disable(void)
 {
 	// Clearing the source field stops the output; the prescaler is left where the caller put it
-	if (ModifyField(&RCC->CFGR, RCC_CFGR_MCO1, 2U, 0U) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->CFGR, RCC_CFGR_MCO1, 2U, 0U);
 }
 
 Status_t RCC_MCO2Config(uint8_t Source, uint8_t Prescaler)
 {
 	if ((Source > RCC_MCO2SOURCE_PLL) || (Prescaler > RCC_MCO_PRE_DIV5))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// MCO2 source is CFGR[31:30] and its prescaler CFGR[29:27]
@@ -366,12 +360,7 @@ Status_t RCC_MCO2Config(uint8_t Source, uint8_t Prescaler)
 Status_t RCC_MCO2Disable(void)
 {
 	// Clearing the source field stops the output; the prescaler is left where the caller put it
-	if (ModifyField(&RCC->CFGR, RCC_CFGR_MCO2, 2U, 0U) != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
-	return STATUS_OK;
+	return ModifyField(&RCC->CFGR, RCC_CFGR_MCO2, 2U, 0U);
 }
 
 /* Clock tree read-back */
@@ -400,9 +389,12 @@ uint32_t RCC_GetSYSCLKValue(void)
 			uint32_t plln = (RCC->PLLCFGR >> RCC_PLLCFGR_PLLN) & 0x01FF;
 			uint32_t pllp = 2 * (((RCC->PLLCFGR >> RCC_PLLCFGR_PLLP) & 0x03) + 1);
 
-			// PLLM is the division factor itself on this family (RM0390: 2 <= PLLM <= 63), so
-			// the raw field value divides here; 0 cannot be met because the PLL cannot be
-			// running when SWS reports the PLL branch
+			// PLLM is the division factor itself on this family (RM0390: 2 <= PLLM <= 63).
+			// A zero field is an invalid clock configuration; return 0 instead of dividing by zero.
+			if (pllm == 0U)
+			{
+				return 0U;
+			}
 			return ((source / pllm) * plln) / pllp;
 		}
 

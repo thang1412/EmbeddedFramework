@@ -23,21 +23,33 @@ typedef struct
 	uint8_t		USART_HWFlowControl;				// Possible values from @USART_HW_FLOW
 }USART_Config_t;
 
+typedef struct USART_Handle_t USART_Handle_t;
+
+/*
+ * @USART_CALLBACK_T
+ * Per-handle event callback. Runs in ISR context; the user context is passed
+ * first. The callback must be short and ISR-safe and must defer task work.
+ */
+typedef void (*USART_EventCallback_t)(void *pUserContext, USART_Handle_t *pUSARTHandle,
+	uint8_t AppEv);
+
 /*
  * Handle structure for USARTx peripheral
  */
-typedef struct
+struct USART_Handle_t
 {
-	USART_RegDef_t	*pUSARTx;					// USARTx base address (USART1 ... USART6)
-	USART_Config_t	USART_Config;				// User USART configuration settings
-	uint8_t			*pTxBuffer;					// App. Tx buffer, held by the driver during an IT send
-	uint8_t			*pRxBuffer;					// App. Rx buffer, filled by the driver during an IT receive
-	uint32_t		TxLen;						// Bytes left to transmit, 0 when idle
-	uint32_t		RxLen;						// Bytes left to receive, 0 when idle
-	uint8_t			TxBusyState;				// Possible values from @USART_STATES
-	uint8_t			RxBusyState;				// Possible values from @USART_STATES
-	uint8_t			Reserved1[2];				// explicit tail padding, not used
-}USART_Handle_t;
+	USART_RegDef_t	*pUSARTx; // USARTx base address (USART1 ... USART6)
+	USART_Config_t	USART_Config; // User USART configuration settings
+	uint8_t *pTxBuffer; // App. Tx buffer, held by the driver during an IT send
+	uint8_t *pRxBuffer; // App. Rx buffer, filled by the driver during an IT receive
+	uint32_t TxLen; // Bytes left to transmit, 0 when idle
+	uint32_t RxLen; // Bytes left to receive, 0 when idle
+	USART_EventCallback_t	EventCallback; // Optional per-handle event callback
+	void *UserContext; // Opaque context passed to EventCallback
+	uint8_t TxBusyState; // Possible values from @USART_STATES
+	uint8_t RxBusyState; // Possible values from @USART_STATES
+	uint8_t Reserved1[2]; // explicit tail padding, not used
+};
 
 /*
  * @USART_MODE
@@ -182,11 +194,11 @@ typedef struct
  * @param[in]         pUSARTx: base address of the USART peripheral (USART1 ... USART6)
  * @param[in]         EnorDi: ENABLE sets the peripheral clock, DISABLE clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pUSARTx or on one that is
- *                    not a valid USART instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid USART
+ *                    instance or EnorDi other than ENABLE/DISABLE
  *
  * @Note              A pUSARTx outside USART1 ... USART6 has no row in the clock table, so it
- *                    returns STATUS_ERROR: only those six instances have a clock enable bit.
+ *                    returns STATUS_INVALID_PARAM: only those six instances have a clock enable bit.
  *                    The peripheral registers are not reset here, see USART_DeInit.
  */
 Status_t USART_PeriClockControl(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
@@ -204,8 +216,8 @@ Status_t USART_PeriClockControl(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  *
  * @param[in]         pUSARTHandle: handle with pUSARTx and the USART_Config settings
  *
- * @return            STATUS_OK when the configuration was written, STATUS_ERROR on invalid
- *                    input or when BRR could not be programmed for the requested baud rate
+ * @return            STATUS_OK when the configuration was written, STATUS_INVALID_PARAM on
+ *                    invalid input or an unrepresentable baud rate
  *
  * @Note              UE is left cleared, so the peripheral stays disabled: call
  *                    USART_PeripheralControl(pUSARTx, ENABLE) after the configuration and
@@ -215,7 +227,7 @@ Status_t USART_PeriClockControl(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  *                    cleared, the handle IT state is reset and a leftover RXNE byte is drained,
  *                    so nothing a previous session armed or left in DR can leak into the new one.
  *                    A NULL handle or port, a baud rate of 0 or any config field outside its
- *                    macro group leaves the peripheral untouched and returns STATUS_ERROR.
+ *                    macro group leaves the peripheral untouched and returns STATUS_INVALID_PARAM.
  */
 Status_t USART_Init(USART_Handle_t *pUSARTHandle);
 
@@ -229,14 +241,14 @@ Status_t USART_Init(USART_Handle_t *pUSARTHandle);
  *
  * @param[in]         pUSARTx: base address of the USART peripheral (USART1 ... USART6)
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL pUSARTx or on one that is
- *                    not a valid USART instance
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid USART
+ *                    instance or EnorDi other than ENABLE/DISABLE
  *
  * @Note              The peripheral clock keeps running and a handle that points at pUSARTx
  *                    is not touched: TxBusyState and RxBusyState keep the value they had.
  *                    USART_Init resets them on the next configuration, so an interrupted
  *                    interrupt transfer cannot block the new session. A pUSARTx outside
- *                    USART1 ... USART6 returns STATUS_ERROR and is not reset.
+ *                    USART1 ... USART6 returns STATUS_INVALID_PARAM and is not reset.
  */
 Status_t USART_DeInit(USART_RegDef_t *pUSARTx);
 
@@ -250,12 +262,30 @@ Status_t USART_DeInit(USART_RegDef_t *pUSARTx);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         BaudRate: baud rate in bits per second
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or a baud rate of 0
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL/invalid port,
+ *                    zero baud rate, or an unrepresentable value
  *
  * @Note              The clock comes from RCC_GetPCLK2Value for USART1 and USART6 and from
  *                    RCC_GetPCLK1Value for the others, so it matches the bus each instance
  *                    hangs on. BRR must be written while UE is cleared.
  */
+/*********************************************************************
+ * @fn                USART_ComputeBRR
+ *
+ * @brief             Computes the BRR register value from the peripheral clock,
+ *                    requested baud rate, and OVER8 sampling mode without touching
+ *                    any hardware register. Returns INVALID_PARAM if the divisor
+ *                    cannot be represented in the 12-bit mantissa.
+ *
+ * @param[in]         PclkHz: peripheral clock in Hz (must be non-zero)
+ * @param[in]         BaudRate: requested baud rate in bits per second
+ * @param[in]         OVER8: 0 for oversampling by 16, 1 for oversampling by 8
+ * @param[out]        pBRR: receives the computed BRR value on success
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM otherwise
+ */
+Status_t USART_ComputeBRR(uint32_t PclkHz, uint32_t BaudRate, uint8_t OVER8, uint32_t *pBRR);
+
 Status_t USART_SetBaudRate(USART_RegDef_t *pUSARTx, uint32_t BaudRate);
 
 /*
@@ -271,7 +301,7 @@ Status_t USART_SetBaudRate(USART_RegDef_t *pUSARTx, uint32_t BaudRate);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         EnOrDi: ENABLE sets UE, any other value clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *
  * @Note              Clearing UE aborts a frame in progress. Set UE only after CR1, CR2, CR3
  *                    and BRR are programmed, which USART_Init does not do on its own. A NULL
@@ -296,7 +326,7 @@ Status_t USART_PeripheralControl(USART_RegDef_t *pUSARTx, uint8_t EnOrDi);
  * @param[in]         Len: number of bytes to transmit
  *
  * @return            STATUS_OK when the last frame has left the shift register,
- *                    STATUS_ERROR on invalid input, STATUS_TIMEOUT when TXE or TC stayed
+ *                    STATUS_INVALID_PARAM on invalid input, STATUS_TIMEOUT when TXE or TC stayed
  *                    clear for USART_TIMEOUT_LOOPS polls
  *
  * @Note              The peripheral must be enabled (UE) with the transmitter running (TE)
@@ -321,8 +351,8 @@ Status_t USART_SendData(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32
  * @param[in]         pRxBuffer: destination buffer, unpacked byte by byte when 9-bit
  * @param[in]         Len: number of bytes to receive
  *
- * @return            STATUS_OK when all Len bytes were read, STATUS_ERROR on invalid input,
- *                    STATUS_TIMEOUT when RXNE stayed clear for USART_TIMEOUT_LOOPS polls
+ * @return            STATUS_OK when all Len bytes were read, STATUS_INVALID_PARAM on invalid
+ *                    input, STATUS_TIMEOUT when RXNE stayed clear for USART_TIMEOUT_LOOPS polls
  *
  * @Note              The peripheral must be enabled (UE) with the receiver running (RE)
  *                    before the call. With parity enabled a 9-bit frame carries 8 data bits
@@ -343,14 +373,16 @@ Status_t USART_ReceiveData(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uin
  * @param[in]         pTxBuffer: buffer to transmit, kept by the driver until the last byte
  * @param[in]         Len: number of bytes to transmit
  *
- * @return            Previous TxBusyState: USART_READY when not busy, or USART_BUSY_IN_TX
- *                    when a transmit is already running or the handle / port is NULL.
+ * @return            STATUS_OK when the interrupt transmit started, STATUS_BUSY when a
+ *                    transmit is already running, STATUS_INVALID_PARAM on a NULL handle,
+ *                    port, buffer, empty length, or partial 9-bit frame, or another
+ *                    STATUS_* from enabling the peripheral interrupt.
  *
- * @Note              A non-zero return means the request was ignored and the running
- *                    transmit was left untouched. The matching IRQ line must be enabled in
- *                    the NVIC (NVIC_IRQInterruptConfig) for the transfer to progress.
+ * @Note              On any error the handle is left ready and the running transmit, if
+ *                    any, is untouched. The matching IRQ line must be enabled in the NVIC
+ *                    (NVIC_IRQInterruptConfig) for the transfer to progress.
  */
-uint8_t USART_SendDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32_t Len);
+Status_t USART_SendDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint32_t Len);
 
 /*********************************************************************
  * @fn                USART_ReceiveDataIT
@@ -363,14 +395,16 @@ uint8_t USART_SendDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uint3
  * @param[in]         pRxBuffer: destination buffer, filled by the driver until the last byte
  * @param[in]         Len: number of bytes to receive
  *
- * @return            Previous RxBusyState: USART_READY when not busy, or USART_BUSY_IN_RX
- *                    when a receive is already running or the handle / port is NULL.
+ * @return            STATUS_OK when the interrupt receive started, STATUS_BUSY when a
+ *                    receive is already running, STATUS_INVALID_PARAM on a NULL handle,
+ *                    port, buffer, empty length, or partial 9-bit frame, or another
+ *                    STATUS_* from enabling the peripheral interrupt.
  *
- * @Note              A non-zero return means the request was ignored and the running receive
- *                    was left untouched. The matching IRQ line must be enabled in the NVIC
+ * @Note              On any error the handle is left ready and the running receive, if
+ *                    any, is untouched. The matching IRQ line must be enabled in the NVIC
  *                    (NVIC_IRQInterruptConfig) for the transfer to progress.
  */
-uint8_t USART_ReceiveDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uint32_t Len);
+Status_t USART_ReceiveDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, uint32_t Len);
 
 /*********************************************************************
  * @fn                USART_SendReceive
@@ -391,7 +425,7 @@ uint8_t USART_ReceiveDataIT(USART_Handle_t *pUSARTHandle, uint8_t *pRxBuffer, ui
  * @param[in]         pRxBuffer: bytes to receive into, or NULL for TX-only
  * @param[in]         Len: number of bytes to transfer in each direction
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or
  *                    port, on a length of 0, when both buffers are NULL, or if
  *                    either direction is already busy.
  *
@@ -412,12 +446,12 @@ Status_t USART_SendReceive(USART_Handle_t *pUSARTHandle, uint8_t *pTxBuffer, uin
  *
  * @param[in]         pUSARTHandle: handle whose transmission is being closed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or port
  *
  * @Note              Only the interrupts are stopped: a byte already handed to DR is still
  *                    shifted out and TE and UE are left untouched, so the peripheral keeps
  *                    running. Poll USART_FLAG_TC before clearing UE when the last frame has
- *                    to leave the wire first. A NULL handle or port returns STATUS_ERROR and
+ *                    to leave the wire first. A NULL/invalid handle or port returns STATUS_INVALID_PARAM and
  *                    changes nothing.
  */
 Status_t USART_CloseTransmission(USART_Handle_t *pUSARTHandle);
@@ -432,11 +466,11 @@ Status_t USART_CloseTransmission(USART_Handle_t *pUSARTHandle);
  *
  * @param[in]         pUSARTHandle: handle whose reception is being closed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL handle or port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL handle or port
  *
  * @Note              Only the interrupt is stopped: a byte that already reached DR stays in
  *                    it and UE is left untouched, so a later USART_ReceiveData would return
- *                    that leftover byte. A NULL handle or port returns STATUS_ERROR and
+ *                    that leftover byte. A NULL/invalid handle or port returns STATUS_INVALID_PARAM and
  *                    changes nothing.
  */
 Status_t USART_CloseReception(USART_Handle_t *pUSARTHandle);
@@ -452,7 +486,7 @@ Status_t USART_CloseReception(USART_Handle_t *pUSARTHandle);
  * @param[in]         RxOrDi: ENABLE sets DMAR, any other value clears it
  * @param[in]         TxOrDi: ENABLE sets DMAT, any other value clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port
  *
  * @Note              Use with an external DMA driver; this driver does not
  *                    own DMA. A NULL port is ignored.
@@ -470,7 +504,7 @@ Status_t USART_DMAEnable(USART_RegDef_t *pUSARTx, uint8_t RxOrDi, uint8_t TxOrDi
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         Mode: one of USART_ADVANCE_*
  *
- * @return            STATUS_OK on success, STATUS_ERROR on NULL port or
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on NULL port or
  *                    invalid mode.
  *
  * @Note              LIN, SmartCard and IrDA need their own bit fields
@@ -490,7 +524,7 @@ Status_t USART_AdvancedConfig(USART_RegDef_t *pUSARTx, uint8_t Mode);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         EnorDi: ENABLE arms LBDIE, any other value clears it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              The LBD flag is reported through
  *                    USART_ApplicationEventCallback (USART_EVENT_LBD).
@@ -507,7 +541,7 @@ Status_t USART_LINBreakDetectEnable(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  * @param[in]         EnorDi: ENABLE turns SmartCard mode on, any other
  *                    value turns it off
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              SmartCard mode requires 9-bit word length, 1.5 stop
  *                    bits and parity enabled; program those first.
@@ -523,7 +557,7 @@ Status_t USART_SmartCardMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         EnorDi: ENABLE turns IrDA on, any other value turns it off
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              IrDA mode requires 8-bit word length, no parity,
  *                    and the low-power IrDA transceiver on the pins.
@@ -541,7 +575,7 @@ Status_t USART_IRDAMode(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         EnorDi: ENABLE enters mute mode, any other value leaves it
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              Wake-up method is selected by the WAKE bit of CR1
  *                    (address mark or idle line).
@@ -557,7 +591,7 @@ Status_t USART_MultiprocessorWakeup(USART_RegDef_t *pUSARTx, uint8_t EnorDi);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         Length: 0 for a 10-bit break, 1 for an 11-bit break
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port or a Length above 1
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port or a Length above 1
  *
  * @Note              Only meaningful with LIN mode enabled (USART_AdvancedConfig); the detection
  *                    itself is armed with USART_LINBreakDetectEnable.
@@ -573,7 +607,7 @@ Status_t USART_LINBreakLengthConfig(USART_RegDef_t *pUSARTx, uint8_t Length);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         GuardTime: guard time in baud clock periods, 0 to 255
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              GTPR is shared with the prescaler (USART_PrescalerConfig); the two fields do
  *                    not overlap.
@@ -589,7 +623,7 @@ Status_t USART_GuardTimeConfig(USART_RegDef_t *pUSARTx, uint8_t GuardTime);
  * @param[in]         pUSARTx: base address of the USART peripheral
  * @param[in]         Prescaler: 0 to 255, the PSC field
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              IrDA usually needs the prescaler that produces the 3/16 bit time of the
  *                    transceiver; see the reference manual for the value. GTPR is shared with the
@@ -645,6 +679,22 @@ void USART_IRQHandling(USART_Handle_t *pUSARTHandle);
 void USART_ApplicationEventCallback(USART_Handle_t *pUSARTHandle, uint8_t AppEv);
 
 /*********************************************************************
+ * @fn                USART_RegisterEventCallback
+ *
+ * @brief             Registers a per-handle event callback with its user context.
+ *                    Pass NULL to fall back to the weak USART_ApplicationEventCallback.
+ *                    The callback runs in ISR context and must be short and ISR-safe.
+ *
+ * @param[in]         pUSARTHandle: handle with a valid USART instance
+ * @param[in]         pCallback: callback, or NULL to use the weak callback
+ * @param[in]         pUserContext: context passed first to pCallback
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid handle
+ */
+Status_t USART_RegisterEventCallback(USART_Handle_t *pUSARTHandle,
+	USART_EventCallback_t pCallback, void *pUserContext);
+
+/*********************************************************************
  * @fn                USART_ClearFlag
  *
  * @brief             Clears the requested flags in SR through the shared ClearFlag primitive.
@@ -654,7 +704,7 @@ void USART_ApplicationEventCallback(USART_Handle_t *pUSARTHandle, uint8_t AppEv)
  * @param[in]         pUSARTx: base address of the USART peripheral (USART1 ... USART6)
  * @param[in]         Flag: USART_FLAG_* mask to clear, several flags may be ORed
  *
- * @return            STATUS_OK on success, STATUS_ERROR on a NULL port
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a NULL port
  *
  * @Note              The write-0 flags are PE, FE, NE, IDLE, TC, CTS and LBD. ORE and the
  *                    frame errors also clear on the read of DR, see USART_ClearOREFlag.
@@ -669,7 +719,7 @@ Status_t USART_ClearFlag(USART_RegDef_t *pUSARTx, uint32_t Flag);
  *
  * @param[in]         pUSARTx: base address of the USART peripheral
  *
- * @return            STATUS_OK on success, STATUS_ERROR on invalid input
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid input
  *
  * @Note              ORE means a received byte was overwritten before it was read, so the
  *                    read of DR discards the byte that is still in it; the overwritten one is

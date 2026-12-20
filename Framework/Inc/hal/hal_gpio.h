@@ -22,13 +22,6 @@
 #include "common/common_types.h"
 
 /*
- * Forward declaration: HAL_GPIO_Handle_t is defined below after HAL_GPIO_Ops_t,
- * but HAL_GPIO_Ops_t needs it as a pointer parameter. A pointer to an
- * incomplete struct type is valid in C.
- */
-typedef struct HAL_GPIO_Handle_t HAL_GPIO_Handle_t;
-
-/*
  * @HAL_GPIO_PIN_T
  * Opaque GPIO pin identity. Only the platform backend and BSP construct or
  * interpret the port/pin fields; upper layers store and pass the value
@@ -109,23 +102,26 @@ typedef struct
 	uint8_t alternate_function; /**< 0..15, used for ALTERNATE mode. */
 } HAL_GPIO_Config_t;
 
+/* Forward declaration for the dispatch helper signatures; the struct is defined after the ops table. */
+typedef struct HAL_GPIO_Handle_t HAL_GPIO_Handle_t;
+
 /*
  * @HAL_GPIO_OPS_T
  * Function-pointer ops table exported as a const by each backend.
  */
 typedef struct
 {
-	FW_Status_t (*init)(HAL_GPIO_Handle_t	*handle);
-	FW_Status_t (*configure)(HAL_GPIO_Handle_t *handle,
+	FW_Status_t (*init)(void	*context);
+	FW_Status_t (*configure)(void *context,
 								HAL_GPIO_Pin_t pin,
 								const HAL_GPIO_Config_t	*config);
-	FW_Status_t (*write)(HAL_GPIO_Handle_t *handle,
+	FW_Status_t (*write)(void *context,
 							HAL_GPIO_Pin_t pin,
 							HAL_GPIO_State_t	state);
-	FW_Status_t (*read)(HAL_GPIO_Handle_t *handle,
+	FW_Status_t (*read)(void *context,
 						HAL_GPIO_Pin_t pin,
 						HAL_GPIO_State_t	*state);
-	FW_Status_t (*toggle)(HAL_GPIO_Handle_t *handle,
+	FW_Status_t (*toggle)(void *context,
 							HAL_GPIO_Pin_t	pin);
 } HAL_GPIO_Ops_t;
 
@@ -140,9 +136,10 @@ struct HAL_GPIO_Handle_t
 };
 
 /*
- * Inline dispatch helpers. Each validates the handle and returns
- * FW_STATUS_NOT_SUPPORTED when ops or the op function pointer is NULL,
- * otherwise forwards to the backend and propagates its status.
+ * Inline dispatch helpers. Each validates the handle and ops table and returns
+ * FW_STATUS_INVALID_PARAM when either is NULL. A NULL op function pointer
+ * returns FW_STATUS_NOT_SUPPORTED; otherwise the helper forwards the bound
+ * context to the backend and propagates its status.
  */
 
 /**
@@ -151,23 +148,23 @@ struct HAL_GPIO_Handle_t
  * @param[in,out] handle GPIO handle; must not be NULL.
  *
  * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p handle is NULL.
- * @retval FW_STATUS_NOT_SUPPORTED if the handle has no ops or no init op.
+ * @retval FW_STATUS_INVALID_PARAM if @p handle or its ops table is NULL.
+ * @retval FW_STATUS_NOT_SUPPORTED if the init op is NULL.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_GPIO_Init(HAL_GPIO_Handle_t *handle)
 {
-	if (handle == NULL)
+	if ((handle == NULL) || (handle->ops == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	if ((handle->ops == NULL) || (handle->ops->init == NULL))
+	if (handle->ops->init == NULL)
 	{
 		return FW_STATUS_NOT_SUPPORTED;
 	}
 
-	return handle->ops->init(handle);
+	return handle->ops->init(handle->context);
 }
 
 /**
@@ -178,8 +175,8 @@ static inline FW_Status_t HAL_GPIO_Init(HAL_GPIO_Handle_t *handle)
  * @param[in]     config Pin configuration; must not be NULL.
  *
  * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p handle or @p config is NULL.
- * @retval FW_STATUS_NOT_SUPPORTED if the handle has no ops or no configure op.
+ * @retval FW_STATUS_INVALID_PARAM if @p handle, its ops table, or @p config is NULL.
+ * @retval FW_STATUS_NOT_SUPPORTED if the configure op is NULL.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_GPIO_Configure(HAL_GPIO_Handle_t *handle,
@@ -188,17 +185,17 @@ static inline FW_Status_t HAL_GPIO_Configure(HAL_GPIO_Handle_t *handle,
 {
 	(void)pin;
 
-	if ((handle == NULL) || (config == NULL))
+	if ((handle == NULL) || (handle->ops == NULL) || (config == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	if ((handle->ops == NULL) || (handle->ops->configure == NULL))
+	if (handle->ops->configure == NULL)
 	{
 		return FW_STATUS_NOT_SUPPORTED;
 	}
 
-	return handle->ops->configure(handle, pin, config);
+	return handle->ops->configure(handle->context, pin, config);
 }
 
 /**
@@ -209,8 +206,8 @@ static inline FW_Status_t HAL_GPIO_Configure(HAL_GPIO_Handle_t *handle,
  * @param[in]     state  Target level.
  *
  * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p handle is NULL.
- * @retval FW_STATUS_NOT_SUPPORTED if the handle has no ops or no write op.
+ * @retval FW_STATUS_INVALID_PARAM if @p handle or its ops table is NULL.
+ * @retval FW_STATUS_NOT_SUPPORTED if the write op is NULL.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_GPIO_Write(HAL_GPIO_Handle_t *handle,
@@ -219,17 +216,17 @@ static inline FW_Status_t HAL_GPIO_Write(HAL_GPIO_Handle_t *handle,
 {
 	(void)pin;
 
-	if (handle == NULL)
+	if ((handle == NULL) || (handle->ops == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	if ((handle->ops == NULL) || (handle->ops->write == NULL))
+	if (handle->ops->write == NULL)
 	{
 		return FW_STATUS_NOT_SUPPORTED;
 	}
 
-	return handle->ops->write(handle, pin, state);
+	return handle->ops->write(handle->context, pin, state);
 }
 
 /**
@@ -240,8 +237,8 @@ static inline FW_Status_t HAL_GPIO_Write(HAL_GPIO_Handle_t *handle,
  * @param[out]    state  Filled with the sampled level; written only on OK.
  *
  * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p handle or @p state is NULL.
- * @retval FW_STATUS_NOT_SUPPORTED if the handle has no ops or no read op.
+ * @retval FW_STATUS_INVALID_PARAM if @p handle, its ops table, or @p state is NULL.
+ * @retval FW_STATUS_NOT_SUPPORTED if the read op is NULL.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_GPIO_Read(HAL_GPIO_Handle_t *handle,
@@ -250,17 +247,17 @@ static inline FW_Status_t HAL_GPIO_Read(HAL_GPIO_Handle_t *handle,
 {
 	(void)pin;
 
-	if ((handle == NULL) || (state == NULL))
+	if ((handle == NULL) || (handle->ops == NULL) || (state == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	if ((handle->ops == NULL) || (handle->ops->read == NULL))
+	if (handle->ops->read == NULL)
 	{
 		return FW_STATUS_NOT_SUPPORTED;
 	}
 
-	return handle->ops->read(handle, pin, state);
+	return handle->ops->read(handle->context, pin, state);
 }
 
 /**
@@ -270,8 +267,8 @@ static inline FW_Status_t HAL_GPIO_Read(HAL_GPIO_Handle_t *handle,
  * @param[in]     pin    Pin identity; interpreted by the backend only.
  *
  * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p handle is NULL.
- * @retval FW_STATUS_NOT_SUPPORTED if the handle has no ops or no toggle op.
+ * @retval FW_STATUS_INVALID_PARAM if @p handle or its ops table is NULL.
+ * @retval FW_STATUS_NOT_SUPPORTED if the toggle op is NULL.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_GPIO_Toggle(HAL_GPIO_Handle_t *handle,
@@ -279,17 +276,17 @@ static inline FW_Status_t HAL_GPIO_Toggle(HAL_GPIO_Handle_t *handle,
 {
 	(void)pin;
 
-	if (handle == NULL)
+	if ((handle == NULL) || (handle->ops == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	if ((handle->ops == NULL) || (handle->ops->toggle == NULL))
+	if (handle->ops->toggle == NULL)
 	{
 		return FW_STATUS_NOT_SUPPORTED;
 	}
 
-	return handle->ops->toggle(handle, pin);
+	return handle->ops->toggle(handle->context, pin);
 }
 
 #endif /* HAL_GPIO_H */

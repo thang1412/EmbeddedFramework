@@ -6,12 +6,17 @@
 
 #include "stm32f446xx_spi_driver.h"
 
+#include <stdbool.h>
+
 static void spi_txe_interrupt_handle(SPI_Handle_t *pSPIHandle);
 static void spi_rxne_interrupt_handle(SPI_Handle_t *pSPIHandle);
 static void spi_ovr_err_interrupt_handle(SPI_Handle_t *pSPIHandle);
 static uint32_t spi_frame_bytes(SPI_RegDef_t *pSPIx);
 static void spi_write_frame(SPI_RegDef_t *pSPIx, const uint8_t *pBuffer, uint32_t Width);
 static void spi_read_frame(SPI_RegDef_t *pSPIx, uint8_t *pBuffer, uint32_t Width);
+static bool spi_instance_valid(const SPI_RegDef_t *pSPIx);
+static bool spi_frame_aligned(const SPI_Handle_t *pSPIHandle, uint32_t Len);
+static void spi_notify(SPI_Handle_t *pSPIHandle, uint8_t AppEv);
 
 /* One entry per instance: SPI1 and SPI4 hang on APB2, SPI2 and SPI3 on APB1 */
 
@@ -26,9 +31,9 @@ static const PeriClock_t SPI_ClockTable[] =
 Status_t SPI_PeriClockControl(SPI_RegDef_t *pSPIx, uint8_t EnorDi)
 {
 	// a NULL port has no row in the table, so the boundary is validated here
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	return PERIPH_CLOCK_CONTROL(SPI_ClockTable, pSPIx, EnorDi);
@@ -42,7 +47,7 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
 	// input validation: nothing is configured on an invalid request. Every config field is
 	// range-checked against its macro group, so an out-of-range value cannot silently become
 	// a different configuration through the bit masks below
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL) ||
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx) ||
 			(pSPIHandle->SPIConfig.SPI_DeviceMode > SPI_DEVICE_MODE_MASTER) ||
 			(pSPIHandle->SPIConfig.SPI_BusConfig > SPI_BUS_CONFIG_SIMPLEX_RXONLY) ||
 			(pSPIHandle->SPIConfig.SPI_SclkSpeed > SPI_SCLK_SPEED_DIV256) ||
@@ -51,23 +56,25 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
 			(pSPIHandle->SPIConfig.SPI_CPHA > SPI_CPHA_HIGH) ||
 			(pSPIHandle->SPIConfig.SPI_SSM > SPI_SSM_EN))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// peripheral clock enable
 
-	if (SPI_PeriClockControl(pSPIHandle->pSPIx, ENABLE) != STATUS_OK)
+	ret = SPI_PeriClockControl(pSPIHandle->pSPIx, ENABLE);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// A frame that is still on the wire would be truncated by SPE going low, so the running
 	// frame is drained first. BSY is already low while SPE = 0, so a fresh peripheral does not
 	// wait here at all. The poll budget lives in SPI_TIMEOUT_LOOPS, so a bus that never
 	// releases BSY reports instead of hanging the CPU
-	if (WaitForFlagReset(&pSPIHandle->pSPIx->SR, SPI_BUSY_FLAG, SPI_TIMEOUT_LOOPS) != STATUS_OK)
+	ret = WaitForFlagReset(&pSPIHandle->pSPIx->SR, SPI_BUSY_FLAG, SPI_TIMEOUT_LOOPS);
+	if (ret != STATUS_OK)
 	{
-		return STATUS_TIMEOUT;
+		return ret;
 	}
 
 	//1. Drop what a previous configuration and a previous session left behind: SPE, with which
@@ -77,7 +84,7 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
 	ret = PeriEnable(&pSPIHandle->pSPIx->CR1, SPI_CR1_SPE, DISABLE);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	(void)SPI_CloseTransmission(pSPIHandle);
@@ -86,12 +93,16 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
 	// CR2 as a whole and not only the TXEIE, RXNEIE and ERRIE of the transfer logic: RXDMAEN,
 	// TXDMAEN, SSOE and FRF are configuration this driver never sets, and a leftover FRF = 1
 	// (TI mode) or an armed DMA request would silently change what the new configuration does
-	(void)ClearBits(&pSPIHandle->pSPIx->CR2, 0xFFFFFFFFU);
+	ret = ClearBits(&pSPIHandle->pSPIx->CR2, 0xFFFFFFFFU);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
 
 	ret = ClearBits(&pSPIHandle->pSPIx->I2SCFGR, (1U << SPI_I2SCFGR_I2SMOD));
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	// SPI_ClearOVRFlag reads DR and then SR, which does double duty here: it clears OVR, which
@@ -163,73 +174,64 @@ Status_t SPI_Init(SPI_Handle_t *pSPIHandle)
 
 Status_t SPI_DeInit(SPI_RegDef_t *pSPIx)
 {
-	// a NULL port has no row in the table, so the boundary is validated here
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// the reset leaves every register of the instance at its reset value; the clock enable is
-	// left as the application set it, see SPI_PeriClockControl
 	return PERIPH_RESET(SPI_ClockTable, pSPIx);
 }
 
 Status_t SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EnOrDi)
 {
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pSPIx->CR1, SPI_CR1_SPE, EnOrDi);
-	return STATUS_OK;
+	return PeriEnable(&pSPIx->CR1, SPI_CR1_SPE, EnOrDi);
 }
 
 Status_t SPI_SSOEConfig(SPI_RegDef_t *pSPIx, uint8_t EnOrDi)
 {
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pSPIx->CR2, SPI_CR2_SSOE, EnOrDi);
-	return STATUS_OK;
+	return PeriEnable(&pSPIx->CR2, SPI_CR2_SSOE, EnOrDi);
 }
 
 Status_t SPI_SlaveSelect(SPI_RegDef_t *pSPIx, uint8_t EnorDi)
 {
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pSPIx->CR1, SPI_CR1_SSI, EnorDi);
-
-	return STATUS_OK;
+	return PeriEnable(&pSPIx->CR1, SPI_CR1_SSI, EnorDi);
 }
 
 Status_t SPI_SendData(SPI_RegDef_t *pSPIx, uint8_t *pTxBuffer, uint32_t Len)
 {
 	uint32_t width;
 
-	// a NULL port or buffer, or an odd Len with DFF = 1, is refused
-	uint8_t len_valid = ((pSPIx != NULL) && (pTxBuffer != NULL) &&
-			(((pSPIx->CR1 & (1U << SPI_CR1_DFF)) == 0U) || ((Len % 2) == 0U)));
-
-	if (!len_valid)
+	if (!spi_instance_valid(pSPIx) || (pTxBuffer == NULL) || (Len == 0U) ||
+			(((pSPIx->CR1 & (1U << SPI_CR1_DFF)) != 0U) && ((Len % 2U) != 0U)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	// DFF decides how many buffer bytes one DR store takes, and it cannot change mid-transfer
 	width = spi_frame_bytes(pSPIx);
 
-	while(Len > 0)
+	while (Len > 0U)
 	{
 		//1. wait until TXE is set; a peripheral that never empties DR reports instead of hanging
-		if (WaitForFlagSet(&pSPIx->SR, SPI_TXE_FLAG, SPI_TIMEOUT_LOOPS) != STATUS_OK)
+		Status_t ret = WaitForFlagSet(&pSPIx->SR, SPI_TXE_FLAG, SPI_TIMEOUT_LOOPS);
+		if (ret != STATUS_OK)
 		{
-			return STATUS_TIMEOUT;
+			return ret;
 		}
 
 		//2. hand the next 8- or 16-bit frame to DR
@@ -245,23 +247,21 @@ Status_t SPI_ReceiveData(SPI_RegDef_t *pSPIx, uint8_t *pRxBuffer, uint32_t Len)
 {
 	uint32_t width;
 
-	// a NULL port or buffer, or an odd Len with DFF = 1, is refused
-	uint8_t len_valid = ((pSPIx != NULL) && (pRxBuffer != NULL) &&
-			(((pSPIx->CR1 & (1U << SPI_CR1_DFF)) == 0U) || ((Len % 2) == 0U)));
-
-	if (!len_valid)
+	if (!spi_instance_valid(pSPIx) || (pRxBuffer == NULL) || (Len == 0U) ||
+			(((pSPIx->CR1 & (1U << SPI_CR1_DFF)) != 0U) && ((Len % 2U) != 0U)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
 	width = spi_frame_bytes(pSPIx);
 
-	while(Len > 0)
+	while (Len > 0U)
 	{
 		//1. wait until RXNE is set; without a clock the flag never comes, so the wait is bounded
-		if (WaitForFlagSet(&pSPIx->SR, SPI_RXNE_FLAG, SPI_TIMEOUT_LOOPS) != STATUS_OK)
+		Status_t ret = WaitForFlagSet(&pSPIx->SR, SPI_RXNE_FLAG, SPI_TIMEOUT_LOOPS);
+		if (ret != STATUS_OK)
 		{
-			return STATUS_TIMEOUT;
+			return ret;
 		}
 
 		//2. unpack the frame from DR into the buffer
@@ -273,147 +273,105 @@ Status_t SPI_ReceiveData(SPI_RegDef_t *pSPIx, uint8_t *pRxBuffer, uint32_t Len)
 	return STATUS_OK;
 }
 
-uint8_t SPI_SendDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint32_t Len)
+Status_t SPI_SendDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint32_t Len)
 {
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port is refused the way a busy one is, before anything is dereferenced
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL))
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx) ||
+			(pTxBuffer == NULL) || (Len == 0U) || !spi_frame_aligned(pSPIHandle, Len))
 	{
-		return SPI_BUSY_IN_TX;
+		return STATUS_INVALID_PARAM;
 	}
 
-	uint8_t state = pSPIHandle->TxState;
-
-	// A start is refused when the buffer is NULL, when there is nothing to send (Len == 0 would
-	// underflow TxLen in the ISR) or when Len cannot be split into whole frames: with DFF = 1 a
-	// frame is two bytes, so an odd Len would read past the buffer and wrap TxLen around instead
-	// of reaching 0
-	uint8_t len_valid = ((Len > 0) && (pTxBuffer != NULL) &&
-			(((pSPIHandle->pSPIx->CR1 & (1U << SPI_CR1_DFF)) == 0U) || ((Len % 2) == 0U)));
-
-	if ((state != SPI_BUSY_IN_TX) && len_valid)
+	primask = Driver_EnterCriticalSection();
+	if (pSPIHandle->TxState == SPI_BUSY_IN_TX)
 	{
-	//1. remember the buffer and its length in the handle, the ISR moves the bytes from here
+		Driver_ExitCriticalSection(primask);
+		return STATUS_BUSY;
+	}
+
 	pSPIHandle->pTxBuffer = pTxBuffer;
 	pSPIHandle->TxLen = Len;
-
-	//2. Mark the state busy in transmission, so no other code can take over the same SPI
-	// peripheral until the transmission is over
 	pSPIHandle->TxState = SPI_BUSY_IN_TX;
 
-	//3. Enable TXEIE to get an interrupt whenever TXE is set in SR
 	ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_TXEIE, ENABLE);
 	if (ret != STATUS_OK)
-	{
-		return SPI_BUSY_IN_TX;
-	}
-	}
-
-	return state;
-}
-
-uint8_t SPI_ReceiveDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pRxBuffer, uint32_t Len)
-{
-	Status_t ret;
-
-	// a NULL handle or port is refused the way a busy one is, before anything is dereferenced
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL))
-	{
-		return SPI_BUSY_IN_RX;
-	}
-
-	uint8_t state = pSPIHandle->RxState;
-
-	// A start is refused when the buffer is NULL, when there is nothing to receive (Len == 0
-	// would underflow RxLen in the ISR) or when Len cannot be split into whole frames: with
-	// DFF = 1 a frame is two bytes, so an odd Len would write past the buffer and wrap RxLen
-	// around instead of reaching 0
-	uint8_t len_valid = ((Len > 0) && (pRxBuffer != NULL) &&
-			(((pSPIHandle->pSPIx->CR1 & (1U << SPI_CR1_DFF)) == 0U) || ((Len % 2) == 0U)));
-
-	if ((state != SPI_BUSY_IN_RX) && len_valid)
-	{
-	//1. remember the buffer and its length in the handle, the ISR fills it from here
-	pSPIHandle->pRxBuffer = pRxBuffer;
-	pSPIHandle->RxLen = Len;
-
-	//2. Mark the state busy in reception, so no other code can take over the same SPI
-	// peripheral until the reception is over
-	pSPIHandle->RxState = SPI_BUSY_IN_RX;
-
-	//3. Enable RXNEIE to get an interrupt whenever RXNE is set in SR. ERRIE stays with the
-	// application: the driver arms no error interrupt, so a still-set MODF, CRCERR or FRE
-	// cannot hold the interrupt line asserted
-	ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_RXNEIE, ENABLE);
-	if (ret != STATUS_OK)
-	{
-		return SPI_BUSY_IN_RX;
-	}
-	}
-
-	return state;
-}
-
-Status_t SPI_Transfer(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint32_t Len)
-{
-	Status_t ret;
-
-	// validate before touching anything; a call with both buffers NULL has nothing to move
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL) || (Len == 0U) ||
-		((pTxBuffer == NULL) && (pRxBuffer == NULL)))
-	{
-		return STATUS_ERROR;
-	}
-
-	if ((pSPIHandle->TxState == SPI_BUSY_IN_TX) || (pSPIHandle->RxState == SPI_BUSY_IN_RX))
-	{
-		return STATUS_ERROR;
-	}
-
-	// frame alignment: 16-bit DFF needs an even byte count, otherwise a frame
-	// would split across two ISR visits and corrupt the count
-	if (((pSPIHandle->pSPIx->CR1 & (1U << SPI_CR1_DFF)) != 0U) && ((Len % 2) != 0U))
-	{
-		return STATUS_ERROR;
-	}
-
-	// start the transmit direction (if any)
-	if (pTxBuffer != NULL)
-	{
-		pSPIHandle->pTxBuffer = pTxBuffer;
-		pSPIHandle->TxLen = Len;
-		pSPIHandle->TxState = SPI_BUSY_IN_TX;
-		ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_TXEIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return STATUS_ERROR;
-		}
-	}
-	else
 	{
 		pSPIHandle->pTxBuffer = NULL;
 		pSPIHandle->TxLen = 0U;
 		pSPIHandle->TxState = SPI_READY;
 	}
 
-	// start the receive direction (if any)
-	if (pRxBuffer != NULL)
+	Driver_ExitCriticalSection(primask);
+	return ret;
+}
+
+Status_t SPI_ReceiveDataIT(SPI_Handle_t *pSPIHandle, uint8_t *pRxBuffer, uint32_t Len)
+{
+	uint32_t primask;
+	Status_t ret;
+
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx) ||
+			(pRxBuffer == NULL) || (Len == 0U) || !spi_frame_aligned(pSPIHandle, Len))
 	{
-		pSPIHandle->pRxBuffer = pRxBuffer;
-		pSPIHandle->RxLen = Len;
-		pSPIHandle->RxState = SPI_BUSY_IN_RX;
-		ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_RXNEIE, ENABLE);
-		if (ret != STATUS_OK)
-		{
-			return STATUS_ERROR;
-		}
+		return STATUS_INVALID_PARAM;
 	}
-	else
+
+	primask = Driver_EnterCriticalSection();
+	if (pSPIHandle->RxState == SPI_BUSY_IN_RX)
+	{
+		Driver_ExitCriticalSection(primask);
+		return STATUS_BUSY;
+	}
+
+	pSPIHandle->pRxBuffer = pRxBuffer;
+	pSPIHandle->RxLen = Len;
+	pSPIHandle->RxState = SPI_BUSY_IN_RX;
+
+	ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_RXNEIE, ENABLE);
+	if (ret != STATUS_OK)
 	{
 		pSPIHandle->pRxBuffer = NULL;
 		pSPIHandle->RxLen = 0U;
 		pSPIHandle->RxState = SPI_READY;
+	}
+
+	Driver_ExitCriticalSection(primask);
+	return ret;
+}
+
+Status_t SPI_Transfer(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint8_t *pRxBuffer, uint32_t Len)
+{
+	Status_t ret;
+
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx) ||
+			(Len == 0U) || ((pTxBuffer == NULL) && (pRxBuffer == NULL)) ||
+			!spi_frame_aligned(pSPIHandle, Len))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	if (pTxBuffer != NULL)
+	{
+		ret = SPI_SendDataIT(pSPIHandle, pTxBuffer, Len);
+		if (ret != STATUS_OK)
+		{
+			return ret;
+		}
+	}
+
+	if (pRxBuffer != NULL)
+	{
+		ret = SPI_ReceiveDataIT(pSPIHandle, pRxBuffer, Len);
+		if (ret != STATUS_OK)
+		{
+			if (pTxBuffer != NULL)
+			{
+				(void)SPI_CloseTransmission(pSPIHandle);
+			}
+			return ret;
+		}
 	}
 
 	return STATUS_OK;
@@ -421,73 +379,79 @@ Status_t SPI_Transfer(SPI_Handle_t *pSPIHandle, uint8_t *pTxBuffer, uint8_t *pRx
 
 Status_t SPI_CloseTransmission(SPI_Handle_t *pSPIHandle)
 {
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port would fault on the first write to CR2, so the close is refused
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL))
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_TXEIE, DISABLE);
-	if (ret != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
 	pSPIHandle->pTxBuffer = NULL;
-	pSPIHandle->TxLen = 0;
+	pSPIHandle->TxLen = 0U;
 	pSPIHandle->TxState = SPI_READY;
+	Driver_ExitCriticalSection(primask);
 
-	return STATUS_OK;
+	return ret;
 }
 
 Status_t SPI_CloseReception(SPI_Handle_t *pSPIHandle)
 {
+	uint32_t primask;
 	Status_t ret;
 
-	// a NULL handle or port would fault on the first write to CR2, so the close is refused
-	if ((pSPIHandle == NULL) || (pSPIHandle->pSPIx == NULL))
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
+	primask = Driver_EnterCriticalSection();
 	ret = PeriEnable(&pSPIHandle->pSPIx->CR2, SPI_CR2_RXNEIE, DISABLE);
-	if (ret != STATUS_OK)
-	{
-		return STATUS_ERROR;
-	}
-
 	pSPIHandle->pRxBuffer = NULL;
-	pSPIHandle->RxLen = 0;
+	pSPIHandle->RxLen = 0U;
 	pSPIHandle->RxState = SPI_READY;
+	Driver_ExitCriticalSection(primask);
 
-	return STATUS_OK;
+	return ret;
 }
 
 Status_t SPI_DMAEnable(SPI_RegDef_t *pSPIx, uint8_t RxOrDi, uint8_t TxOrDi)
 {
-	if (pSPIx == NULL)
+	Status_t ret;
+
+	if (!spi_instance_valid(pSPIx) ||
+			((RxOrDi != ENABLE) && (RxOrDi != DISABLE)) ||
+			((TxOrDi != ENABLE) && (TxOrDi != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pSPIx->CR2, SPI_CR2_RXDMAEN, RxOrDi);
-	(void)PeriEnable(&pSPIx->CR2, SPI_CR2_TXDMAEN, TxOrDi);
+	ret = PeriEnable(&pSPIx->CR2, SPI_CR2_RXDMAEN, RxOrDi);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
 
-	return STATUS_OK;
+	ret = PeriEnable(&pSPIx->CR2, SPI_CR2_TXDMAEN, TxOrDi);
+	if (ret != STATUS_OK)
+	{
+		(void)PeriEnable(&pSPIx->CR2, SPI_CR2_RXDMAEN,
+			(RxOrDi == ENABLE) ? DISABLE : ENABLE);
+	}
+
+	return ret;
 }
 
 Status_t SPI_SetCRCPolynomial(SPI_RegDef_t *pSPIx, uint32_t Polynomial)
 {
-	if ((pSPIx == NULL) || (Polynomial > 0xFFFF))
+	if (!spi_instance_valid(pSPIx) || (Polynomial > 0xFFFFU))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// CRCPR is 16 bits wide; a longer value would be truncated into a different polynomial
 	pSPIx->CRCPR = Polynomial;
-
 	return STATUS_OK;
 }
 
@@ -495,16 +459,17 @@ Status_t SPI_CRCConfig(SPI_RegDef_t *pSPIx, uint8_t EnorDi, uint8_t NextFrameAsC
 {
 	Status_t ret;
 
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx) ||
+			((EnorDi != ENABLE) && (EnorDi != DISABLE)) ||
+			((NextFrameAsCRC != ENABLE) && (NextFrameAsCRC != DISABLE)))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// CRCEN and CRCNEXT are CR1 bits on the F446; CR2 carries no CRC control on this family
 	ret = PeriEnable(&pSPIx->CR1, SPI_CR1_CRCEN, EnorDi);
 	if (ret != STATUS_OK)
 	{
-		return STATUS_ERROR;
+		return ret;
 	}
 
 	return PeriEnable(&pSPIx->CR1, SPI_CR1_CRCNEXT, NextFrameAsCRC);
@@ -512,156 +477,156 @@ Status_t SPI_CRCConfig(SPI_RegDef_t *pSPIx, uint8_t EnorDi, uint8_t NextFrameAsC
 
 Status_t SPI_TIMode(SPI_RegDef_t *pSPIx, uint8_t EnorDi)
 {
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	(void)PeriEnable(&pSPIx->CR2, SPI_CR2_FRF, EnorDi);
-
-	return STATUS_OK;
+	return PeriEnable(&pSPIx->CR2, SPI_CR2_FRF, EnorDi);
 }
 
 void SPI_IRQHandling(SPI_Handle_t *pHandle)
 {
-	uint32_t temp1, temp2;
+	uint32_t sr;
+	uint32_t cr2;
 
-	// a NULL handle or port would fault on the first read of SR, so the interrupt is ignored
-	if ((pHandle == NULL) || (pHandle->pSPIx == NULL))
+	if ((pHandle == NULL) || !spi_instance_valid(pHandle->pSPIx))
 	{
 		return;
 	}
 
-	// TXE is only serviced while TXEIE is set, so a stray flag cannot start a transfer
-	temp1 = pHandle->pSPIx->SR & SPI_TXE_FLAG;
-	temp2 = pHandle->pSPIx->CR2 & (1U << SPI_CR2_TXEIE);
+	sr = pHandle->pSPIx->SR;
+	cr2 = pHandle->pSPIx->CR2;
 
-	if (temp1 && temp2)
+	if (((sr & SPI_TXE_FLAG) != 0U) && ((cr2 & (1U << SPI_CR2_TXEIE)) != 0U))
 	{
-		// handle TXE
 		spi_txe_interrupt_handle(pHandle);
 	}
 
-	// check for RXNE
-	temp1 = pHandle->pSPIx->SR & SPI_RXNE_FLAG;
-	temp2 = pHandle->pSPIx->CR2 & (1U << SPI_CR2_RXNEIE);
-
-	if (temp1 && temp2)
+	if (((sr & SPI_RXNE_FLAG) != 0U) && ((cr2 & (1U << SPI_CR2_RXNEIE)) != 0U))
 	{
-		// handle RXNE
 		spi_rxne_interrupt_handle(pHandle);
 	}
 
-	// check for ovr flag, only acted upon when the application has armed ERRIE itself: the
-	// driver arms no error interrupt, so the OVR of a transmit-only transfer is not reported
-	temp1 = pHandle->pSPIx->SR & SPI_OVR_FLAG;
-	temp2 = pHandle->pSPIx->CR2 & (1U << SPI_CR2_ERRIE);
-
-	if (temp1 && temp2)
+	if (((sr & SPI_OVR_FLAG) != 0U) && ((cr2 & (1U << SPI_CR2_ERRIE)) != 0U))
 	{
-		// handle ovr error
 		spi_ovr_err_interrupt_handle(pHandle);
 	}
 }
 
 __weak void SPI_ApplicationEventCallback(SPI_Handle_t *pSPIHandle, uint8_t AppEv)
 {
-	// The weak default implementation: the application may override this function. Both
-	// parameters are unused here, so they are discarded to keep -Wunused-parameter clean
 	(void)pSPIHandle;
 	(void)AppEv;
 }
 
-Status_t SPI_ClearFlag(SPI_RegDef_t *pSPIx, uint32_t Flag)
+Status_t SPI_RegisterEventCallback(SPI_Handle_t *pSPIHandle, SPI_EventCallback_t pCallback,
+	void *pUserContext)
 {
-	if (pSPIx == NULL)
+	if ((pSPIHandle == NULL) || !spi_instance_valid(pSPIHandle->pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// OVR is not rc_w0: it clears on a read of DR followed by a read of SR, SPI_ClearOVRFlag
-	return ClearFlag(&pSPIx->SR, Flag & ~SPI_OVR_FLAG);
+	pSPIHandle->EventCallback = pCallback;
+	pSPIHandle->UserContext = (pCallback != NULL) ? pUserContext : NULL;
+	return STATUS_OK;
+}
+
+Status_t SPI_ClearFlag(SPI_RegDef_t *pSPIx, uint32_t Flag)
+{
+	uint32_t writable;
+
+	if (!spi_instance_valid(pSPIx) || (Flag == 0U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	writable = Flag & ~SPI_OVR_FLAG;
+	if (writable == 0U)
+	{
+		return STATUS_OK;
+	}
+
+	return ClearFlag(&pSPIx->SR, writable);
 }
 
 Status_t SPI_ClearOVRFlag(SPI_RegDef_t *pSPIx)
 {
-	if (pSPIx == NULL)
+	if (!spi_instance_valid(pSPIx))
 	{
-		return STATUS_ERROR;
+		return STATUS_INVALID_PARAM;
 	}
 
-	// A read of DR followed by a read of SR is the sequence the RM requires, both values are
-	// discarded
 	(void)pSPIx->DR;
 	(void)pSPIx->SR;
 	return STATUS_OK;
 }
 
-/* @brief Handles TXE: moves the next byte/half-word to DR, closes the transfer at TxLen = 0. */
+/* @brief Handles TXE: moves the next frame to DR and closes at TxLen == 0. */
 static void spi_txe_interrupt_handle(SPI_Handle_t *pSPIHandle)
 {
-	uint32_t width = spi_frame_bytes(pSPIHandle->pSPIx);
+	uint32_t width;
 
+	if (pSPIHandle->TxLen == 0U)
+	{
+		(void)SPI_CloseTransmission(pSPIHandle);
+		return;
+	}
+
+	width = spi_frame_bytes(pSPIHandle->pSPIx);
 	spi_write_frame(pSPIHandle->pSPIx, pSPIHandle->pTxBuffer, width);
 	pSPIHandle->pTxBuffer += width;
 	pSPIHandle->TxLen -= width;
 
-	if (!pSPIHandle->TxLen)
+	if (pSPIHandle->TxLen == 0U)
 	{
-		// TxLen reached zero: close the transfer, which clears TXEIE so the still-set TXE
-		// flag cannot re-enter this handler, and report SPI_EVENT_TX_CMPLT. The handle was
-		// validated by the caller, so the close cannot refuse it
 		(void)SPI_CloseTransmission(pSPIHandle);
-		SPI_ApplicationEventCallback(pSPIHandle, SPI_EVENT_TX_CMPLT);
+		spi_notify(pSPIHandle, SPI_EVENT_TX_CMPLT);
 	}
 }
 
-/* @brief Handles RXNE: reads DR into the RX buffer, closes the reception at RxLen = 0. */
+/* @brief Handles RXNE: reads DR into the RX buffer and closes at RxLen == 0. */
 static void spi_rxne_interrupt_handle(SPI_Handle_t *pSPIHandle)
 {
-	uint32_t width = spi_frame_bytes(pSPIHandle->pSPIx);
+	uint32_t width;
 
+	if (pSPIHandle->RxLen == 0U)
+	{
+		(void)SPI_CloseReception(pSPIHandle);
+		return;
+	}
+
+	width = spi_frame_bytes(pSPIHandle->pSPIx);
 	spi_read_frame(pSPIHandle->pSPIx, pSPIHandle->pRxBuffer, width);
 	pSPIHandle->pRxBuffer += width;
 	pSPIHandle->RxLen -= width;
 
-	if (!pSPIHandle->RxLen)
+	if (pSPIHandle->RxLen == 0U)
 	{
-		// RxLen reached zero: close the reception, which clears RXNEIE so a further byte
-		// cannot re-enter this handler, and report SPI_EVENT_RX_CMPLT. The handle was
-		// validated by the caller, so the close cannot refuse it
 		(void)SPI_CloseReception(pSPIHandle);
-		SPI_ApplicationEventCallback(pSPIHandle, SPI_EVENT_RX_CMPLT);
+		spi_notify(pSPIHandle, SPI_EVENT_RX_CMPLT);
 	}
 }
 
-/* @brief Handles OVR: clears the overrun flag and reports SPI_EVENT_OVR_ERR to the app. */
+/* @brief Handles OVR: clears the overrun flag and reports SPI_EVENT_OVR_ERR. */
 static void spi_ovr_err_interrupt_handle(SPI_Handle_t *pSPIHandle)
 {
-	//1. Clear OVR with the sequence the RM requires. It is safe while a transmit is running,
-	// because OVR means the received byte is already lost and reading DR does not touch the
-	// transmit shift register. Clearing it unconditionally keeps a still-set OVR from
-	// re-entering this handler forever
 	(void)SPI_ClearOVRFlag(pSPIHandle->pSPIx);
-
-	//2. Inform the application
-	SPI_ApplicationEventCallback(pSPIHandle, SPI_EVENT_OVR_ERR);
+	spi_notify(pSPIHandle, SPI_EVENT_OVR_ERR);
 }
 
-/* @brief Returns how many buffer bytes one DR access takes: 1 for DFF = 0, 2 for DFF = 1. */
+/* @brief Returns one frame width in bytes (1 for DFF=0, 2 for DFF=1). */
 static uint32_t spi_frame_bytes(SPI_RegDef_t *pSPIx)
 {
 	return ((pSPIx->CR1 & (1U << SPI_CR1_DFF)) != 0U) ? 2U : 1U;
 }
 
-/* @brief Loads one frame into DR: one byte for DFF = 0, two bytes for DFF = 1. */
+/* @brief Loads one frame into DR. */
 static void spi_write_frame(SPI_RegDef_t *pSPIx, const uint8_t *pBuffer, uint32_t Width)
 {
 	if (Width == 2U)
 	{
-		// the frame is composed from the two bytes instead of being loaded through a uint16_t
-		// pointer: the buffer carries no alignment guarantee, and that cast (with the aliasing
-		// it implies) is undefined behaviour, even though the CPU accepts an unaligned store
 		pSPIx->DR = (uint32_t)pBuffer[0] | ((uint32_t)pBuffer[1] << 8);
 	}
 	else
@@ -670,13 +635,11 @@ static void spi_write_frame(SPI_RegDef_t *pSPIx, const uint8_t *pBuffer, uint32_
 	}
 }
 
-/* @brief Unpacks one frame from DR: one byte for DFF = 0, two bytes for DFF = 1. */
+/* @brief Unpacks one frame from DR. */
 static void spi_read_frame(SPI_RegDef_t *pSPIx, uint8_t *pBuffer, uint32_t Width)
 {
 	if (Width == 2U)
 	{
-		// DR is read once into a local, because an immediate second read would return what the
-		// receive buffer holds instead of the frame
 		uint32_t frame = pSPIx->DR;
 
 		pBuffer[0] = (uint8_t)frame;
@@ -685,5 +648,50 @@ static void spi_read_frame(SPI_RegDef_t *pSPIx, uint8_t *pBuffer, uint32_t Width
 	else
 	{
 		*pBuffer = (uint8_t)pSPIx->DR;
+	}
+}
+
+/* @brief Reports whether pSPIx names one of SPI1..SPI4. */
+static bool spi_instance_valid(const SPI_RegDef_t *pSPIx)
+{
+	uint32_t i;
+
+	if (pSPIx == NULL)
+	{
+		return false;
+	}
+
+	for (i = 0U; i < (sizeof(SPI_ClockTable) / sizeof(SPI_ClockTable[0])); i++)
+	{
+		if (pSPIx == (const SPI_RegDef_t *)SPI_ClockTable[i].pPeriph)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* @brief True when Len fills whole 8- or 16-bit frames for the handle's DFF. */
+static bool spi_frame_aligned(const SPI_Handle_t *pSPIHandle, uint32_t Len)
+{
+	if ((pSPIHandle->pSPIx->CR1 & (1U << SPI_CR1_DFF)) == 0U)
+	{
+		return true;
+	}
+
+	return ((Len % 2U) == 0U);
+}
+
+/* @brief Dispatches an event to the registered callback or the weak fallback. */
+static void spi_notify(SPI_Handle_t *pSPIHandle, uint8_t AppEv)
+{
+	if (pSPIHandle->EventCallback != NULL)
+	{
+		pSPIHandle->EventCallback(pSPIHandle->UserContext, pSPIHandle, AppEv);
+	}
+	else
+	{
+		SPI_ApplicationEventCallback(pSPIHandle, AppEv);
 	}
 }

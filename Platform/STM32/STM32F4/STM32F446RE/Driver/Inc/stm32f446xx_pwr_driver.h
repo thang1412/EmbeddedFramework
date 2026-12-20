@@ -90,7 +90,7 @@ Status_t PWR_RegulatorLowPowerConfig(uint8_t Regulator);
  *
  * @param[in]         Level: PWR_PVD_LEVEL_0 up to PWR_PVD_LEVEL_7
  *
- * @return            STATUS_OK, or STATUS_ERROR when Level is out of range
+ * @return            STATUS_OK, or STATUS_INVALID_PARAM when Level is out of range
  */
 Status_t PWR_PVDConfig(uint8_t Level);
 
@@ -156,7 +156,7 @@ Status_t PWR_BORConfig(uint8_t EnorDi);
  *
  * @param[in]         Flag: PWR_FLAG_* mask to test, several flags may be ORed
  *
- * @return            FLAG_SET when every tested bit is up, FLAG_RESET otherwise
+ * @return            FLAG_SET when any tested bit is up, FLAG_RESET otherwise
  *
  * @Note              PWR is a single fixed instance, so there is no port argument to validate.
  */
@@ -200,7 +200,8 @@ Status_t PWR_EnterSleepMode(uint8_t Regulator);
  *                    Stop mode, clears a stale wakeup flag through CWUF, applies the SLEEPONEXIT
  *                    choice and sets SLEEPDEEP, both through SCB_SCR, and executes WFI. All clocks
  *                    except LSI and LSE stop, so the wakeup source has to be an EXTI line that
- *                    keeps its clock in Stop mode. Returns after that interrupt.
+ *                    keeps its clock in Stop mode. After wakeup the prior SLEEPDEEP and
+ *                    SLEEPONEXIT bits are restored.
  *
  * @param[in]         Regulator: PWR_REGULATOR_LOWPOWER for the low-power regulator, any other
  *                    value for the main regulator

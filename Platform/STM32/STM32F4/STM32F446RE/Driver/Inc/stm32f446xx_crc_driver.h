@@ -81,7 +81,7 @@ Status_t CRC_Reset(void);
  * @param[in]         RevIn: input reversal, CRC_REV_IN_NONE up to CRC_REV_IN_WORD
  * @param[in]         RevOut: output reversal, CRC_REV_OUT_DISABLE or CRC_REV_OUT_ENABLE
  *
- * @return            STATUS_OK, or STATUS_ERROR when a parameter is out of range
+ * @return            STATUS_OK, or STATUS_INVALID_PARAM when a parameter is out of range
  */
 Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut);
 
@@ -117,14 +117,19 @@ uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length);
 /*********************************************************************
  * @fn                CRC_CalculateBuffer8
  *
- * @brief             Feeds Length consecutive bytes into the calculator and returns the
- *                    final CRC. Each byte is written to DR as a 32-bit word; the peripheral
- *                    absorbs only the low byte on each write. Blocking for Length writes.
+ * @brief             Computes the CRC of Length consecutive bytes in software using the
+ *                    fixed STM32F446 CRC-32/MPEG-2 polynomial (0x04C11DB7), MSB-first, from
+ *                    the reset seed 0xFFFFFFFF. The hardware CRC data register accepts only
+ *                    32-bit words, so bytes are not written to CRC_DR one at a time.
  *
  * @param[in]         pBuffer: pointer to Length bytes, NULL returns 0U
- * @param[in]         Length: number of bytes to feed, 0 leaves the CRC untouched
+ * @param[in]         Length: number of bytes to process, 0 returns the reset seed
  *
  * @return            The CRC value after the last byte, or 0U when pBuffer is NULL
+ *
+ * @Note              This byte API is independent of the CRC_CR reversal/polynomial-size
+ *                    settings and does not advance the hardware word calculator. Use
+ *                    CRC_Calculate/CRC_CalculateBuffer for hardware word transfers.
  */
 uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length);
 

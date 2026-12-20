@@ -81,9 +81,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan      | Status     | Scope                                                        |
-| --------- | ---------- | ------------------------------------------------------------ |
-| _none_    | —          | No active plan; the next task creates a dated plan directory. |
+| Plan                                              | Status                                              | Scope                                  |
+| ------------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
+| [261220_gpio-slice](261220_gpio-slice/PLAN.md)   | Active — P0 research and OD-01/OD-03/OD-04/OD-05 approval pending | M3 GPIO vertical slice |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

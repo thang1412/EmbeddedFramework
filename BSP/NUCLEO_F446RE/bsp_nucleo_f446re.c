@@ -8,7 +8,7 @@
 
 #include <stdbool.h>
 
-static const STM32F4_ClockConfig_t bsp_nucleo_f446re_clock_config =
+static const STM32F4_ClockConfig_t sBspClockConfig =
 {
 	.hse_hz = BSP_NUCLEO_F446RE_HSE_HZ,
 	.pll_m = BSP_NUCLEO_F446RE_PLL_M,
@@ -25,7 +25,7 @@ static const STM32F4_ClockConfig_t bsp_nucleo_f446re_clock_config =
 
 const STM32F4_ClockConfig_t *BSP_NUCLEO_F446RE_GetClockConfig(void)
 {
-	return &bsp_nucleo_f446re_clock_config;
+	return &sBspClockConfig;
 }
 
 HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_LED_LD2_Pin(void)

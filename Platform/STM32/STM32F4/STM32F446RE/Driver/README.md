@@ -38,7 +38,7 @@ parameters are written only on success unless the header says otherwise.
   `SPI1..SPI4`, `I2C1..I2C3`, `ADC1..ADC3`, `DMA1/DMA2`, and fixed singletons
   `RCC`, `PWR`, `CRC`, `SYSCFG`, `EXTI`). A pointer outside the valid set is
   `STATUS_INVALID_PARAM`.
-- `EnorDi`/`EnOrDi` parameters accept only `ENABLE` or `DISABLE`. An invalid
+- `enable` parameters accept only `ENABLE` or `DISABLE`. An invalid
   value is `STATUS_INVALID_PARAM`, never a silent disable.
 - Pin, channel, prescaler, period, buffer, length, and alignment ranges are
   checked before any register write. Unsupported hardware instances (for

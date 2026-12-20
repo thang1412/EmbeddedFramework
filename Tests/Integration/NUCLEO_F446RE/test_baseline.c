@@ -194,32 +194,32 @@ static bool uart_init(TestContext_t *ctx)
 {
 	GPIO_Handle_t pins = {0};
 
-	pins.pGPIOx = GPIOA;
-	pins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	pins.GPIO_PinConfig.GPIO_PinAltFunMode = 7U;
-	pins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	pins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	pins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	pins.gpio_port = GPIOA;
+	pins.pin_config.mode = GPIO_MODE_ALTFN;
+	pins.pin_config.alternate_function = 7U;
+	pins.pin_config.output_type = GPIO_OP_TYPE_PP;
+	pins.pin_config.pull = GPIO_NO_PUPD;
+	pins.pin_config.speed = GPIO_SPEED_FAST;
 
-	pins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
+	pins.pin_config.pin_number = GPIO_PIN_NO_9;
 	if (GPIO_Init(&pins) != STATUS_OK)
 	{
 		return false;
 	}
 
-	pins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_10;
+	pins.pin_config.pin_number = GPIO_PIN_NO_10;
 	if (GPIO_Init(&pins) != STATUS_OK)
 	{
 		return false;
 	}
 
-	ctx->uart.pUSARTx = USART1;
-	ctx->uart.USART_Config.USART_Baud = UART_BAUD;
-	ctx->uart.USART_Config.USART_Mode = USART_MODE_TXRX;
-	ctx->uart.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
-	ctx->uart.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
-	ctx->uart.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
-	ctx->uart.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
+	ctx->uart.usart_regs = USART1;
+	ctx->uart.config.baud = UART_BAUD;
+	ctx->uart.config.mode = USART_MODE_TXRX;
+	ctx->uart.config.stop_bits = USART_STOPBITS_1;
+	ctx->uart.config.word_length = USART_WORDLEN_8BITS;
+	ctx->uart.config.parity_control = USART_PARITY_DISABLE;
+	ctx->uart.config.hw_flow_control = USART_HW_FLOW_CTRL_NONE;
 
 	if (USART_Init(&ctx->uart) != STATUS_OK)
 	{
@@ -238,12 +238,12 @@ static bool led_init(void)
 {
 	GPIO_Handle_t led = {0};
 
-	led.pGPIOx = GPIOA;
-	led.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_5;
-	led.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_OUT;
-	led.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	led.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	led.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
+	led.gpio_port = GPIOA;
+	led.pin_config.pin_number = GPIO_PIN_NO_5;
+	led.pin_config.mode = GPIO_MODE_OUT;
+	led.pin_config.speed = GPIO_SPEED_FAST;
+	led.pin_config.output_type = GPIO_OP_TYPE_PP;
+	led.pin_config.pull = GPIO_NO_PUPD;
 
 	return GPIO_Init(&led) == STATUS_OK;
 }
@@ -252,11 +252,11 @@ static bool button_init(void)
 {
 	GPIO_Handle_t button = {0};
 
-	button.pGPIOx = GPIOC;
-	button.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	button.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IN;
-	button.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	button.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
+	button.gpio_port = GPIOC;
+	button.pin_config.pin_number = GPIO_PIN_NO_13;
+	button.pin_config.mode = GPIO_MODE_IN;
+	button.pin_config.speed = GPIO_SPEED_FAST;
+	button.pin_config.pull = GPIO_PIN_PU;
 
 	return GPIO_Init(&button) == STATUS_OK;
 }

@@ -12,29 +12,29 @@
 
 /* One entry for CRC: hangs on AHB1 */
 
-static const PeriClock_t CRC_ClockTable[] =
+static const PeripheralClock_t sCrcClockTable[] =
 {
 	{ CRC, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_CRCEN, RCC_AHB1RSTR_CRCRST },
 };
 
-Status_t CRC_PeriClockControl(uint8_t EnorDi)
+Status_t CRC_PeripheralClockControl(uint8_t enable)
 {
 	// CRC hangs on AHB1, CRCEN is RCC_AHB1ENR bit 12
-	return PERIPH_CLOCK_CONTROL(CRC_ClockTable, CRC, EnorDi);
+	return PERIPHERAL_CLOCK_CONTROL(sCrcClockTable, CRC, enable);
 }
 
 Status_t CRC_Reset(void)
 {
 	// RESET is CRC_CR bit 0, writing it back to 0 is what the hardware does on its own, so the
 	// single bit is set through the shared helper
-	return PeriEnable(&CRC->CR, CRC_CR_RESET, ENABLE);
+	return PeripheralEnable(&CRC->CR, CRC_CR_RESET, ENABLE);
 }
 
-Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut)
+Status_t CRC_Config(uint8_t poly_size, uint8_t rev_in, uint8_t rev_out)
 {
 	Status_t ret;
 
-	if ((PolySize > CRC_POLYSIZE_7BIT) || (RevIn > CRC_REV_IN_WORD) || (RevOut > CRC_REV_OUT_ENABLE))
+	if ((poly_size > CRC_POLYSIZE_7BIT) || (rev_in > CRC_REV_IN_WORD) || (rev_out > CRC_REV_OUT_ENABLE))
 	{
 		return STATUS_INVALID_PARAM;
 	}
@@ -49,33 +49,33 @@ Status_t CRC_Config(uint8_t PolySize, uint8_t RevIn, uint8_t RevOut)
 
 	//2. POLYSIZE is CRC_CR [4:3], REV_IN [6:5] and REV_OUT [8]. The polynomial itself is fixed
 	// at 0x04C11DB7 on the F446 and has no register, only its width is selectable
-	ret = ModifyField(&CRC->CR, CRC_CR_POLYSIZE, 2U, PolySize);
+	ret = ModifyField(&CRC->CR, CRC_CR_POLYSIZE, 2U, poly_size);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = ModifyField(&CRC->CR, CRC_CR_REV_IN, 2U, RevIn);
+	ret = ModifyField(&CRC->CR, CRC_CR_REV_IN, 2U, rev_in);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return ModifyField(&CRC->CR, CRC_CR_REV_OUT, 1U, RevOut);
+	return ModifyField(&CRC->CR, CRC_CR_REV_OUT, 1U, rev_out);
 }
 
-uint32_t CRC_Calculate(uint32_t Data)
+uint32_t CRC_Calculate(uint32_t data)
 {
-	CRC->DR = Data;
+	CRC->DR = data;
 	return CRC->DR;
 }
 
-uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length)
+uint32_t CRC_CalculateBuffer(const uint32_t *buffer, uint32_t length)
 {
 	uint32_t i;
 	uint32_t crc;
 
-	if (pBuffer == NULL)
+	if (buffer == NULL)
 	{
 		return 0U;
 	}
@@ -83,21 +83,21 @@ uint32_t CRC_CalculateBuffer(const uint32_t *pBuffer, uint32_t Length)
 	// every word goes through CRC_Calculate, so the data register is written in one place
 	crc = CRC->DR;
 
-	for (i = 0U; i < Length; i++)
+	for (i = 0U; i < length; i++)
 	{
-		crc = CRC_Calculate(pBuffer[i]);
+		crc = CRC_Calculate(buffer[i]);
 	}
 
 	return crc;
 }
 
-uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length)
+uint32_t CRC_CalculateBuffer8(const uint8_t *buffer, uint32_t length)
 {
 	uint32_t i;
 	uint32_t bit;
 	uint32_t crc = CRC_INITIAL_VALUE;
 
-	if (pBuffer == NULL)
+	if (buffer == NULL)
 	{
 		return 0U;
 	}
@@ -105,9 +105,9 @@ uint32_t CRC_CalculateBuffer8(const uint8_t *pBuffer, uint32_t Length)
 	// The F446 CRC data register accepts 32-bit words only; writing each byte as a
 	// 32-bit word would absorb 24 trailing zero bits. Compute the byte stream in software
 	// using the fixed CRC-32/MPEG-2 polynomial, MSB-first, reset seed 0xFFFFFFFF.
-	for (i = 0U; i < Length; i++)
+	for (i = 0U; i < length; i++)
 	{
-		crc ^= ((uint32_t)pBuffer[i]) << 24;
+		crc ^= ((uint32_t)buffer[i]) << 24;
 		for (bit = 0U; bit < 8U; bit++)
 		{
 			if ((crc & 0x80000000U) != 0U)

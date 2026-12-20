@@ -16,14 +16,14 @@
 #define TIM_OC_MODE_RESERVED_4			4U
 #define TIM_OC_MODE_RESERVED_5			5U
 
-static __vo uint32_t *tim_ccr_ptr(TIM_RegDef_t *pTIMx, uint8_t Channel);
-static bool tim_instance_valid(const TIM_RegDef_t *pTIMx);
-static bool tim_is_advanced(const TIM_RegDef_t *pTIMx);
-static uint32_t tim_period_max(const TIM_RegDef_t *pTIMx);
-static void tim_notify(TIM_Handle_t *pTIMHandle, uint8_t Event, uint8_t Channel);
+static __vo uint32_t *tim_ccr_ptr(TIM_RegDef_t *tim_regs, uint8_t channel);
+static bool tim_instance_valid(const TIM_RegDef_t *tim_regs);
+static bool tim_is_advanced(const TIM_RegDef_t *tim_regs);
+static uint32_t tim_period_max(const TIM_RegDef_t *tim_regs);
+static void tim_notify(TIM_Handle_t *tim_handle, uint8_t event, uint8_t channel);
 
 /* One entry per instance: TIM1 and TIM8 to TIM11 hang on APB2, the rest on APB1 */
-static const PeriClock_t TIM_ClockTable[] =
+static const PeripheralClock_t sTimClockTable[] =
 {
 	{ TIM1, &RCC->APB2ENR, &RCC->APB2RSTR, RCC_APB2ENR_TIM1EN, RCC_APB2RSTR_TIM1RST },
 	{ TIM2, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_TIM2EN, RCC_APB1RSTR_TIM2RST },
@@ -41,235 +41,235 @@ static const PeriClock_t TIM_ClockTable[] =
 	{ TIM14, &RCC->APB1ENR, &RCC->APB1RSTR, RCC_APB1ENR_TIM14EN, RCC_APB1RSTR_TIM14RST },
 };
 
-Status_t TIM_PeriClockControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi)
+Status_t TIM_PeripheralClockControl(TIM_RegDef_t *tim_regs, uint8_t enable)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(TIM_ClockTable, pTIMx, EnorDi);
+	return PERIPHERAL_CLOCK_CONTROL(sTimClockTable, tim_regs, enable);
 }
 
-Status_t TIM_Init(TIM_Handle_t *pTIMHandle)
+Status_t TIM_Init(TIM_Handle_t *tim_handle)
 {
 	Status_t ret;
 	uint32_t tempreg = 0U;
-	TIM_RegDef_t *pTIMx;
+	TIM_RegDef_t *tim_regs;
 
-	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx))
+	if ((tim_handle == NULL) || !tim_instance_valid(tim_handle->tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pTIMx = pTIMHandle->pTIMx;
-	if ((pTIMHandle->TIM_Config.TIM_CounterMode > TIM_COUNTER_MODE_CENTER3) ||
-			(pTIMHandle->TIM_Config.TIM_ClockDivision > TIM_CLOCK_DIVISION_DIV4) ||
-			(pTIMHandle->TIM_Config.TIM_Prescaler > TIM_PRESCALER_MAX) ||
-			(pTIMHandle->TIM_Config.TIM_Period > tim_period_max(pTIMx)))
+	tim_regs = tim_handle->tim_regs;
+	if ((tim_handle->config.counter_mode > TIM_COUNTER_MODE_CENTER3) ||
+			(tim_handle->config.clock_division > TIM_CLOCK_DIVISION_DIV4) ||
+			(tim_handle->config.prescaler > TIM_PRESCALER_MAX) ||
+			(tim_handle->config.period > tim_period_max(tim_regs)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	//1. the timer must be clocked before any of its registers is written
-	ret = TIM_PeriClockControl(pTIMx, ENABLE);
+	ret = TIM_PeripheralClockControl(tim_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//2. stop the counter and drop configuration a previous session left behind
-	pTIMx->CR1 = 0U;
-	pTIMx->CR2 = 0U;
-	pTIMx->SMCR = 0U;
-	pTIMx->DIER = 0U;
-	pTIMx->CCER = 0U;
-	pTIMx->CCMR1 = 0U;
-	pTIMx->CCMR2 = 0U;
-	if (tim_is_advanced(pTIMx))
+	tim_regs->CR1 = 0U;
+	tim_regs->CR2 = 0U;
+	tim_regs->SMCR = 0U;
+	tim_regs->DIER = 0U;
+	tim_regs->CCER = 0U;
+	tim_regs->CCMR1 = 0U;
+	tim_regs->CCMR2 = 0U;
+	if (tim_is_advanced(tim_regs))
 	{
-		pTIMx->RCR = 0U;
-		pTIMx->BDTR = 0U;
+		tim_regs->RCR = 0U;
+		tim_regs->BDTR = 0U;
 	}
 
 	//3. prescaler and auto-reload are written before the update event loads them
-	pTIMx->PSC = pTIMHandle->TIM_Config.TIM_Prescaler;
-	pTIMx->ARR = pTIMHandle->TIM_Config.TIM_Period;
+	tim_regs->PSC = tim_handle->config.prescaler;
+	tim_regs->ARR = tim_handle->config.period;
 
 	//4. counter mode, clock division and ARPE; CEN stays clear
-	tempreg |= (pTIMHandle->TIM_Config.TIM_CounterMode & 0x03U) << TIM_CR1_CMS;
-	tempreg |= (pTIMHandle->TIM_Config.TIM_ClockDivision & 0x03U) << TIM_CR1_CKD;
+	tempreg |= (tim_handle->config.counter_mode & 0x03U) << TIM_CR1_CMS;
+	tempreg |= (tim_handle->config.clock_division & 0x03U) << TIM_CR1_CKD;
 	tempreg |= (1U << TIM_CR1_ARPE);
-	pTIMx->CR1 = tempreg;
+	tim_regs->CR1 = tempreg;
 
 	//5. force an update so PSC and ARR take effect, then clear the generated UIF
-	pTIMx->EGR = (1U << TIM_EGR_UG);
-	pTIMx->SR = 0U;
+	tim_regs->EGR = (1U << TIM_EGR_UG);
+	tim_regs->SR = 0U;
 
 	return STATUS_OK;
 }
 
-Status_t TIM_DeInit(TIM_RegDef_t *pTIMx)
+Status_t TIM_DeInit(TIM_RegDef_t *tim_regs)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_RESET(TIM_ClockTable, pTIMx);
+	return PERIPHERAL_RESET(sTimClockTable, tim_regs);
 }
 
-Status_t TIM_SetPrescaler(TIM_RegDef_t *pTIMx, uint32_t Prescaler)
+Status_t TIM_SetPrescaler(TIM_RegDef_t *tim_regs, uint32_t prescaler)
 {
-	if (!tim_instance_valid(pTIMx) || (Prescaler > TIM_PRESCALER_MAX))
+	if (!tim_instance_valid(tim_regs) || (prescaler > TIM_PRESCALER_MAX))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pTIMx->PSC = Prescaler;
+	tim_regs->PSC = prescaler;
 	return STATUS_OK;
 }
 
-Status_t TIM_SetAutoReload(TIM_RegDef_t *pTIMx, uint32_t AutoReload)
+Status_t TIM_SetAutoReload(TIM_RegDef_t *tim_regs, uint32_t auto_reload)
 {
-	if (!tim_instance_valid(pTIMx) || (AutoReload > tim_period_max(pTIMx)))
+	if (!tim_instance_valid(tim_regs) || (auto_reload > tim_period_max(tim_regs)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pTIMx->ARR = AutoReload;
+	tim_regs->ARR = auto_reload;
 	return STATUS_OK;
 }
 
-Status_t TIM_GenerateUpdateEvent(TIM_RegDef_t *pTIMx)
+Status_t TIM_GenerateUpdateEvent(TIM_RegDef_t *tim_regs)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&pTIMx->EGR, TIM_EGR_UG, ENABLE);
+	return PeripheralEnable(&tim_regs->EGR, TIM_EGR_UG, ENABLE);
 }
 
-Status_t TIM_CounterControl(TIM_RegDef_t *pTIMx, uint8_t EnorDi)
+Status_t TIM_CounterControl(TIM_RegDef_t *tim_regs, uint8_t enable)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&pTIMx->CR1, TIM_CR1_CEN, EnorDi);
+	return PeripheralEnable(&tim_regs->CR1, TIM_CR1_CEN, enable);
 }
 
-Status_t TIM_RepetitionCounterConfig(TIM_RegDef_t *pTIMx, uint32_t Repetition)
+Status_t TIM_RepetitionCounterConfig(TIM_RegDef_t *tim_regs, uint32_t repetition)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (!tim_is_advanced(pTIMx))
+	if (!tim_is_advanced(tim_regs))
 	{
 		return STATUS_NOT_SUPPORTED;
 	}
 
-	if (Repetition > TIM_REPETITION_MAX)
+	if (repetition > TIM_REPETITION_MAX)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pTIMx->RCR = Repetition;
+	tim_regs->RCR = repetition;
 	return STATUS_OK;
 }
 
-Status_t TIM_BreakDeadTimeConfig(TIM_RegDef_t *pTIMx, uint32_t DeadTime, uint8_t BreakEnable,
-	uint8_t AutomaticOutput)
+Status_t TIM_BreakDeadTimeConfig(TIM_RegDef_t *tim_regs, uint32_t dead_time, uint8_t break_enable,
+	uint8_t automatic_output)
 {
 	Status_t ret;
 
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (!tim_is_advanced(pTIMx))
+	if (!tim_is_advanced(tim_regs))
 	{
 		return STATUS_NOT_SUPPORTED;
 	}
 
-	if ((DeadTime > TIM_DEADTIME_MAX) ||
-			((BreakEnable != ENABLE) && (BreakEnable != DISABLE)) ||
-			((AutomaticOutput != ENABLE) && (AutomaticOutput != DISABLE)))
+	if ((dead_time > TIM_DEADTIME_MAX) ||
+			((break_enable != ENABLE) && (break_enable != DISABLE)) ||
+			((automatic_output != ENABLE) && (automatic_output != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	//1. DTG is the 8-bit dead-time field; MOE and the break bits are not touched by this write
-	ret = ModifyField(&pTIMx->BDTR, TIM_BDTR_DTG, 8U, DeadTime);
+	ret = ModifyField(&tim_regs->BDTR, TIM_BDTR_DTG, 8U, dead_time);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//2. BKE arms the break input, AOE decides whether MOE comes back after a break
-	ret = PeriEnable(&pTIMx->BDTR, TIM_BDTR_BKE, BreakEnable);
+	ret = PeripheralEnable(&tim_regs->BDTR, TIM_BDTR_BKE, break_enable);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&pTIMx->BDTR, TIM_BDTR_AOE, AutomaticOutput);
+	return PeripheralEnable(&tim_regs->BDTR, TIM_BDTR_AOE, automatic_output);
 }
 
-Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_t Pulse)
+Status_t TIM_OC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t mode, uint32_t pulse)
 {
-	__vo uint32_t *pCCMR;
-	__vo uint32_t *pCCR;
-	uint32_t posMode, posPE, posEnable;
+	__vo uint32_t *ccmr_reg;
+	__vo uint32_t *ccr_reg;
+	uint32_t pos_mode, pos_pe, pos_enable;
 	Status_t ret;
 
-	if (!tim_instance_valid(pTIMx) || (Channel > TIM_CHANNEL_4) ||
-			(Mode > TIM_OC_MODE_PWM2) ||
-			(Mode == TIM_OC_MODE_RESERVED_4) || (Mode == TIM_OC_MODE_RESERVED_5) ||
-			(Pulse > tim_period_max(pTIMx)))
+	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4) ||
+			(mode > TIM_OC_MODE_PWM2) ||
+			(mode == TIM_OC_MODE_RESERVED_4) || (mode == TIM_OC_MODE_RESERVED_5) ||
+			(pulse > tim_period_max(tim_regs)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (Channel == TIM_CHANNEL_1)
+	if (channel == TIM_CHANNEL_1)
 	{
-		pCCMR = &pTIMx->CCMR1;
-		pCCR = &pTIMx->CCR1;
-		posMode = TIM_CCMR1_OC1M;
-		posPE = TIM_CCMR1_OC1PE;
-		posEnable = TIM_CCER_CC1E;
+		ccmr_reg = &tim_regs->CCMR1;
+		ccr_reg = &tim_regs->CCR1;
+		pos_mode = TIM_CCMR1_OC1M;
+		pos_pe = TIM_CCMR1_OC1PE;
+		pos_enable = TIM_CCER_CC1E;
 	}
-	else if (Channel == TIM_CHANNEL_2)
+	else if (channel == TIM_CHANNEL_2)
 	{
-		pCCMR = &pTIMx->CCMR1;
-		pCCR = &pTIMx->CCR2;
-		posMode = TIM_CCMR1_OC2M;
-		posPE = TIM_CCMR1_OC2PE;
-		posEnable = TIM_CCER_CC2E;
+		ccmr_reg = &tim_regs->CCMR1;
+		ccr_reg = &tim_regs->CCR2;
+		pos_mode = TIM_CCMR1_OC2M;
+		pos_pe = TIM_CCMR1_OC2PE;
+		pos_enable = TIM_CCER_CC2E;
 	}
-	else if (Channel == TIM_CHANNEL_3)
+	else if (channel == TIM_CHANNEL_3)
 	{
-		pCCMR = &pTIMx->CCMR2;
-		pCCR = &pTIMx->CCR3;
-		posMode = TIM_CCMR2_OC3M;
-		posPE = TIM_CCMR2_OC3PE;
-		posEnable = TIM_CCER_CC3E;
+		ccmr_reg = &tim_regs->CCMR2;
+		ccr_reg = &tim_regs->CCR3;
+		pos_mode = TIM_CCMR2_OC3M;
+		pos_pe = TIM_CCMR2_OC3PE;
+		pos_enable = TIM_CCER_CC3E;
 	}
 	else
 	{
-		pCCMR = &pTIMx->CCMR2;
-		pCCR = &pTIMx->CCR4;
-		posMode = TIM_CCMR2_OC4M;
-		posPE = TIM_CCMR2_OC4PE;
-		posEnable = TIM_CCER_CC4E;
+		ccmr_reg = &tim_regs->CCMR2;
+		ccr_reg = &tim_regs->CCR4;
+		pos_mode = TIM_CCMR2_OC4M;
+		pos_pe = TIM_CCMR2_OC4PE;
+		pos_enable = TIM_CCER_CC4E;
 	}
 
-	ret = ModifyField(pCCMR, posMode, 3U, (uint32_t)Mode);
+	ret = ModifyField(ccmr_reg, pos_mode, 3U, (uint32_t)mode);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -278,15 +278,15 @@ Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_
 	// Load the initial compare value while preload is still disabled so the first
 	// PWM period does not start with the reset CCR value; later updates go through
 	// the preload path enabled below.
-	*pCCR = Pulse;
+	*ccr_reg = pulse;
 
-	ret = ModifyField(pCCMR, posPE, 1U, ENABLE);
+	ret = ModifyField(ccmr_reg, pos_pe, 1U, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&pTIMx->CCER, posEnable, ENABLE);
+	ret = PeripheralEnable(&tim_regs->CCER, pos_enable, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -295,44 +295,44 @@ Status_t TIM_OC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Mode, uint32_
 	return STATUS_OK;
 }
 
-Status_t TIM_OC_SetPulse(TIM_RegDef_t *pTIMx, uint8_t Channel, uint32_t Pulse)
+Status_t TIM_OC_SetPulse(TIM_RegDef_t *tim_regs, uint8_t channel, uint32_t pulse)
 {
-	if (!tim_instance_valid(pTIMx) || (Channel > TIM_CHANNEL_4) ||
-			(Pulse > tim_period_max(pTIMx)))
+	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4) ||
+			(pulse > tim_period_max(tim_regs)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	*tim_ccr_ptr(pTIMx, Channel) = Pulse;
+	*tim_ccr_ptr(tim_regs, channel) = pulse;
 	return STATUS_OK;
 }
 
-Status_t TIM_PWM_Init(TIM_Handle_t *pTIMHandle, uint8_t Channel, uint8_t Mode, uint32_t Pulse)
+Status_t TIM_PWM_Init(TIM_Handle_t *tim_handle, uint8_t channel, uint8_t mode, uint32_t pulse)
 {
 	Status_t ret;
 
-	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx) ||
-			(Channel > TIM_CHANNEL_4) || ((Mode != TIM_OC_MODE_PWM1) && (Mode != TIM_OC_MODE_PWM2)) ||
-			(Pulse > tim_period_max(pTIMHandle->pTIMx)))
+	if ((tim_handle == NULL) || !tim_instance_valid(tim_handle->tim_regs) ||
+			(channel > TIM_CHANNEL_4) || ((mode != TIM_OC_MODE_PWM1) && (mode != TIM_OC_MODE_PWM2)) ||
+			(pulse > tim_period_max(tim_handle->tim_regs)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = TIM_Init(pTIMHandle);
+	ret = TIM_Init(tim_handle);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = TIM_OC_Init(pTIMHandle->pTIMx, Channel, Mode, Pulse);
+	ret = TIM_OC_Init(tim_handle->tim_regs, channel, mode, pulse);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	if (tim_is_advanced(pTIMHandle->pTIMx))
+	if (tim_is_advanced(tim_handle->tim_regs))
 	{
-		ret = PeriEnable(&pTIMHandle->pTIMx->BDTR, TIM_BDTR_MOE, ENABLE);
+		ret = PeripheralEnable(&tim_handle->tim_regs->BDTR, TIM_BDTR_MOE, ENABLE);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -342,175 +342,175 @@ Status_t TIM_PWM_Init(TIM_Handle_t *pTIMHandle, uint8_t Channel, uint8_t Mode, u
 	return STATUS_OK;
 }
 
-Status_t TIM_IC_Init(TIM_RegDef_t *pTIMx, uint8_t Channel, uint8_t Polarity, uint8_t Prescaler, uint8_t Filter)
+Status_t TIM_IC_Init(TIM_RegDef_t *tim_regs, uint8_t channel, uint8_t polarity, uint8_t prescaler, uint8_t filter)
 {
-	__vo uint32_t *pCCMR;
-	uint32_t posSelect, posPSC, posFilter, posPolarity, posEnable;
+	__vo uint32_t *ccmr_reg;
+	uint32_t pos_select, pos_psc, pos_filter, pos_polarity, pos_enable;
 	Status_t ret;
 
-	if (!tim_instance_valid(pTIMx) || (Channel > TIM_CHANNEL_4) ||
-			(Polarity > TIM_IC_POLARITY_FALLING) || (Prescaler > 3U) || (Filter > 15U))
+	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4) ||
+			(polarity > TIM_IC_POLARITY_FALLING) || (prescaler > 3U) || (filter > 15U))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (Channel == TIM_CHANNEL_1)
+	if (channel == TIM_CHANNEL_1)
 	{
-		pCCMR = &pTIMx->CCMR1;
-		posSelect = TIM_CCMR1_CC1S;
-		posPSC = TIM_CCMR1_IC1PSC;
-		posFilter = TIM_CCMR1_IC1F;
-		posPolarity = TIM_CCER_CC1P;
-		posEnable = TIM_CCER_CC1E;
+		ccmr_reg = &tim_regs->CCMR1;
+		pos_select = TIM_CCMR1_CC1S;
+		pos_psc = TIM_CCMR1_IC1PSC;
+		pos_filter = TIM_CCMR1_IC1F;
+		pos_polarity = TIM_CCER_CC1P;
+		pos_enable = TIM_CCER_CC1E;
 	}
-	else if (Channel == TIM_CHANNEL_2)
+	else if (channel == TIM_CHANNEL_2)
 	{
-		pCCMR = &pTIMx->CCMR1;
-		posSelect = TIM_CCMR1_CC2S;
-		posPSC = TIM_CCMR1_IC2PSC;
-		posFilter = TIM_CCMR1_IC2F;
-		posPolarity = TIM_CCER_CC2P;
-		posEnable = TIM_CCER_CC2E;
+		ccmr_reg = &tim_regs->CCMR1;
+		pos_select = TIM_CCMR1_CC2S;
+		pos_psc = TIM_CCMR1_IC2PSC;
+		pos_filter = TIM_CCMR1_IC2F;
+		pos_polarity = TIM_CCER_CC2P;
+		pos_enable = TIM_CCER_CC2E;
 	}
-	else if (Channel == TIM_CHANNEL_3)
+	else if (channel == TIM_CHANNEL_3)
 	{
-		pCCMR = &pTIMx->CCMR2;
-		posSelect = TIM_CCMR2_CC3S;
-		posPSC = TIM_CCMR2_IC3PSC;
-		posFilter = TIM_CCMR2_IC3F;
-		posPolarity = TIM_CCER_CC3P;
-		posEnable = TIM_CCER_CC3E;
+		ccmr_reg = &tim_regs->CCMR2;
+		pos_select = TIM_CCMR2_CC3S;
+		pos_psc = TIM_CCMR2_IC3PSC;
+		pos_filter = TIM_CCMR2_IC3F;
+		pos_polarity = TIM_CCER_CC3P;
+		pos_enable = TIM_CCER_CC3E;
 	}
 	else
 	{
-		pCCMR = &pTIMx->CCMR2;
-		posSelect = TIM_CCMR2_CC4S;
-		posPSC = TIM_CCMR2_IC4PSC;
-		posFilter = TIM_CCMR2_IC4F;
-		posPolarity = TIM_CCER_CC4P;
-		posEnable = TIM_CCER_CC4E;
+		ccmr_reg = &tim_regs->CCMR2;
+		pos_select = TIM_CCMR2_CC4S;
+		pos_psc = TIM_CCMR2_IC4PSC;
+		pos_filter = TIM_CCMR2_IC4F;
+		pos_polarity = TIM_CCER_CC4P;
+		pos_enable = TIM_CCER_CC4E;
 	}
 
-	ret = ModifyField(pCCMR, posSelect, 2U, TIM_IC_MODE_DIRECT);
+	ret = ModifyField(ccmr_reg, pos_select, 2U, TIM_IC_MODE_DIRECT);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = ModifyField(pCCMR, posPSC, 2U, (uint32_t)Prescaler);
+	ret = ModifyField(ccmr_reg, pos_psc, 2U, (uint32_t)prescaler);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = ModifyField(pCCMR, posFilter, 4U, (uint32_t)Filter);
+	ret = ModifyField(ccmr_reg, pos_filter, 4U, (uint32_t)filter);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&pTIMx->CCER, posPolarity, Polarity);
+	ret = PeripheralEnable(&tim_regs->CCER, pos_polarity, polarity);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&pTIMx->CCER, posEnable, ENABLE);
+	return PeripheralEnable(&tim_regs->CCER, pos_enable, ENABLE);
 }
 
-uint32_t TIM_IC_GetCapture(TIM_RegDef_t *pTIMx, uint8_t Channel)
+uint32_t TIM_IC_GetCapture(TIM_RegDef_t *tim_regs, uint8_t channel)
 {
-	if (!tim_instance_valid(pTIMx) || (Channel > TIM_CHANNEL_4))
+	if (!tim_instance_valid(tim_regs) || (channel > TIM_CHANNEL_4))
 	{
 		return 0U;
 	}
 
-	return *tim_ccr_ptr(pTIMx, Channel);
+	return *tim_ccr_ptr(tim_regs, channel);
 }
 
-Status_t TIM_EncoderInterface(TIM_RegDef_t *pTIMx, uint8_t Mode)
+Status_t TIM_EncoderInterface(TIM_RegDef_t *tim_regs, uint8_t mode)
 {
 	Status_t ret;
 
-	if (!tim_instance_valid(pTIMx) || (Mode < TIM_ENCODER_MODE_TI1) || (Mode > TIM_ENCODER_MODE_TI12))
+	if (!tim_instance_valid(tim_regs) || (mode < TIM_ENCODER_MODE_TI1) || (mode > TIM_ENCODER_MODE_TI12))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	ret = ModifyField(&pTIMx->SMCR, TIM_SMCR_SMS, 3U, (uint32_t)Mode);
+	ret = ModifyField(&tim_regs->SMCR, TIM_SMCR_SMS, 3U, (uint32_t)mode);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = ModifyField(&pTIMx->CCMR1, TIM_CCMR1_CC1S, 2U, TIM_IC_MODE_DIRECT);
+	ret = ModifyField(&tim_regs->CCMR1, TIM_CCMR1_CC1S, 2U, TIM_IC_MODE_DIRECT);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = ModifyField(&pTIMx->CCMR1, TIM_CCMR1_CC2S, 2U, TIM_IC_MODE_DIRECT);
+	ret = ModifyField(&tim_regs->CCMR1, TIM_CCMR1_CC2S, 2U, TIM_IC_MODE_DIRECT);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	ret = PeriEnable(&pTIMx->CCER, TIM_CCER_CC1P, DISABLE);
+	ret = PeripheralEnable(&tim_regs->CCER, TIM_CCER_CC1P, DISABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return PeriEnable(&pTIMx->CCER, TIM_CCER_CC2P, DISABLE);
+	return PeripheralEnable(&tim_regs->CCER, TIM_CCER_CC2P, DISABLE);
 }
 
-Status_t TIM_InterruptControl(TIM_RegDef_t *pTIMx, uint32_t Interrupt, uint8_t EnorDi)
+Status_t TIM_InterruptControl(TIM_RegDef_t *tim_regs, uint32_t interrupt, uint8_t enable)
 {
-	if (!tim_instance_valid(pTIMx) || (Interrupt == 0U) ||
-			((Interrupt & ~(TIM_IT_UPDATE | TIM_IT_CC1 | TIM_IT_CC2 | TIM_IT_CC3 | TIM_IT_CC4)) != 0U) ||
-			((EnorDi != ENABLE) && (EnorDi != DISABLE)))
+	if (!tim_instance_valid(tim_regs) || (interrupt == 0U) ||
+			((interrupt & ~(TIM_IT_UPDATE | TIM_IT_CC1 | TIM_IT_CC2 | TIM_IT_CC3 | TIM_IT_CC4)) != 0U) ||
+			((enable != ENABLE) && (enable != DISABLE)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriControlMask(&pTIMx->DIER, Interrupt, EnorDi);
+	return PeripheralControlMask(&tim_regs->DIER, interrupt, enable);
 }
 
-uint8_t TIM_GetFlagStatus(TIM_RegDef_t *pTIMx, uint32_t Flag)
+uint8_t TIM_GetFlagStatus(TIM_RegDef_t *tim_regs, uint32_t flag)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return (uint8_t)FLAG_RESET;
 	}
 
-	return GetFlagStatus(&pTIMx->SR, Flag);
+	return GetFlagStatus(&tim_regs->SR, flag);
 }
 
-Status_t TIM_ClearFlag(TIM_RegDef_t *pTIMx, uint32_t Flag)
+Status_t TIM_ClearFlag(TIM_RegDef_t *tim_regs, uint32_t flag)
 {
-	if (!tim_instance_valid(pTIMx))
+	if (!tim_instance_valid(tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return ClearFlag(&pTIMx->SR, Flag);
+	return ClearFlag(&tim_regs->SR, flag);
 }
 
-void TIM_CCInterruptHandler(TIM_Handle_t *pTIMHandle, uint8_t Channel)
+void TIM_CCInterruptHandler(TIM_Handle_t *tim_handle, uint8_t channel)
 {
-	TIM_RegDef_t *pTIMx;
+	TIM_RegDef_t *tim_regs;
 	uint32_t flag;
 	uint32_t enable;
 	Status_t ret;
 
-	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx) ||
-			(Channel > TIM_CHANNEL_4))
+	if ((tim_handle == NULL) || !tim_instance_valid(tim_handle->tim_regs) ||
+			(channel > TIM_CHANNEL_4))
 	{
 		return;
 	}
 
-	pTIMx = pTIMHandle->pTIMx;
-	switch (Channel)
+	tim_regs = tim_handle->tim_regs;
+	switch (channel)
 	{
 	case TIM_CHANNEL_1:
 		flag = TIM_FLAG_CC1;
@@ -530,107 +530,107 @@ void TIM_CCInterruptHandler(TIM_Handle_t *pTIMHandle, uint8_t Channel)
 		break;
 	}
 
-	if ((pTIMx->SR & flag) == 0U)
+	if ((tim_regs->SR & flag) == 0U)
 	{
 		return;
 	}
 
-	if ((pTIMx->DIER & enable) == 0U)
+	if ((tim_regs->DIER & enable) == 0U)
 	{
 		return;
 	}
 
-	ret = ClearFlag(&pTIMx->SR, flag);
+	ret = ClearFlag(&tim_regs->SR, flag);
 	if (ret != STATUS_OK)
 	{
 		return;
 	}
 
-	tim_notify(pTIMHandle, TIM_EVENT_CAPTURE_COMPARE, Channel);
+	tim_notify(tim_handle, TIM_EVENT_CAPTURE_COMPARE, channel);
 }
 
-void TIM_UpdateInterruptHandler(TIM_Handle_t *pTIMHandle)
+void TIM_UpdateInterruptHandler(TIM_Handle_t *tim_handle)
 {
-	TIM_RegDef_t *pTIMx;
+	TIM_RegDef_t *tim_regs;
 	Status_t ret;
 
-	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx))
+	if ((tim_handle == NULL) || !tim_instance_valid(tim_handle->tim_regs))
 	{
 		return;
 	}
 
-	pTIMx = pTIMHandle->pTIMx;
-	if (((pTIMx->SR & TIM_FLAG_UPDATE) == 0U) || ((pTIMx->DIER & TIM_IT_UPDATE) == 0U))
+	tim_regs = tim_handle->tim_regs;
+	if (((tim_regs->SR & TIM_FLAG_UPDATE) == 0U) || ((tim_regs->DIER & TIM_IT_UPDATE) == 0U))
 	{
 		return;
 	}
 
-	ret = ClearFlag(&pTIMx->SR, TIM_FLAG_UPDATE);
+	ret = ClearFlag(&tim_regs->SR, TIM_FLAG_UPDATE);
 	if (ret != STATUS_OK)
 	{
 		return;
 	}
 
-	tim_notify(pTIMHandle, TIM_EVENT_UPDATE, 0U);
+	tim_notify(tim_handle, TIM_EVENT_UPDATE, 0U);
 }
 
-Status_t TIM_RegisterCallback(TIM_Handle_t *pTIMHandle, TIM_Callback_t pCallback,
-	void *pUserContext)
+Status_t TIM_RegisterCallback(TIM_Handle_t *tim_handle, TIM_Callback_t callback,
+	void *user_context)
 {
 	uint32_t primask;
 
-	if ((pTIMHandle == NULL) || !tim_instance_valid(pTIMHandle->pTIMx))
+	if ((tim_handle == NULL) || !tim_instance_valid(tim_handle->tim_regs))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	primask = Driver_EnterCriticalSection();
-	pTIMHandle->callback = pCallback;
-	pTIMHandle->user_context = (pCallback != NULL) ? pUserContext : NULL;
+	tim_handle->callback = callback;
+	tim_handle->user_context = (callback != NULL) ? user_context : NULL;
 	Driver_ExitCriticalSection(primask);
 	return STATUS_OK;
 }
 
-__weak void TIM_UpdateEventCallback(TIM_Handle_t *pTIMHandle)
+__weak void TIM_UpdateEventCallback(TIM_Handle_t *tim_handle)
 {
-	(void)pTIMHandle;
+	(void)tim_handle;
 }
 
-__weak void TIM_CaptureCompareCallback(TIM_Handle_t *pTIMHandle, uint8_t Channel)
+__weak void TIM_CaptureCompareCallback(TIM_Handle_t *tim_handle, uint8_t channel)
 {
-	(void)pTIMHandle;
-	(void)Channel;
+	(void)tim_handle;
+	(void)channel;
 }
 
 /* @brief Returns the CCRx register of a channel. */
-static __vo uint32_t *tim_ccr_ptr(TIM_RegDef_t *pTIMx, uint8_t Channel)
+static __vo uint32_t *tim_ccr_ptr(TIM_RegDef_t *tim_regs, uint8_t channel)
 {
-	switch (Channel)
+	switch (channel)
 	{
 	case TIM_CHANNEL_1:
-		return &pTIMx->CCR1;
+		return &tim_regs->CCR1;
 	case TIM_CHANNEL_2:
-		return &pTIMx->CCR2;
+		return &tim_regs->CCR2;
 	case TIM_CHANNEL_3:
-		return &pTIMx->CCR3;
+		return &tim_regs->CCR3;
 	default:
-		return &pTIMx->CCR4;
+		return &tim_regs->CCR4;
 	}
 }
 
-/* @brief Reports whether pTIMx names one of the TIM1..TIM14 instances. */
-static bool tim_instance_valid(const TIM_RegDef_t *pTIMx)
+/* @brief Reports whether tim_regs names one of the TIM1..TIM14 instances. */
+static bool tim_instance_valid(const TIM_RegDef_t *tim_regs)
 {
 	uint32_t i;
 
-	if (pTIMx == NULL)
+	if (tim_regs == NULL)
 	{
 		return false;
 	}
 
-	for (i = 0U; i < (sizeof(TIM_ClockTable) / sizeof(TIM_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sTimClockTable) / sizeof(sTimClockTable[0])); i++)
 	{
-		if (pTIMx == (const TIM_RegDef_t *)TIM_ClockTable[i].pPeriph)
+		if (tim_regs == (const TIM_RegDef_t *)sTimClockTable[i].peripheral)
 		{
 			return true;
 		}
@@ -640,30 +640,30 @@ static bool tim_instance_valid(const TIM_RegDef_t *pTIMx)
 }
 
 /* @brief TIM1 and TIM8 are the two advanced-control instances with BDTR/RCR. */
-static bool tim_is_advanced(const TIM_RegDef_t *pTIMx)
+static bool tim_is_advanced(const TIM_RegDef_t *tim_regs)
 {
-	return (pTIMx == TIM1) || (pTIMx == TIM8);
+	return (tim_regs == TIM1) || (tim_regs == TIM8);
 }
 
 /* @brief TIM2 and TIM5 have 32-bit ARR/CCR registers; all others are 16-bit. */
-static uint32_t tim_period_max(const TIM_RegDef_t *pTIMx)
+static uint32_t tim_period_max(const TIM_RegDef_t *tim_regs)
 {
-	return ((pTIMx == TIM2) || (pTIMx == TIM5)) ? TIM_INSTANCE_WIDTH32_MAX : TIM_INSTANCE_WIDTH16_MAX;
+	return ((tim_regs == TIM2) || (tim_regs == TIM5)) ? TIM_INSTANCE_WIDTH32_MAX : TIM_INSTANCE_WIDTH16_MAX;
 }
 
 /* @brief Dispatches an event to the registered callback or the weak fallback. */
-static void tim_notify(TIM_Handle_t *pTIMHandle, uint8_t Event, uint8_t Channel)
+static void tim_notify(TIM_Handle_t *tim_handle, uint8_t event, uint8_t channel)
 {
-	if (pTIMHandle->callback != NULL)
+	if (tim_handle->callback != NULL)
 	{
-		pTIMHandle->callback(pTIMHandle->user_context, pTIMHandle, Event, Channel);
+		tim_handle->callback(tim_handle->user_context, tim_handle, event, channel);
 	}
-	else if (Event == TIM_EVENT_UPDATE)
+	else if (event == TIM_EVENT_UPDATE)
 	{
-		TIM_UpdateEventCallback(pTIMHandle);
+		TIM_UpdateEventCallback(tim_handle);
 	}
 	else
 	{
-		TIM_CaptureCompareCallback(pTIMHandle, Channel);
+		TIM_CaptureCompareCallback(tim_handle, channel);
 	}
 }

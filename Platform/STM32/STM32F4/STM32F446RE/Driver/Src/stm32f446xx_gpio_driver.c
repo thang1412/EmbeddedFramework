@@ -19,10 +19,10 @@ typedef struct
 	void				*user_context;
 } GPIO_IRQCallbackEntry_t;
 
-static GPIO_IRQCallbackEntry_t GPIO_IRQCallbackTable[GPIO_PIN_NO_15 + 1U];
+static GPIO_IRQCallbackEntry_t sGpioIrqCallbackTable[GPIO_PIN_NO_15 + 1U];
 
 /* One entry per port: base address, AHB1 clock enable register and bit, AHB1 reset bit */
-static const PeriClock_t GPIO_ClockTable[] =
+static const PeripheralClock_t sGpioClockTable[] =
 {
 	{ GPIOA, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOAEN, RCC_AHB1RSTR_GPIOARST },
 	{ GPIOB, &RCC->AHB1ENR, &RCC->AHB1RSTR, RCC_AHB1ENR_GPIOBEN, RCC_AHB1RSTR_GPIOBRST },
@@ -35,76 +35,76 @@ static const PeriClock_t GPIO_ClockTable[] =
 };
 
 /* Internal helpers, defined at the bottom of this file. */
-static bool gpio_port_valid(const GPIO_RegDef_t *pGPIOx);
-static uint8_t gpio_port_code(const GPIO_RegDef_t *pGPIOx);
-static Status_t gpio_config_valid(const GPIO_PinConfig_t *pPinConfig);
-static Status_t gpio_exti_edge(uint8_t PinNumber, uint8_t Rising, uint8_t Falling);
-static Status_t gpio_exti_mux(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber);
-static Status_t gpio_exti_mux_clear(uint8_t PinNumber);
-static Status_t gpio_exti_line_release(uint8_t PinNumber);
-static bool gpio_exti_owned_by(const GPIO_RegDef_t *pGPIOx, uint8_t PinNumber);
-static bool gpio_exti_line_active(uint8_t PinNumber);
-static void gpio_callback_clear(uint8_t PinNumber);
+static bool gpio_port_valid(const GPIO_RegDef_t *gpio_port);
+static uint8_t gpio_port_code(const GPIO_RegDef_t *gpio_port);
+static Status_t gpio_config_valid(const GPIO_PinConfig_t *pin_config);
+static Status_t gpio_exti_edge(uint8_t pin_number, uint8_t rising, uint8_t falling);
+static Status_t gpio_exti_mux(GPIO_RegDef_t *gpio_port, uint8_t pin_number);
+static Status_t gpio_exti_mux_clear(uint8_t pin_number);
+static Status_t gpio_exti_line_release(uint8_t pin_number);
+static bool gpio_exti_owned_by(const GPIO_RegDef_t *gpio_port, uint8_t pin_number);
+static bool gpio_exti_line_active(uint8_t pin_number);
+static void gpio_callback_clear(uint8_t pin_number);
 
-Status_t GPIO_PeriClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EnorDi)
+Status_t GPIO_PeripheralClockControl(GPIO_RegDef_t *gpio_port, uint8_t enable)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PERIPH_CLOCK_CONTROL(GPIO_ClockTable, pGPIOx, EnorDi);
+	return PERIPHERAL_CLOCK_CONTROL(sGpioClockTable, gpio_port, enable);
 }
 
-Status_t GPIO_Init(GPIO_Handle_t *pGPIOHandle)
+Status_t GPIO_Init(GPIO_Handle_t *gpio_handle)
 {
 	Status_t ret;
 
-	if ((pGPIOHandle == NULL) || !gpio_port_valid(pGPIOHandle->pGPIOx))
+	if ((gpio_handle == NULL) || !gpio_port_valid(gpio_handle->gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	// enable the peripheral clock, then hand the pin to the one configuration writer
-	ret = GPIO_PeriClockControl(pGPIOHandle->pGPIOx, ENABLE);
+	ret = GPIO_PeripheralClockControl(gpio_handle->gpio_port, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	return GPIO_PinConfigSet(pGPIOHandle->pGPIOx, &pGPIOHandle->GPIO_PinConfig);
+	return GPIO_PinConfigSet(gpio_handle->gpio_port, &gpio_handle->pin_config);
 }
 
-Status_t GPIO_InitMultiple(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pConfigs, uint8_t Count)
+Status_t GPIO_InitMultiple(GPIO_RegDef_t *gpio_port, const GPIO_PinConfig_t *configs, uint8_t count)
 {
 	uint8_t i;
 	Status_t ret;
 
 	// Validate every entry before touching a register, so a bad entry leaves the port untouched
-	if (!gpio_port_valid(pGPIOx) || (pConfigs == NULL) || (Count == 0U) ||
-			(Count > GPIO_PINS_PER_PORT))
+	if (!gpio_port_valid(gpio_port) || (configs == NULL) || (count == 0U) ||
+			(count > GPIO_PINS_PER_PORT))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	for (i = 0U; i < Count; i++)
+	for (i = 0U; i < count; i++)
 	{
-		if (gpio_config_valid(&pConfigs[i]) != STATUS_OK)
+		if (gpio_config_valid(&configs[i]) != STATUS_OK)
 		{
 			return STATUS_INVALID_PARAM;
 		}
 	}
 
 	// Enable the port clock once for all pins
-	ret = GPIO_PeriClockControl(pGPIOx, ENABLE);
+	ret = GPIO_PeripheralClockControl(gpio_port, ENABLE);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
-	for (i = 0U; i < Count; i++)
+	for (i = 0U; i < count; i++)
 	{
-		ret = GPIO_PinConfigSet(pGPIOx, &pConfigs[i]);
+		ret = GPIO_PinConfigSet(gpio_port, &configs[i]);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -114,18 +114,18 @@ Status_t GPIO_InitMultiple(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pConfi
 	return STATUS_OK;
 }
 
-Status_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx)
+Status_t GPIO_DeInit(GPIO_RegDef_t *gpio_port)
 {
 	uint32_t i;
 	Status_t ret;
 
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	// Pulse the port reset bit so every port register returns to its reset value.
-	ret = PERIPH_RESET(GPIO_ClockTable, pGPIOx);
+	// pulse the port reset bit so every port register returns to its reset value.
+	ret = PERIPHERAL_RESET(sGpioClockTable, gpio_port);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -138,7 +138,7 @@ Status_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx)
 	{
 		uint8_t pin = (uint8_t)i;
 
-		if (gpio_exti_owned_by(pGPIOx, pin))
+		if (gpio_exti_owned_by(gpio_port, pin))
 		{
 			ret = gpio_exti_line_release(pin);
 			if (ret != STATUS_OK)
@@ -159,31 +159,31 @@ Status_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx)
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinDeInit(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+Status_t GPIO_PinDeInit(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
 	GPIO_PinConfig_t config;
 	Status_t ret;
 
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	//1. Return the pin to input mode; this also releases an owned EXTI line.
-	config.GPIO_PinNumber = PinNumber;
-	config.GPIO_PinMode = GPIO_MODE_IN;
-	config.GPIO_PinSpeed = GPIO_SPEED_LOW;
-	config.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	config.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	config.GPIO_PinAltFunMode = 0U;
-	ret = GPIO_PinConfigSet(pGPIOx, &config);
+	config.pin_number = pin_number;
+	config.mode = GPIO_MODE_IN;
+	config.speed = GPIO_SPEED_LOW;
+	config.pull = GPIO_NO_PUPD;
+	config.output_type = GPIO_OP_TYPE_PP;
+	config.alternate_function = 0U;
+	ret = GPIO_PinConfigSet(gpio_port, &config);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	//2. Clear the alternate-function field so "no alternate function" is true.
-	ret = ModifyField(&pGPIOx->AFR[PinNumber / 8U], (4U * (PinNumber % 8U)), 4U, 0U);
+	ret = ModifyField(&gpio_port->AFR[pin_number / 8U], (4U * (pin_number % 8U)), 4U, 0U);
 	if (ret != STATUS_OK)
 	{
 		return ret;
@@ -192,21 +192,21 @@ Status_t GPIO_PinDeInit(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
 	//3. Only the owning port may clear the line mapping and callback. GPIOA's
 	// reset EXTICR value is zero, so this condition is true for an inactive
 	// GPIOA line as well; clearing an inactive line is harmless.
-	if (gpio_exti_owned_by(pGPIOx, PinNumber))
+	if (gpio_exti_owned_by(gpio_port, pin_number))
 	{
-		ret = gpio_exti_line_release(PinNumber);
+		ret = gpio_exti_line_release(pin_number);
 		if (ret != STATUS_OK)
 		{
 			return ret;
 		}
 
-		ret = gpio_exti_mux_clear(PinNumber);
+		ret = gpio_exti_mux_clear(pin_number);
 		if (ret != STATUS_OK)
 		{
 			return ret;
 		}
 
-		gpio_callback_clear(PinNumber);
+		gpio_callback_clear(pin_number);
 	}
 
 	return STATUS_OK;
@@ -216,9 +216,9 @@ void GPIO_DeInitAll(void)
 {
 	uint32_t i;
 
-	for (i = 0U; i < (sizeof(GPIO_ClockTable) / sizeof(GPIO_ClockTable[0])); i++)
+	for (i = 0U; i < (sizeof(sGpioClockTable) / sizeof(sGpioClockTable[0])); i++)
 	{
-		(void)GPIO_DeInit((GPIO_RegDef_t *)GPIO_ClockTable[i].pPeriph);
+		(void)GPIO_DeInit((GPIO_RegDef_t *)sGpioClockTable[i].peripheral);
 	}
 
 	for (i = 0U; i <= GPIO_PIN_NO_15; i++)
@@ -227,21 +227,21 @@ void GPIO_DeInitAll(void)
 	}
 }
 
-Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinConfig)
+Status_t GPIO_PinConfigSet(GPIO_RegDef_t *gpio_port, const GPIO_PinConfig_t *pin_config)
 {
 	uint8_t pin;
 	Status_t ret;
 	bool owned;
 
-	if (!gpio_port_valid(pGPIOx) || (gpio_config_valid(pPinConfig) != STATUS_OK))
+	if (!gpio_port_valid(gpio_port) || (gpio_config_valid(pin_config) != STATUS_OK))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pin = pPinConfig->GPIO_PinNumber;
-	owned = gpio_exti_owned_by(pGPIOx, pin);
+	pin = pin_config->pin_number;
+	owned = gpio_exti_owned_by(gpio_port, pin);
 
-	if (pPinConfig->GPIO_PinMode <= GPIO_MODE_ANALOG)
+	if (pin_config->mode <= GPIO_MODE_ANALOG)
 	{
 		// Leaving an EXTI mode on this port releases the line before the pin
 		// becomes an ordinary input, output, alternate-function, or analog pin.
@@ -262,7 +262,7 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
 			gpio_callback_clear(pin);
 		}
 
-		ret = ModifyField(&pGPIOx->MODER, (2U * pin), 2U, (uint32_t)pPinConfig->GPIO_PinMode);
+		ret = ModifyField(&gpio_port->MODER, (2U * pin), 2U, (uint32_t)pin_config->mode);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -283,13 +283,13 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
 			gpio_callback_clear(pin);
 		}
 
-		ret = ModifyField(&pGPIOx->MODER, (2U * pin), 2U, 0U);
+		ret = ModifyField(&gpio_port->MODER, (2U * pin), 2U, 0U);
 		if (ret != STATUS_OK)
 		{
 			return ret;
 		}
 
-		switch (pPinConfig->GPIO_PinMode)
+		switch (pin_config->mode)
 		{
 		case GPIO_MODE_IT_FT:
 			ret = gpio_exti_edge(pin, 0U, 1U);
@@ -306,7 +306,7 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
 			return ret;
 		}
 
-		ret = gpio_exti_mux(pGPIOx, pin);
+		ret = gpio_exti_mux(gpio_port, pin);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -323,31 +323,31 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
 	}
 
 	// Speed: the 2-bit OSPEEDR field of this pin only.
-	ret = ModifyField(&pGPIOx->OSPEEDR, (2U * pin), 2U, (uint32_t)pPinConfig->GPIO_PinSpeed);
+	ret = ModifyField(&gpio_port->OSPEEDR, (2U * pin), 2U, (uint32_t)pin_config->speed);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	// Pull-up/pull-down: the 2-bit PUPDR field of this pin only.
-	ret = ModifyField(&pGPIOx->PUPDR, (2U * pin), 2U, (uint32_t)pPinConfig->GPIO_PinPuPdControl);
+	ret = ModifyField(&gpio_port->PUPDR, (2U * pin), 2U, (uint32_t)pin_config->pull);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	// Output type: the 1-bit OTYPER field of this pin only.
-	ret = ModifyField(&pGPIOx->OTYPER, pin, 1U, (uint32_t)pPinConfig->GPIO_PinOPType);
+	ret = ModifyField(&gpio_port->OTYPER, pin, 1U, (uint32_t)pin_config->output_type);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	// Alternate function: the 4-bit AFR field of this pin only, for ALTFN mode.
-	if (pPinConfig->GPIO_PinMode == GPIO_MODE_ALTFN)
+	if (pin_config->mode == GPIO_MODE_ALTFN)
 	{
-		ret = ModifyField(&pGPIOx->AFR[pin / 8U], (4U * (pin % 8U)), 4U,
-			(uint32_t)pPinConfig->GPIO_PinAltFunMode);
+		ret = ModifyField(&gpio_port->AFR[pin / 8U], (4U * (pin % 8U)), 4U,
+			(uint32_t)pin_config->alternate_function);
 		if (ret != STATUS_OK)
 		{
 			return ret;
@@ -357,84 +357,84 @@ Status_t GPIO_PinConfigSet(GPIO_RegDef_t *pGPIOx, const GPIO_PinConfig_t *pPinCo
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinConfigGet(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber, GPIO_PinConfig_t *pPinConfig)
+Status_t GPIO_PinConfigGet(GPIO_RegDef_t *gpio_port, uint8_t pin_number, GPIO_PinConfig_t *pin_config)
 {
 	uint8_t moder;
 
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15) || (pPinConfig == NULL))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15) || (pin_config == NULL))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	moder = (uint8_t)((pGPIOx->MODER >> (2U * PinNumber)) & 0x03U);
+	moder = (uint8_t)((gpio_port->MODER >> (2U * pin_number)) & 0x03U);
 	if (moder != GPIO_MODE_IN)
 	{
-		pPinConfig->GPIO_PinMode = moder;
+		pin_config->mode = moder;
 	}
-	else if (gpio_exti_owned_by(pGPIOx, PinNumber) && gpio_exti_line_active(PinNumber))
+	else if (gpio_exti_owned_by(gpio_port, pin_number) && gpio_exti_line_active(pin_number))
 	{
 		// MODER reads 00 for plain input and EXTI modes; only report EXTI when
 		// this port owns the line and the line actually has an interrupt mask.
-		uint8_t rising = (uint8_t)((EXTI->RTSR >> PinNumber) & 0x01U);
-		uint8_t falling = (uint8_t)((EXTI->FTSR >> PinNumber) & 0x01U);
+		uint8_t rising = (uint8_t)((EXTI->RTSR >> pin_number) & 0x01U);
+		uint8_t falling = (uint8_t)((EXTI->FTSR >> pin_number) & 0x01U);
 
-		if ((EXTI->IMR & (1U << PinNumber)) != 0U)
+		if ((EXTI->IMR & (1U << pin_number)) != 0U)
 		{
 			if ((rising != 0U) && (falling != 0U))
 			{
-				pPinConfig->GPIO_PinMode = GPIO_MODE_IT_RFT;
+				pin_config->mode = GPIO_MODE_IT_RFT;
 			}
 			else if (rising != 0U)
 			{
-				pPinConfig->GPIO_PinMode = GPIO_MODE_IT_RT;
+				pin_config->mode = GPIO_MODE_IT_RT;
 			}
 			else if (falling != 0U)
 			{
-				pPinConfig->GPIO_PinMode = GPIO_MODE_IT_FT;
+				pin_config->mode = GPIO_MODE_IT_FT;
 			}
 			else
 			{
-				pPinConfig->GPIO_PinMode = GPIO_MODE_IN;
+				pin_config->mode = GPIO_MODE_IN;
 			}
 		}
 		else
 		{
-			pPinConfig->GPIO_PinMode = GPIO_MODE_IN;
+			pin_config->mode = GPIO_MODE_IN;
 		}
 	}
 	else
 	{
-		pPinConfig->GPIO_PinMode = GPIO_MODE_IN;
+		pin_config->mode = GPIO_MODE_IN;
 	}
 
-	pPinConfig->GPIO_PinNumber = PinNumber;
-	pPinConfig->GPIO_PinSpeed = (uint8_t)((pGPIOx->OSPEEDR >> (2U * PinNumber)) & 0x03U);
-	pPinConfig->GPIO_PinPuPdControl = (uint8_t)((pGPIOx->PUPDR >> (2U * PinNumber)) & 0x03U);
-	pPinConfig->GPIO_PinOPType = (uint8_t)((pGPIOx->OTYPER >> PinNumber) & 0x01U);
+	pin_config->pin_number = pin_number;
+	pin_config->speed = (uint8_t)((gpio_port->OSPEEDR >> (2U * pin_number)) & 0x03U);
+	pin_config->pull = (uint8_t)((gpio_port->PUPDR >> (2U * pin_number)) & 0x03U);
+	pin_config->output_type = (uint8_t)((gpio_port->OTYPER >> pin_number) & 0x01U);
 
-	if (PinNumber < 8U)
+	if (pin_number < 8U)
 	{
-		pPinConfig->GPIO_PinAltFunMode = (uint8_t)((pGPIOx->AFR[0] >> (4U * PinNumber)) & 0x0FU);
+		pin_config->alternate_function = (uint8_t)((gpio_port->AFR[0] >> (4U * pin_number)) & 0x0FU);
 	}
 	else
 	{
-		pPinConfig->GPIO_PinAltFunMode = (uint8_t)((pGPIOx->AFR[1] >> (4U * (PinNumber - 8U))) & 0x0FU);
+		pin_config->alternate_function = (uint8_t)((gpio_port->AFR[1] >> (4U * (pin_number - 8U))) & 0x0FU);
 	}
 
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinLockMultiple(GPIO_RegDef_t *pGPIOx, uint16_t Pins)
+Status_t GPIO_PinLockMultiple(GPIO_RegDef_t *gpio_port, uint16_t pins)
 {
 	uint32_t mask;
 	uint32_t lock_write;
 
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	mask = (uint32_t)(Pins & GPIO_PINS_ALL);
+	mask = (uint32_t)(pins & GPIO_PINS_ALL);
 	if (mask == 0U)
 	{
 		return STATUS_INVALID_PARAM;
@@ -444,13 +444,13 @@ Status_t GPIO_PinLockMultiple(GPIO_RegDef_t *pGPIOx, uint16_t Pins)
 	// write LCK[15:0] + LCKK=1, write LCK[15:0] with LCKK=0, write
 	// LCK[15:0] + LCKK=1, then read LCKR twice and verify LCKK and the mask.
 	lock_write = mask | (1U << GPIO_LCKR_LCKK);
-	pGPIOx->LCKR = lock_write;
-	pGPIOx->LCKR = mask;
-	pGPIOx->LCKR = lock_write;
-	(void)pGPIOx->LCKR;
+	gpio_port->LCKR = lock_write;
+	gpio_port->LCKR = mask;
+	gpio_port->LCKR = lock_write;
+	(void)gpio_port->LCKR;
 
-	if (((pGPIOx->LCKR & (1U << GPIO_LCKR_LCKK)) == 0U) ||
-			((pGPIOx->LCKR & mask) != mask))
+	if (((gpio_port->LCKR & (1U << GPIO_LCKR_LCKK)) == 0U) ||
+			((gpio_port->LCKR & mask) != mask))
 	{
 		return STATUS_ERROR;
 	}
@@ -458,197 +458,197 @@ Status_t GPIO_PinLockMultiple(GPIO_RegDef_t *pGPIOx, uint16_t Pins)
 	return STATUS_OK;
 }
 
-uint16_t GPIO_PortRead(GPIO_RegDef_t *pGPIOx)
+uint16_t GPIO_PortRead(GPIO_RegDef_t *gpio_port)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return 0U;
 	}
 
-	return (uint16_t)(pGPIOx->IDR & 0xFFFFU);
+	return (uint16_t)(gpio_port->IDR & 0xFFFFU);
 }
 
-uint8_t GPIO_PinRead(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+uint8_t GPIO_PinRead(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return 0U;
 	}
 
-	return (uint8_t)((GPIO_PortRead(pGPIOx) >> PinNumber) & 0x01U);
+	return (uint8_t)((GPIO_PortRead(gpio_port) >> pin_number) & 0x01U);
 }
 
-uint16_t GPIO_PortGetOutputState(GPIO_RegDef_t *pGPIOx)
+uint16_t GPIO_PortGetOutputState(GPIO_RegDef_t *gpio_port)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return 0U;
 	}
 
-	return (uint16_t)(pGPIOx->ODR & 0xFFFFU);
+	return (uint16_t)(gpio_port->ODR & 0xFFFFU);
 }
 
-uint8_t GPIO_PinGetOutputState(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+uint8_t GPIO_PinGetOutputState(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return (uint8_t)GPIO_PIN_RESET;
 	}
 
-	return (uint8_t)((GPIO_PortGetOutputState(pGPIOx) >> PinNumber) & 0x01U);
+	return (uint8_t)((GPIO_PortGetOutputState(gpio_port) >> pin_number) & 0x01U);
 }
 
-Status_t GPIO_PortWrite(GPIO_RegDef_t *pGPIOx, uint16_t Value)
+Status_t GPIO_PortWrite(GPIO_RegDef_t *gpio_port, uint16_t value)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pGPIOx->ODR = (uint32_t)Value;
+	gpio_port->ODR = (uint32_t)value;
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinSetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask)
+Status_t GPIO_PinSetBatch(GPIO_RegDef_t *gpio_port, uint16_t mask)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pGPIOx->BSRR = (uint32_t)Mask;
+	gpio_port->BSRR = (uint32_t)mask;
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinResetBatch(GPIO_RegDef_t *pGPIOx, uint16_t Mask)
+Status_t GPIO_PinResetBatch(GPIO_RegDef_t *gpio_port, uint16_t mask)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	pGPIOx->BSRR = ((uint32_t)Mask << GPIO_BSRR_RESET_OFFSET);
+	gpio_port->BSRR = ((uint32_t)mask << GPIO_BSRR_RESET_OFFSET);
 	return STATUS_OK;
 }
 
-Status_t GPIO_PinWrite(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber, uint8_t PinState)
+Status_t GPIO_PinWrite(GPIO_RegDef_t *gpio_port, uint8_t pin_number, uint8_t pin_state)
 {
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15) ||
-			((PinState != GPIO_PIN_SET) && (PinState != GPIO_PIN_RESET)))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15) ||
+			((pin_state != GPIO_PIN_SET) && (pin_state != GPIO_PIN_RESET)))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if (PinState == GPIO_PIN_SET)
+	if (pin_state == GPIO_PIN_SET)
 	{
-		return GPIO_PinSetBatch(pGPIOx, (uint16_t)(1U << PinNumber));
+		return GPIO_PinSetBatch(gpio_port, (uint16_t)(1U << pin_number));
 	}
 
-	return GPIO_PinResetBatch(pGPIOx, (uint16_t)(1U << PinNumber));
+	return GPIO_PinResetBatch(gpio_port, (uint16_t)(1U << pin_number));
 }
 
-Status_t GPIO_PinToggle(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+Status_t GPIO_PinToggle(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return GPIO_PinToggleMask(pGPIOx, (uint16_t)(1U << PinNumber));
+	return GPIO_PinToggleMask(gpio_port, (uint16_t)(1U << pin_number));
 }
 
-Status_t GPIO_PinToggleMask(GPIO_RegDef_t *pGPIOx, uint16_t Mask)
+Status_t GPIO_PinToggleMask(GPIO_RegDef_t *gpio_port, uint16_t mask)
 {
 	uint32_t primask;
 
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	// BSRR cannot toggle; protect the ODR read-modify-write from ISR preemption.
 	primask = Driver_EnterCriticalSection();
-	pGPIOx->ODR ^= (uint32_t)Mask;
+	gpio_port->ODR ^= (uint32_t)mask;
 	Driver_ExitCriticalSection(primask);
 
 	return STATUS_OK;
 }
 
-Status_t GPIO_EXTILineConfig(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+Status_t GPIO_EXTILineConfig(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
 	Status_t ret;
 	bool owned;
 
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	owned = gpio_exti_owned_by(pGPIOx, PinNumber);
-	if (!owned && gpio_exti_line_active(PinNumber))
+	owned = gpio_exti_owned_by(gpio_port, pin_number);
+	if (!owned && gpio_exti_line_active(pin_number))
 	{
 		return STATUS_BUSY;
 	}
 
 	if (!owned)
 	{
-		gpio_callback_clear(PinNumber);
+		gpio_callback_clear(pin_number);
 	}
 
-	ret = gpio_exti_mux(pGPIOx, PinNumber);
+	ret = gpio_exti_mux(gpio_port, pin_number);
 	if (ret != STATUS_OK)
 	{
 		return ret;
 	}
 
 	// Clear any stale pending edge before the caller arms the line.
-	EXTI->PR = (1U << PinNumber);
+	EXTI->PR = (1U << pin_number);
 	return STATUS_OK;
 }
 
-Status_t GPIO_EXTISetTrigger(uint8_t PinNumber, uint8_t Trigger)
+Status_t GPIO_EXTISetTrigger(uint8_t pin_number, uint8_t trigger)
 {
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	switch (Trigger)
+	switch (trigger)
 	{
 	case GPIO_EXTI_TRIGGER_RISING:
-		return gpio_exti_edge(PinNumber, 1U, 0U);
+		return gpio_exti_edge(pin_number, 1U, 0U);
 	case GPIO_EXTI_TRIGGER_FALLING:
-		return gpio_exti_edge(PinNumber, 0U, 1U);
+		return gpio_exti_edge(pin_number, 0U, 1U);
 	case GPIO_EXTI_TRIGGER_RISING_FALLING:
-		return gpio_exti_edge(PinNumber, 1U, 1U);
+		return gpio_exti_edge(pin_number, 1U, 1U);
 	default:
 		return STATUS_INVALID_PARAM;
 	}
 }
 
-Status_t GPIO_GetITTrigger(uint8_t PinNumber, uint8_t *pTrigger)
+Status_t GPIO_GetITTrigger(uint8_t pin_number, uint8_t *trigger)
 {
 	uint8_t rising;
 	uint8_t falling;
 
-	if ((PinNumber > GPIO_PIN_NO_15) || (pTrigger == NULL))
+	if ((pin_number > GPIO_PIN_NO_15) || (trigger == NULL))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	rising = (uint8_t)((EXTI->RTSR >> PinNumber) & 0x01U);
-	falling = (uint8_t)((EXTI->FTSR >> PinNumber) & 0x01U);
+	rising = (uint8_t)((EXTI->RTSR >> pin_number) & 0x01U);
+	falling = (uint8_t)((EXTI->FTSR >> pin_number) & 0x01U);
 	if ((rising != 0U) && (falling != 0U))
 	{
-		*pTrigger = GPIO_EXTI_TRIGGER_RISING_FALLING;
+		*trigger = GPIO_EXTI_TRIGGER_RISING_FALLING;
 	}
 	else if (rising != 0U)
 	{
-		*pTrigger = GPIO_EXTI_TRIGGER_RISING;
+		*trigger = GPIO_EXTI_TRIGGER_RISING;
 	}
 	else if (falling != 0U)
 	{
-		*pTrigger = GPIO_EXTI_TRIGGER_FALLING;
+		*trigger = GPIO_EXTI_TRIGGER_FALLING;
 	}
 	else
 	{
@@ -658,93 +658,93 @@ Status_t GPIO_GetITTrigger(uint8_t PinNumber, uint8_t *pTrigger)
 	return STATUS_OK;
 }
 
-Status_t GPIO_EventPinEnable(uint8_t PinNumber)
+Status_t GPIO_EventPinEnable(uint8_t pin_number)
 {
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&EXTI->EMR, PinNumber, ENABLE);
+	return PeripheralEnable(&EXTI->EMR, pin_number, ENABLE);
 }
 
-Status_t GPIO_EventPinDisable(uint8_t PinNumber)
+Status_t GPIO_EventPinDisable(uint8_t pin_number)
 {
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	return PeriEnable(&EXTI->EMR, PinNumber, DISABLE);
+	return PeripheralEnable(&EXTI->EMR, pin_number, DISABLE);
 }
 
-Status_t GPIO_SWIERTrigger(uint8_t PinNumber)
+Status_t GPIO_SWIERTrigger(uint8_t pin_number)
 {
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	// SWIER is write-1-to-trigger; a direct single-bit write avoids RMW races.
-	EXTI->SWIER = (1U << PinNumber);
+	EXTI->SWIER = (1U << pin_number);
 	return STATUS_OK;
 }
 
-Status_t GPIO_IRQHandling(uint8_t PinNumber)
+Status_t GPIO_IRQHandling(uint8_t pin_number)
 {
 	GPIO_IRQCallback_t callback;
 	void *user_context;
 	uint32_t primask;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	// PR is cleared by writing 1 to the pending line, and only while that line
 	// is pending, so a new edge arriving meanwhile is not discarded.
-	if ((EXTI->PR & (1U << PinNumber)) == 0U)
+	if ((EXTI->PR & (1U << pin_number)) == 0U)
 	{
 		return STATUS_OK;
 	}
 
-	EXTI->PR = (1U << PinNumber);
+	EXTI->PR = (1U << pin_number);
 
 	primask = Driver_EnterCriticalSection();
-	callback = GPIO_IRQCallbackTable[PinNumber].callback;
-	user_context = GPIO_IRQCallbackTable[PinNumber].user_context;
+	callback = sGpioIrqCallbackTable[pin_number].callback;
+	user_context = sGpioIrqCallbackTable[pin_number].user_context;
 	Driver_ExitCriticalSection(primask);
 
 	if (callback != NULL)
 	{
-		callback(user_context, PinNumber);
+		callback(user_context, pin_number);
 	}
 	else
 	{
-		GPIO_IRQCallback(PinNumber);
+		GPIO_IRQCallback(pin_number);
 	}
 
 	return STATUS_OK;
 }
 
-__weak void GPIO_IRQCallback(uint8_t PinNumber)
+__weak void GPIO_IRQCallback(uint8_t pin_number)
 {
-	(void)PinNumber;
+	(void)pin_number;
 }
 
-Status_t GPIO_RegisterIRQCallback(uint8_t PinNumber, GPIO_IRQCallback_t pCallback,
-	void *pUserContext)
+Status_t GPIO_RegisterIRQCallback(uint8_t pin_number, GPIO_IRQCallback_t callback,
+	void *user_context)
 {
 	uint32_t primask;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
 	primask = Driver_EnterCriticalSection();
-	GPIO_IRQCallbackTable[PinNumber].callback = pCallback;
-	GPIO_IRQCallbackTable[PinNumber].user_context = (pCallback != NULL) ? pUserContext : NULL;
+	sGpioIrqCallbackTable[pin_number].callback = callback;
+	sGpioIrqCallbackTable[pin_number].user_context = (callback != NULL) ? user_context : NULL;
 	Driver_ExitCriticalSection(primask);
 
 	return STATUS_OK;
@@ -755,40 +755,40 @@ uint16_t GPIO_IRQGetPending(void)
 	return (uint16_t)(EXTI->PR & GPIO_PINS_ALL);
 }
 
-uint8_t GPIO_IsPinLocked(GPIO_RegDef_t *pGPIOx)
+uint8_t GPIO_IsPinLocked(GPIO_RegDef_t *gpio_port)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return 0U;
 	}
 
-	return (uint8_t)(((pGPIOx->LCKR & (1U << GPIO_LCKR_LCKK)) != 0U) ? 1U : 0U);
+	return (uint8_t)(((gpio_port->LCKR & (1U << GPIO_LCKR_LCKK)) != 0U) ? 1U : 0U);
 }
 
-uint8_t GPIO_IsClockEnabled(GPIO_RegDef_t *pGPIOx)
+uint8_t GPIO_IsClockEnabled(GPIO_RegDef_t *gpio_port)
 {
-	if (!gpio_port_valid(pGPIOx))
+	if (!gpio_port_valid(gpio_port))
 	{
 		return 0U;
 	}
 
-	return PERIPH_IS_CLOCK_ENABLED(GPIO_ClockTable, pGPIOx);
+	return PERIPHERAL_IS_CLOCK_ENABLED(sGpioClockTable, gpio_port);
 }
 
-uint8_t GPIO_GetExtiIrqNumber(uint8_t PinNumber)
+uint8_t GPIO_GetExtiIrqNumber(uint8_t pin_number)
 {
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return GPIO_EXTI_IRQ_INVALID;
 	}
 
 	// pins 0-4 have one IRQ line each, 5-9 share one, 10-15 share one (RM0390 vector table)
-	if (PinNumber <= GPIO_EXTI_PIN_MAX_0_4)
+	if (pin_number <= GPIO_EXTI_PIN_MAX_0_4)
 	{
-		return (uint8_t)(IRQ_NO_EXTI0 + PinNumber);
+		return (uint8_t)(IRQ_NO_EXTI0 + pin_number);
 	}
 
-	if (PinNumber <= GPIO_EXTI_PIN_MAX_5_9)
+	if (pin_number <= GPIO_EXTI_PIN_MAX_5_9)
 	{
 		return IRQ_NO_EXTI9_5;
 	}
@@ -796,30 +796,30 @@ uint8_t GPIO_GetExtiIrqNumber(uint8_t PinNumber)
 	return IRQ_NO_EXTI15_10;
 }
 
-/* @brief Reports whether pGPIOx names one of the eight STM32F446 GPIO ports. */
-static bool gpio_port_valid(const GPIO_RegDef_t *pGPIOx)
+/* @brief Reports whether gpio_port names one of the eight STM32F446 GPIO ports. */
+static bool gpio_port_valid(const GPIO_RegDef_t *gpio_port)
 {
-	return (pGPIOx == GPIOA) || (pGPIOx == GPIOB) || (pGPIOx == GPIOC) ||
-		(pGPIOx == GPIOD) || (pGPIOx == GPIOE) || (pGPIOx == GPIOF) ||
-		(pGPIOx == GPIOG) || (pGPIOx == GPIOH);
+	return (gpio_port == GPIOA) || (gpio_port == GPIOB) || (gpio_port == GPIOC) ||
+		(gpio_port == GPIOD) || (gpio_port == GPIOE) || (gpio_port == GPIOF) ||
+		(gpio_port == GPIOG) || (gpio_port == GPIOH);
 }
 
 /* @brief Returns the SYSCFG EXTICR port code (GPIOA=0 .. GPIOH=7). */
-static uint8_t gpio_port_code(const GPIO_RegDef_t *pGPIOx)
+static uint8_t gpio_port_code(const GPIO_RegDef_t *gpio_port)
 {
-	return (uint8_t)GPIO_BASEADDR_TO_CODE(pGPIOx);
+	return (uint8_t)GPIO_BASEADDR_TO_CODE(gpio_port);
 }
 
 /* @brief Rejects a pin configuration that the register fields cannot represent. */
-static Status_t gpio_config_valid(const GPIO_PinConfig_t *pPinConfig)
+static Status_t gpio_config_valid(const GPIO_PinConfig_t *pin_config)
 {
-	if ((pPinConfig == NULL) ||
-			(pPinConfig->GPIO_PinNumber > GPIO_PIN_NO_15) ||
-			(pPinConfig->GPIO_PinMode > GPIO_MODE_IT_RFT) ||
-			(pPinConfig->GPIO_PinSpeed > GPIO_SPEED_HIGH) ||
-			(pPinConfig->GPIO_PinPuPdControl > GPIO_PIN_PD) ||
-			(pPinConfig->GPIO_PinOPType > GPIO_OP_TYPE_OD) ||
-			(pPinConfig->GPIO_PinAltFunMode > GPIO_PIN_NO_15))
+	if ((pin_config == NULL) ||
+			(pin_config->pin_number > GPIO_PIN_NO_15) ||
+			(pin_config->mode > GPIO_MODE_IT_RFT) ||
+			(pin_config->speed > GPIO_SPEED_HIGH) ||
+			(pin_config->pull > GPIO_PIN_PD) ||
+			(pin_config->output_type > GPIO_OP_TYPE_OD) ||
+			(pin_config->alternate_function > GPIO_PIN_NO_15))
 	{
 		return STATUS_INVALID_PARAM;
 	}
@@ -828,17 +828,17 @@ static Status_t gpio_config_valid(const GPIO_PinConfig_t *pPinConfig)
 }
 
 /* @brief EXTI edge select of one line, mapped onto RTSR and FTSR. */
-static Status_t gpio_exti_edge(uint8_t PinNumber, uint8_t Rising, uint8_t Falling)
+static Status_t gpio_exti_edge(uint8_t pin_number, uint8_t rising, uint8_t falling)
 {
 	uint32_t line;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	line = (1U << PinNumber);
-	if (Rising != 0U)
+	line = (1U << pin_number);
+	if (rising != 0U)
 	{
 		if (InsertBits(&EXTI->RTSR, line) != STATUS_OK)
 		{
@@ -850,7 +850,7 @@ static Status_t gpio_exti_edge(uint8_t PinNumber, uint8_t Rising, uint8_t Fallin
 		return STATUS_ERROR;
 	}
 
-	if (Falling != 0U)
+	if (falling != 0U)
 	{
 		if (InsertBits(&EXTI->FTSR, line) != STATUS_OK)
 		{
@@ -866,50 +866,50 @@ static Status_t gpio_exti_edge(uint8_t PinNumber, uint8_t Rising, uint8_t Fallin
 }
 
 /* @brief EXTI line mux, points one line at the port that owns the pin. */
-static Status_t gpio_exti_mux(GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+static Status_t gpio_exti_mux(GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
 	uint8_t exti_reg;
 	uint8_t exti_pos;
 
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	exti_reg = PinNumber / 4U;
-	exti_pos = PinNumber % 4U;
+	exti_reg = pin_number / 4U;
+	exti_pos = pin_number % 4U;
 	SYSCFG_PCLK_EN();
-	return ModifyField(&SYSCFG->EXTICR[exti_reg], (4U * exti_pos), 4U, gpio_port_code(pGPIOx));
+	return ModifyField(&SYSCFG->EXTICR[exti_reg], (4U * exti_pos), 4U, gpio_port_code(gpio_port));
 }
 
 /* @brief Zeroes the EXTICR field of one line, so no port drives that EXTI input. */
-static Status_t gpio_exti_mux_clear(uint8_t PinNumber)
+static Status_t gpio_exti_mux_clear(uint8_t pin_number)
 {
 	uint8_t exti_reg;
 	uint8_t exti_pos;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	exti_reg = PinNumber / 4U;
-	exti_pos = PinNumber % 4U;
+	exti_reg = pin_number / 4U;
+	exti_pos = pin_number % 4U;
 	SYSCFG_PCLK_EN();
 	return ModifyField(&SYSCFG->EXTICR[exti_reg], (4U * exti_pos), 4U, 0U);
 }
 
 /* @brief Drops triggers, interrupt and event masks, pending bit of one EXTI line. */
-static Status_t gpio_exti_line_release(uint8_t PinNumber)
+static Status_t gpio_exti_line_release(uint8_t pin_number)
 {
 	uint32_t line;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	line = (1U << PinNumber);
+	line = (1U << pin_number);
 	if ((ClearBits(&EXTI->RTSR, line) != STATUS_OK) ||
 			(ClearBits(&EXTI->FTSR, line) != STATUS_OK) ||
 			(ClearBits(&EXTI->IMR, line) != STATUS_OK) ||
@@ -922,50 +922,50 @@ static Status_t gpio_exti_line_release(uint8_t PinNumber)
 	return STATUS_OK;
 }
 
-/* @brief True when EXTICR currently selects pGPIOx for the EXTI line of PinNumber. */
-static bool gpio_exti_owned_by(const GPIO_RegDef_t *pGPIOx, uint8_t PinNumber)
+/* @brief True when EXTICR currently selects gpio_port for the EXTI line of pin_number. */
+static bool gpio_exti_owned_by(const GPIO_RegDef_t *gpio_port, uint8_t pin_number)
 {
 	uint8_t exti_reg;
 	uint8_t exti_pos;
 	uint8_t code;
 
-	if (!gpio_port_valid(pGPIOx) || (PinNumber > GPIO_PIN_NO_15))
+	if (!gpio_port_valid(gpio_port) || (pin_number > GPIO_PIN_NO_15))
 	{
 		return false;
 	}
 
-	exti_reg = PinNumber / 4U;
-	exti_pos = PinNumber % 4U;
+	exti_reg = pin_number / 4U;
+	exti_pos = pin_number % 4U;
 	code = (uint8_t)((SYSCFG->EXTICR[exti_reg] >> (4U * exti_pos)) & 0x0FU);
-	return code == gpio_port_code(pGPIOx);
+	return code == gpio_port_code(gpio_port);
 }
 
 /* @brief True when the EXTI line has any trigger, interrupt, or event mask armed. */
-static bool gpio_exti_line_active(uint8_t PinNumber)
+static bool gpio_exti_line_active(uint8_t pin_number)
 {
 	uint32_t line;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return false;
 	}
 
-	line = (1U << PinNumber);
+	line = (1U << pin_number);
 	return (((EXTI->IMR | EXTI->EMR | EXTI->RTSR | EXTI->FTSR) & line) != 0U);
 }
 
 /* @brief Clears one registered callback slot under the critical section. */
-static void gpio_callback_clear(uint8_t PinNumber)
+static void gpio_callback_clear(uint8_t pin_number)
 {
 	uint32_t primask;
 
-	if (PinNumber > GPIO_PIN_NO_15)
+	if (pin_number > GPIO_PIN_NO_15)
 	{
 		return;
 	}
 
 	primask = Driver_EnterCriticalSection();
-	GPIO_IRQCallbackTable[PinNumber].callback = NULL;
-	GPIO_IRQCallbackTable[PinNumber].user_context = NULL;
+	sGpioIrqCallbackTable[pin_number].callback = NULL;
+	sGpioIrqCallbackTable[pin_number].user_context = NULL;
 	Driver_ExitCriticalSection(primask);
 }

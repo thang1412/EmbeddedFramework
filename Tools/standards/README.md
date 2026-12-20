@@ -11,6 +11,7 @@ From the repository root:
 python Tools/standards/fmt_c_style.py --write
 python Tools/standards/check_c_style.py --fix
 uv run python Tools/standards/check_c_style.py
+python Tools/standards/check_c_naming.py
 python -m unittest discover -s Tools/standards -p "test_*.py"
 ```
 
@@ -62,6 +63,14 @@ all project-owned `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`,
 | CST-08 | Inline comment shape (`// text` or `//N. text`) and owned `TODO(owner)` |
 | CST-09 | Numbered step comments `//N.` start at 1 and increment inside each function |
 | CST-10 | TAB column alignment follows `Tools/standards/fmt_c_style.py` |
+
+`check_c_naming.py` separately checks the naming policy in
+[../../standards/c/naming.md](../../standards/c/naming.md) and D-034. It reports
+`NAM-01` through `NAM-05`, exits non-zero on violations, and supports
+`--list-rules`. Project-owned files under `Framework/`, `Platform/`, `BSP/`,
+`Projects/`, and `Tests/` are checked; vendor paths from
+`Platform/THIRD_PARTY.md` are skipped, and the memory-mapped register fields in
+`stm32f446xx.h` plus exported `*_Ops` tables keep their documented exceptions.
 
 Exit code is non-zero when any violation is found. The checks implement this
 repository's C standard; the formatter is the layout source of truth.

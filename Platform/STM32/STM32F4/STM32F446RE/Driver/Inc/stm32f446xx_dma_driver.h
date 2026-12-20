@@ -24,7 +24,7 @@
 
 /*
  * @DMA_CHANNEL_SELECT
- * Channel selection bits CHSEL[2:0] in SxCR (0-7 map to different peripheral requests)
+ * channel selection bits CHSEL[2:0] in SxCR (0-7 map to different peripheral requests)
  */
 #define DMA_CHANNEL_0		0
 #define DMA_CHANNEL_1		1
@@ -46,7 +46,7 @@
 
 /*
  * @DMA_DATA_DIRECTION
- * Data transfer direction DIR[1:0] in SxCR
+ * data transfer direction DIR[1:0] in SxCR
  */
 #define DMA_DIR_PERIPH_TO_MEM		0
 #define DMA_DIR_MEM_TO_PERIPH		1
@@ -172,7 +172,7 @@
 
 /*
  * @DMA_INTERRUPT_ENABLE
- * Interrupt enable bits in SxCR
+ * interrupt enable bits in SxCR
  */
 #define DMA_IT_TCIE			(1U << 4)	// Transfer complete interrupt enable
 #define DMA_IT_HTIE			(1U << 3)	// Half transfer interrupt enable
@@ -193,19 +193,19 @@
  */
 typedef struct
 {
-	uint32_t	DMA_Channel;						// Possible values from @DMA_CHANNEL_SELECT
-	uint32_t	DMA_PeripheralDataSize;				// Possible values from @DMA_PERIPHERAL_DATA_SIZE
-	uint32_t	DMA_MemoryDataSize;					// Possible values from @DMA_MEMORY_DATA_SIZE
-	uint32_t	DMA_PeripheralInc;					// Possible values from @DMA_PERIPHERAL_INC
-	uint32_t	DMA_MemoryInc;						// Possible values from @DMA_MEMORY_INC
-	uint32_t	DMA_Mode;							// Possible values from @DMA_CIRCULAR_MODE
-	uint32_t	DMA_Priority;						// Possible values from @DMA_PRIORITY
-	uint32_t	DMA_FIFOMode;						// Possible values from @DMA_FIFO_MODE
-	uint32_t	DMA_FIFOThreshold;					// Possible values from @DMA_FIFO_THRESHOLD
-	uint32_t	DMA_DIR;							// Possible values from @DMA_DATA_DIRECTION
-	uint32_t	DMA_PeripheralBurst;				// Possible values from @DMA_BURST
-	uint32_t	DMA_MemoryBurst;					// Possible values from @DMA_BURST
-} DMA_InitConfig_t;
+	uint32_t	channel;							// Possible values from @DMA_CHANNEL_SELECT
+	uint32_t	peripheral_data_size;				// Possible values from @DMA_PERIPHERAL_DATA_SIZE
+	uint32_t	memory_data_size;					// Possible values from @DMA_MEMORY_DATA_SIZE
+	uint32_t	peripheral_inc;						// Possible values from @DMA_PERIPHERAL_INC
+	uint32_t	memory_inc;							// Possible values from @DMA_MEMORY_INC
+	uint32_t	mode;								// Possible values from @DMA_CIRCULAR_MODE
+	uint32_t	priority;							// Possible values from @DMA_PRIORITY
+	uint32_t	fifo_mode;							// Possible values from @DMA_FIFO_MODE
+	uint32_t	fifo_threshold;						// Possible values from @DMA_FIFO_THRESHOLD
+	uint32_t	direction;							// Possible values from @DMA_DATA_DIRECTION
+	uint32_t	peripheral_burst;					// Possible values from @DMA_BURST
+	uint32_t	memory_burst;						// Possible values from @DMA_BURST
+} DMA_Config_t;
 
 /*
  * @DMA_EVENTS
@@ -222,17 +222,17 @@ typedef struct DMA_Handle_t DMA_Handle_t;
  * Per-handle event callback. Runs in ISR context; the user context is passed
  * first. The callback must be short and ISR-safe and must defer task work.
  */
-typedef void (*DMA_Callback_t)(void *pUserContext, DMA_Handle_t *pDMAHandle, uint8_t Event);
+typedef void (*DMA_Callback_t)(void *user_context, DMA_Handle_t *dma_handle, uint8_t event);
 
 /*
  * Handle structure for a DMA stream
  */
 struct DMA_Handle_t
 {
-	DMA_StreamRegDef_t	*pStream; // Stream base address (S0-S7 of DMA1/DMA2)
-	DMA_RegDef_t *pDMAx; // DMA1 or DMA2 base address
-	DMA_InitConfig_t	DMA_InitConfig;
-	uint32_t StreamNumber; // Stream number 0-7
+	DMA_StreamRegDef_t	*stream; // Stream base address (S0-S7 of DMA1/DMA2)
+	DMA_RegDef_t *dma_regs; // DMA1 or DMA2 base address
+	DMA_Config_t	config;
+	uint32_t stream_number; // Stream number 0-7
 	DMA_Callback_t callback; // Optional per-handle event callback
 	void *user_context; // Opaque context passed to callback
 };
@@ -244,36 +244,36 @@ struct DMA_Handle_t
 /* Peripheral Clock setup */
 
 /*********************************************************************
- * @fn                DMA_PeriClockControl
+ * @fn                DMA_PeripheralClockControl
  *
  * @brief             Enables or disables the AHB1 clock of DMAx through the shared clock
  *                    helper, so DMA1 and DMA2 need no separate code path. One register write,
- *                    no polling. A thin wrapper over PeriClockControl through
- *                    PERIPH_CLOCK_CONTROL, so the clock table stays private to this driver.
+ *                    no polling. A thin wrapper over PeripheralClockControl through
+ *                    PERIPHERAL_CLOCK_CONTROL, so the clock table stays private to this driver.
  *
- * @param[in]         pDMAx: DMA1 or DMA2, NULL is rejected by PeriClockControl
- * @param[in]         EnorDi: ENABLE turns the clock on, DISABLE turns it off
+ * @param[in]         dma_regs: DMA1 or DMA2, NULL is rejected by PeripheralClockControl
+ * @param[in]         enable: ENABLE turns the clock on, DISABLE turns it off
  *
- * @return            STATUS_OK, STATUS_INVALID_PARAM when pDMAx is not DMA1/DMA2 or EnorDi is invalid
+ * @return            STATUS_OK, STATUS_INVALID_PARAM when dma_regs is not DMA1/DMA2 or enable is invalid
  */
-Status_t DMA_PeriClockControl(DMA_RegDef_t *pDMAx, uint8_t EnorDi);
+Status_t DMA_PeripheralClockControl(DMA_RegDef_t *dma_regs, uint8_t enable);
 
 /* Init and De-init */
 
-/* Interrupt handling */
+/* interrupt handling */
 
 /*********************************************************************
  * @fn                DMA_Init
  *
  * @brief             Validates the handle, enables the DMAx clock and hands the configuration
- *                    to DMA_Config. The handle must already carry pDMAx, pStream, StreamNumber
- *                    and DMA_InitConfig. Blocking for the register writes only.
+ *                    to DMA_Config. The handle must already carry dma_regs, stream, stream_number
+ *                    and config. Blocking for the register writes only.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t with the stream and its settings
+ * @param[in]         dma_handle: pointer to DMA_Handle_t with the stream and its settings
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM when a handle field is invalid
  */
-Status_t DMA_Init(DMA_Handle_t *pDMAHandle);
+Status_t DMA_Init(DMA_Handle_t *dma_handle);
 
 /*********************************************************************
  * @fn                DMA_DeInit
@@ -282,34 +282,34 @@ Status_t DMA_Init(DMA_Handle_t *pDMAHandle);
  *                    DMA_Stop, which also clears the stream flags, then zeroes CR, NDTR, PAR,
  *                    M0AR, M1AR and FCR.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t naming the stream to reset
+ * @param[in]         dma_handle: pointer to DMA_Handle_t naming the stream to reset
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM on invalid handle, STATUS_BUSY when
  *                    the stream cannot be stopped immediately, or STATUS_TIMEOUT
  */
-Status_t DMA_DeInit(DMA_Handle_t *pDMAHandle);
+Status_t DMA_DeInit(DMA_Handle_t *dma_handle);
 
 /* Configuration */
 
 /*********************************************************************
  * @fn                DMA_Config
  *
- * @brief             Clears CR and FCR, then writes every field of SxCR from DMA_InitConfig
+ * @brief             Clears CR and FCR, then writes every field of SxCR from config
  *                    (channel, bursts, priority, increments, sizes, direction, mode) and the four
  *                    interrupt enables (TC, HT, TE, DME), then FTH and DMDIS of SxFCR, and arms
- *                    FEIE when the FIFO is enabled, one ModifyField, PeriEnable or InsertBits
+ *                    FEIE when the FIFO is enabled, one ModifyField, PeripheralEnable or InsertBits
  *                    call per field. Refuses to program a stream that is still enabled.
  *
  * @Note              Memory-to-memory needs the FIFO enabled and circular mode off (RM0090), so a
  *                    configuration that asks for either is refused.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t with the stream and its settings
+ * @param[in]         dma_handle: pointer to DMA_Handle_t with the stream and its settings
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM on invalid handle/config,
  *                    STATUS_NOT_SUPPORTED for an unsupported memory-to-memory combination,
  *                    or STATUS_BUSY when the stream is still enabled
  */
-Status_t DMA_Config(DMA_Handle_t *pDMAHandle);
+Status_t DMA_Config(DMA_Handle_t *dma_handle);
 
 /* Transfer control */
 
@@ -320,15 +320,15 @@ Status_t DMA_Config(DMA_Handle_t *pDMAHandle);
  *                    then sets EN to start the transfer. The stream must be disabled, so a
  *                    transfer in flight has to be stopped with DMA_Stop first.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t naming the stream
- * @param[in]         SrcAddress: logical source address for the configured direction
- * @param[in]         DstAddress: logical destination address for the configured direction
- * @param[in]         DataLength: number of data items, 1 to 0xFFFF, stored in NDTR
+ * @param[in]         dma_handle: pointer to DMA_Handle_t naming the stream
+ * @param[in]         src_address: logical source address for the configured direction
+ * @param[in]         dst_address: logical destination address for the configured direction
+ * @param[in]         data_length: number of data items, 1 to 0xFFFF, stored in NDTR
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM on invalid handle/length,
  *                    STATUS_NOT_SUPPORTED on an invalid direction, STATUS_BUSY when enabled
  */
-Status_t DMA_Start(DMA_Handle_t *pDMAHandle, uint32_t SrcAddress, uint32_t DstAddress, uint32_t DataLength);
+Status_t DMA_Start(DMA_Handle_t *dma_handle, uint32_t src_address, uint32_t dst_address, uint32_t data_length);
 
 /*********************************************************************
  * @fn                DMA_Stop
@@ -337,12 +337,12 @@ Status_t DMA_Start(DMA_Handle_t *pDMAHandle, uint32_t SrcAddress, uint32_t DstAd
  *                    bounded by DMA_STREAM_DISABLE_TIMEOUT_LOOPS so a stuck stream cannot hang the
  *                    caller, then clears the stream flags.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t naming the stream to stop
+ * @param[in]         dma_handle: pointer to DMA_Handle_t naming the stream to stop
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM on invalid handle, STATUS_TIMEOUT when
  *                    the stream never reports disabled
  */
-Status_t DMA_Stop(DMA_Handle_t *pDMAHandle);
+Status_t DMA_Stop(DMA_Handle_t *dma_handle);
 
 /*********************************************************************
  * @fn                DMA_PeripheralTransfer
@@ -353,15 +353,15 @@ Status_t DMA_Stop(DMA_Handle_t *pDMAHandle);
  *                    cannot drift apart. Kept because a peripheral request reads better than a
  *                    generic source and destination pair at the call site.
  *
- * @param[in]         pDMAHandle: handle of the DMA stream to use
- * @param[in]         PeriphAddr: peripheral data register address (PAR)
- * @param[in]         MemAddr: memory buffer address (M0AR)
- * @param[in]         Length: number of data items to transfer
+ * @param[in]         dma_handle: handle of the DMA stream to use
+ * @param[in]         periph_addr: peripheral data register address (PAR)
+ * @param[in]         mem_addr: memory buffer address (M0AR)
+ * @param[in]         length: number of data items to transfer
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on invalid handle/length,
  *                    STATUS_NOT_SUPPORTED for memory-to-memory, STATUS_BUSY when enabled.
  */
-Status_t DMA_PeripheralTransfer(DMA_Handle_t *pDMAHandle, uint32_t PeriphAddr, uint32_t MemAddr, uint32_t Length);
+Status_t DMA_PeripheralTransfer(DMA_Handle_t *dma_handle, uint32_t periph_addr, uint32_t mem_addr, uint32_t length);
 
 /* Status / flag helpers */
 
@@ -374,7 +374,7 @@ Status_t DMA_PeripheralTransfer(DMA_Handle_t *pDMAHandle, uint32_t PeriphAddr, u
  *                    the three error flags all report through DMA_TransferErrorCallback.
  *                    Intended to be called from the stream IRQ handler.
  *
- * @param[in]         pDMAHandle: pointer to DMA_Handle_t naming the stream
+ * @param[in]         dma_handle: pointer to DMA_Handle_t naming the stream
  *
  * @return            None
  *
@@ -382,7 +382,7 @@ Status_t DMA_PeripheralTransfer(DMA_Handle_t *pDMAHandle, uint32_t PeriphAddr, u
  *                    Every armed flag has a branch here, so no unserviced error can hold the IRQ
  *                    line.
  */
-void DMA_IRQHandling(DMA_Handle_t *pDMAHandle);
+void DMA_IRQHandling(DMA_Handle_t *dma_handle);
 
 /* Weak callback - application overrides this */
 
@@ -393,11 +393,11 @@ void DMA_IRQHandling(DMA_Handle_t *pDMAHandle);
  *                    been cleared. The default body does nothing, the application overrides it
  *                    to move the next buffer or signal a task. Runs in interrupt context.
  *
- * @param[in]         pDMAHandle: pointer to the handle whose transfer finished
+ * @param[in]         dma_handle: pointer to the handle whose transfer finished
  *
  * @return            None
  */
-__weak void DMA_TransferCompleteCallback(DMA_Handle_t *pDMAHandle);
+__weak void DMA_TransferCompleteCallback(DMA_Handle_t *dma_handle);
 
 /*********************************************************************
  * @fn                DMA_TransferHalfCompleteCallback
@@ -406,11 +406,11 @@ __weak void DMA_TransferCompleteCallback(DMA_Handle_t *pDMAHandle);
  *                    been cleared. The default body does nothing, the application overrides it
  *                    to prepare the second half of a ping-pong buffer. Runs in interrupt context.
  *
- * @param[in]         pDMAHandle: pointer to the handle whose transfer reached halfway
+ * @param[in]         dma_handle: pointer to the handle whose transfer reached halfway
  *
  * @return            None
  */
-__weak void DMA_TransferHalfCompleteCallback(DMA_Handle_t *pDMAHandle);
+__weak void DMA_TransferHalfCompleteCallback(DMA_Handle_t *dma_handle);
 
 /*********************************************************************
  * @fn                DMA_TransferErrorCallback
@@ -419,11 +419,11 @@ __weak void DMA_TransferHalfCompleteCallback(DMA_Handle_t *pDMAHandle);
  *                    error flag has been cleared. The default body does nothing, the application
  *                    overrides it to abort or retry the transfer. Runs in interrupt context.
  *
- * @param[in]         pDMAHandle: pointer to the handle whose transfer failed
+ * @param[in]         dma_handle: pointer to the handle whose transfer failed
  *
  * @return            None
  */
-__weak void DMA_TransferErrorCallback(DMA_Handle_t *pDMAHandle);
+__weak void DMA_TransferErrorCallback(DMA_Handle_t *dma_handle);
 
 /*********************************************************************
  * @fn                DMA_RegisterCallback
@@ -432,14 +432,14 @@ __weak void DMA_TransferErrorCallback(DMA_Handle_t *pDMAHandle);
  *                    Pass NULL to fall back to the weak callbacks. The callback
  *                    runs in ISR context and must be short and ISR-safe.
  *
- * @param[in]         pDMAHandle: pointer to a valid initialized DMA handle
- * @param[in]         pCallback: callback, or NULL to use the weak callbacks
- * @param[in]         pUserContext: context passed first to pCallback
+ * @param[in]         dma_handle: pointer to a valid initialized DMA handle
+ * @param[in]         callback: callback, or NULL to use the weak callbacks
+ * @param[in]         user_context: context passed first to callback
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on an invalid handle
  */
-Status_t DMA_RegisterCallback(DMA_Handle_t *pDMAHandle, DMA_Callback_t pCallback,
-	void *pUserContext);
+Status_t DMA_RegisterCallback(DMA_Handle_t *dma_handle, DMA_Callback_t callback,
+	void *user_context);
 
 /*********************************************************************
  * @fn                DMA_GetFlagStatus
@@ -448,13 +448,13 @@ Status_t DMA_RegisterCallback(DMA_Handle_t *pDMAHandle, DMA_Callback_t pCallback
  *                    GetFlagStatus primitive. Streams 0-3 report in LISR, 4-7 in HISR. Read
  *                    only, it does not clear the flag.
  *
- * @param[in]         pDMAx: DMA1 or DMA2, NULL returns FLAG_RESET
- * @param[in]         StreamNumber: stream 0 to 7, a larger value returns FLAG_RESET
- * @param[in]         Flag: DMA_FLAG_* mask to test
+ * @param[in]         dma_regs: DMA1 or DMA2, NULL returns FLAG_RESET
+ * @param[in]         stream_number: stream 0 to 7, a larger value returns FLAG_RESET
+ * @param[in]         flag: DMA_FLAG_* mask to test
  *
  * @return            FLAG_SET when the flag is up, FLAG_RESET otherwise
  */
-uint8_t DMA_GetFlagStatus(DMA_RegDef_t *pDMAx, uint8_t StreamNumber, uint32_t Flag);
+uint8_t DMA_GetFlagStatus(DMA_RegDef_t *dma_regs, uint8_t stream_number, uint32_t flag);
 
 /*********************************************************************
  * @fn                DMA_ClearFlag
@@ -464,12 +464,12 @@ uint8_t DMA_GetFlagStatus(DMA_RegDef_t *pDMAx, uint8_t StreamNumber, uint32_t Fl
  *                    a bit written as 1 clears its flag and a bit written as 0 keeps it, so
  *                    ClearFlag (which writes 0 to clear) would leave every flag standing.
  *
- * @param[in]         pDMAx: DMA1 or DMA2, NULL is rejected
- * @param[in]         StreamNumber: stream 0 to 7, selects LIFCR or HIFCR
- * @param[in]         Flag: DMA_FLAG_* mask to clear, DMA_FLAG_ALL for the whole stream
+ * @param[in]         dma_regs: DMA1 or DMA2, NULL is rejected
+ * @param[in]         stream_number: stream 0 to 7, selects LIFCR or HIFCR
+ * @param[in]         flag: DMA_FLAG_* mask to clear, DMA_FLAG_ALL for the whole stream
  *
  * @return            STATUS_OK, STATUS_INVALID_PARAM on invalid instance, stream, or flag mask
  */
-Status_t DMA_ClearFlag(DMA_RegDef_t *pDMAx, uint8_t StreamNumber, uint32_t Flag);
+Status_t DMA_ClearFlag(DMA_RegDef_t *dma_regs, uint8_t stream_number, uint32_t flag);
 
 #endif /* INC_STM32F446XX_DMA_DRIVER_H_ */

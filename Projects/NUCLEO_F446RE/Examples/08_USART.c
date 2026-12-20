@@ -1,5 +1,5 @@
 /**
- * @file    08_USART.c
+ * @file    08_usart.c
  * @brief   USART polled transfer example for NUCLEO-F446RE.
  * @ingroup project_nucleo_f446re_examples
  */
@@ -31,7 +31,7 @@
 #define MSG_COUNT		4U
 
 // global shared variable between main code and ISR
-static uint8_t volatile g_button_pressed = 0;
+static uint8_t volatile sButtonPressed = 0;
 
 // debounce busy-wait: same iteration count as the 1000000/4 delay() of the other button demos
 #define BUTTON_DEBOUNCE_LOOPS		250000U
@@ -48,60 +48,60 @@ static void delay(void)
 	}
 }
 
-static USART_Handle_t USART1Handle;
+static USART_Handle_t sUsart1Handle;
 
 void EXTI15_10_IRQHandler(void);
 
 /* @brief Routes PA9/PA10 to the USART1 TX/RX alternate function 7. */
-static void USART1_GPIOInits(void)
+static void usart1_gpio_init(void)
 {
-	GPIO_Handle_t UsartPins;
+	GPIO_Handle_t usart_pins;
 
 	// TX: PA9, AF7. Push-pull output, no pull, so the idle line is driven high by the peripheral
-	UsartPins.pGPIOx = GPIOA;
-	UsartPins.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_ALTFN;
-	UsartPins.GPIO_PinConfig.GPIO_PinAltFunMode = 7;
-	UsartPins.GPIO_PinConfig.GPIO_PinOPType = GPIO_OP_TYPE_PP;
-	UsartPins.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_NO_PUPD;
-	UsartPins.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
+	usart_pins.gpio_port = GPIOA;
+	usart_pins.pin_config.mode = GPIO_MODE_ALTFN;
+	usart_pins.pin_config.alternate_function = 7;
+	usart_pins.pin_config.output_type = GPIO_OP_TYPE_PP;
+	usart_pins.pin_config.pull = GPIO_NO_PUPD;
+	usart_pins.pin_config.speed = GPIO_SPEED_FAST;
 
 	// TX: PA9
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_9;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_9;
+	(void)GPIO_Init(&usart_pins);
 
 	// RX: PA10, AF7
-	UsartPins.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_10;
-	(void)GPIO_Init(&UsartPins);
+	usart_pins.pin_config.pin_number = GPIO_PIN_NO_10;
+	(void)GPIO_Init(&usart_pins);
 }
 
 /* @brief Configures USART1 for 115200 8N1 with both engines on, leaving UE clear. */
-static void USART1_Inits(void)
+static void usart1_init(void)
 {
-	USART1Handle.pUSARTx = USART1;
-	USART1Handle.USART_Config.USART_Baud = USART_STD_BAUD_115200;
-	USART1Handle.USART_Config.USART_Mode = USART_MODE_TXRX;
-	USART1Handle.USART_Config.USART_NoOfStopBits = USART_STOPBITS_1;
-	USART1Handle.USART_Config.USART_WordLength = USART_WORDLEN_8BITS;
-	USART1Handle.USART_Config.USART_ParityControl = USART_PARITY_DISABLE;
-	USART1Handle.USART_Config.USART_HWFlowControl = USART_HW_FLOW_CTRL_NONE;
+	sUsart1Handle.usart_regs = USART1;
+	sUsart1Handle.config.baud = USART_STD_BAUD_115200;
+	sUsart1Handle.config.mode = USART_MODE_TXRX;
+	sUsart1Handle.config.stop_bits = USART_STOPBITS_1;
+	sUsart1Handle.config.word_length = USART_WORDLEN_8BITS;
+	sUsart1Handle.config.parity_control = USART_PARITY_DISABLE;
+	sUsart1Handle.config.hw_flow_control = USART_HW_FLOW_CTRL_NONE;
 
 	// USART_Init programs CR1/CR2/CR3 and BRR and reports a refused baud rate; this demo has
 	// nothing to fall back to, so the status is dropped on purpose
-	(void)USART_Init(&USART1Handle);
+	(void)USART_Init(&sUsart1Handle);
 }
 
-static void Button_GPIOInits(void)
+static void button_gpio_init(void)
 {
-	GPIO_Handle_t GpioBtn;
+	GPIO_Handle_t button_gpio;
 
 	// the onboard button on PC13 is the send signal: pulled up, so the press is a falling edge
-	GpioBtn.pGPIOx = GPIOC;
-	GpioBtn.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_13;
-	GpioBtn.GPIO_PinConfig.GPIO_PinMode = GPIO_MODE_IT_FT;
-	GpioBtn.GPIO_PinConfig.GPIO_PinSpeed = GPIO_SPEED_FAST;
-	GpioBtn.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_PU;
+	button_gpio.gpio_port = GPIOC;
+	button_gpio.pin_config.pin_number = GPIO_PIN_NO_13;
+	button_gpio.pin_config.mode = GPIO_MODE_IT_FT;
+	button_gpio.pin_config.speed = GPIO_SPEED_FAST;
+	button_gpio.pin_config.pull = GPIO_PIN_PU;
 
-	(void)GPIO_Init(&GpioBtn);
+	(void)GPIO_Init(&button_gpio);
 
 	// GPIO_Init maps PC13 onto EXTI line 13, so the falling edge raises the EXTI15_10 IRQ
 	(void)NVIC_IRQPriorityConfig(IRQ_NO_EXTI15_10, NVIC_IRQ_PRI15);
@@ -115,8 +115,8 @@ static void usart_send_line(const char *msg)
 
 	// both sends wait for TXE and TC under USART_TIMEOUT_LOOPS, so a dead line reports instead
 	// of hanging the demo
-	if ((USART_SendData(&USART1Handle, (uint8_t *)(uintptr_t)msg, len) != STATUS_OK) ||
-			(USART_SendData(&USART1Handle, (uint8_t *)"\r\n", 2U) != STATUS_OK))
+	if ((USART_SendData(&sUsart1Handle, (uint8_t *)(uintptr_t)msg, len) != STATUS_OK) ||
+			(USART_SendData(&sUsart1Handle, (uint8_t *)"\r\n", 2U) != STATUS_OK))
 	{
 		printf("usart1: transmit timed out\n");
 	}
@@ -137,13 +137,13 @@ int main(void)
 	uint8_t msg_index = 0U;
 
 	//1. the button raises EXTI15_10 on the falling edge, main only runs the send
-	Button_GPIOInits();
+	button_gpio_init();
 
 	//2. route PA9/PA10 to USART1 TX/RX
-	USART1_GPIOInits();
+	usart1_gpio_init();
 
 	//3. program CR1/CR2/CR3/BRR while UE is still clear
-	USART1_Inits();
+	usart1_init();
 
 	//4. set UE: the line can be driven from here on
 	(void)USART_PeripheralControl(USART1, ENABLE);
@@ -161,7 +161,7 @@ int main(void)
 	while (1)
 	{
 		//5. the ISR only raises the flag, the send runs here in thread context
-		if (g_button_pressed)
+		if (sButtonPressed)
 		{
 			//6. one press sends one message, the index walks the set in order
 			usart_send_line(messages[msg_index]);
@@ -169,7 +169,7 @@ int main(void)
 			//7. advance and wrap at the end of the message set
 			msg_index = (uint8_t)((msg_index + 1U) % MSG_COUNT);
 
-			g_button_pressed = 0;
+			sButtonPressed = 0;
 
 			//8. re-arm the interrupt: the ISR disables it, so one press sends one message
 			(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, ENABLE);
@@ -182,7 +182,7 @@ void EXTI15_10_IRQHandler(void)
 {
 	delay();	// wait until the button de-bouncing is over
 	GPIO_IRQHandling(GPIO_PIN_NO_13);	// clear the pending event from the exti line
-	g_button_pressed = 1;
+	sButtonPressed = 1;
 
 	// disable the interrupt: main runs the send and re-arms the interrupt afterwards
 	(void)NVIC_IRQInterruptConfig(IRQ_NO_EXTI15_10, DISABLE);

@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-/* The link includes the common driver for PeriEnable/ModifyField; this stub resolves its
+/* The link includes the common driver for PeripheralEnable/ModifyField; this stub resolves its
  * SysTick helper dependency without touching hardware. */
 uint32_t RCC_GetHCLKValue(void)
 {

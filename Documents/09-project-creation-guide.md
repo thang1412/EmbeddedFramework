@@ -412,7 +412,7 @@ with the baseline test selected as the application source:
 | CubeIDE single build configuration | GNU Tools for STM32 14.3.rel1 (GCC 14.3.1) | 0 errors, 0 warnings; ELF + HEX | text 8880, data 0, bss 1568 |
 | Keil NUCLEO_F446RE | ARM Compiler 6.14, DFP 2.14.0, microlib | 0 errors, 0 warnings; AXF + HEX | Code 16116, RO-data 1612, RW-data 0, ZI-data 1096 |
 
-The `08_USART` example was also built in both wrappers after the warning
+The `08_usart` example was also built in both wrappers after the warning
 cleanup: CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings. AC6 initially
 reported padding/conversion warnings that GCC does not enable; they were fixed
 in the driver code, not suppressed. The current build policy (D-033) aligns

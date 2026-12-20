@@ -27,7 +27,7 @@
 /*
  * @STM32F4_GPIO_PORT_ID_T
  * Portable port identity used by the BSP to refer to a GPIO port without
- * naming GPIOA..GPIOH. Values map one-to-one to the GPIO_ClockTable rows in
+ * naming GPIOA..GPIOH. Values map one-to-one to the sGpioClockTable rows in
  * the backend implementation.
  */
 typedef enum

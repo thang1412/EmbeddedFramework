@@ -25,7 +25,8 @@ Before reporting a code task as finished:
 - [ ] Relevant build/tests and documentation were updated in the same change.
 
 The formatter is `Tools/standards/fmt_c_style.py`. The automated checker lives
-at `Tools/standards/check_c_style.py`. Their default scope is all project-owned
+at `Tools/standards/check_c_style.py`; the naming checker lives at
+`Tools/standards/check_c_naming.py`. Their default scope is all project-owned
 `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`, `Projects/`, and
 `Tests/`, excluding third-party vendor files. Rules:
 
@@ -41,6 +42,16 @@ at `Tools/standards/check_c_style.py`. Their default scope is all project-owned
 | CST-08 | Inline comment shape (`// text` or `//N. text`) and owned `TODO(owner)` |
 | CST-09 | Numbered step comments `//N.` start at 1 and increment inside each function |
 | CST-10 | TAB column alignment follows `Tools/standards/fmt_c_style.py` |
+| NAM-01 | Project-owned C/H file names use lowercase snake_case; examples use `NN_<name>.c` |
+| NAM-02 | File-scope `static` variables use `s` + PascalCase |
+| NAM-03 | External global variables use `g` + PascalCase (exported `*_Ops` tables excepted) |
+| NAM-04 | Variables, parameters, struct fields, and function-local statics use lower_snake_case (no Hungarian prefixes) |
+| NAM-05 | Static/static-inline functions use lower_snake_case (public layer-prefixed inline APIs excepted) |
+
+The naming checker skips vendor paths from `Platform/THIRD_PARTY.md`, skips
+register-map field shapes in `stm32f446xx.h`, and accepts exported ops tables
+and public layer-prefixed static-inline APIs as documented exceptions. Use
+`python Tools/standards/check_c_naming.py --list-rules` for the rule summary.
 
 Run:
 
@@ -48,6 +59,7 @@ Run:
 python Tools/standards/fmt_c_style.py --write
 python Tools/standards/check_c_style.py --fix
 uv run python Tools/standards/check_c_style.py
+python Tools/standards/check_c_naming.py
 python -m unittest discover -s Tools/standards -p "test_*.py"
 ```
 

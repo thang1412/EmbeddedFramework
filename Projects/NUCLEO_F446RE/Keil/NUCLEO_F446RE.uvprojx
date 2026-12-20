@@ -394,9 +394,9 @@
           <GroupName>Examples</GroupName>
           <Files>
             <File>
-              <FileName>01_LedToggle.c</FileName>
+              <FileName>01_led_toggle.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\01_LedToggle.c</FilePath>
+              <FilePath>..\Examples\01_led_toggle.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -450,9 +450,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>02_PinRead.c</FileName>
+              <FileName>02_pin_read.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\02_PinRead.c</FilePath>
+              <FilePath>..\Examples\02_pin_read.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -506,9 +506,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>03_ISR.c</FileName>
+              <FileName>03_isr.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\03_ISR.c</FilePath>
+              <FilePath>..\Examples\03_isr.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -562,9 +562,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>04_SPI.c</FileName>
+              <FileName>04_spi.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\04_SPI.c</FilePath>
+              <FilePath>..\Examples\04_spi.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -618,9 +618,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>05_I2C.c</FileName>
+              <FileName>05_i2c.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\05_I2C.c</FilePath>
+              <FilePath>..\Examples\05_i2c.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -674,9 +674,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>06_I2C-IRQ.c</FileName>
+              <FileName>06_i2c_irq.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\06_I2C-IRQ.c</FilePath>
+              <FilePath>..\Examples\06_i2c_irq.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -730,9 +730,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>07_I2C-Slave.c</FileName>
+              <FileName>07_i2c_slave.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\07_I2C-Slave.c</FilePath>
+              <FilePath>..\Examples\07_i2c_slave.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -786,9 +786,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>08_USART.c</FileName>
+              <FileName>08_usart.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\08_USART.c</FilePath>
+              <FilePath>..\Examples\08_usart.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -842,9 +842,9 @@
               </FileOption>
             </File>
             <File>
-              <FileName>09_USART-IRQ.c</FileName>
+              <FileName>09_usart_irq.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Examples\09_USART-IRQ.c</FilePath>
+              <FilePath>..\Examples\09_usart_irq.c</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>

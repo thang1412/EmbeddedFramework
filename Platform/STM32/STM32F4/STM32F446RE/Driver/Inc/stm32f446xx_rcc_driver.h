@@ -69,7 +69,7 @@
  *                    does not become ready. When disabling, clears HSEON and waits for
  *                    HSERDY to clear within the same bound.
  *
- * @param[in]         EnorDi: ENABLE starts HSE, DISABLE stops it
+ * @param[in]         enable: ENABLE starts HSE, DISABLE stops it
  *
  * @return            STATUS_OK on success, STATUS_TIMEOUT if HSERDY does not assert or
  *                    clear within RCC_HSE_READY_POLL_LIMIT poll iterations.
@@ -77,7 +77,7 @@
  * @Note              Blocking, task context. HSEBYP must be configured before enabling HSE
  *                    when an external clock drives OSC_IN.
  */
-Status_t RCC_HSEConfig(uint8_t EnorDi);
+Status_t RCC_HSEConfig(uint8_t enable);
 
 /*********************************************************************
  * @fn                RCC_HSEBypassConfig
@@ -86,14 +86,14 @@ Status_t RCC_HSEConfig(uint8_t EnorDi);
  *                    instead of starting the crystal oscillator. HSEBYP is writable only
  *                    while the HSE oscillator is disabled.
  *
- * @param[in]         EnorDi: ENABLE selects bypass mode, DISABLE selects oscillator mode
+ * @param[in]         enable: ENABLE selects bypass mode, DISABLE selects oscillator mode
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM if EnorDi is invalid,
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if enable is invalid,
  *                    STATUS_BUSY if HSE is still enabled.
  *
  * @Note              Blocking, task context. Call before RCC_HSEConfig(ENABLE).
  */
-Status_t RCC_HSEBypassConfig(uint8_t EnorDi);
+Status_t RCC_HSEBypassConfig(uint8_t enable);
 
 /*********************************************************************
  * @fn                RCC_LSEConfig
@@ -103,12 +103,12 @@ Status_t RCC_HSEBypassConfig(uint8_t EnorDi);
  *                    protection must be cleared (PWR->CR DBP) before calling this.
  *                    Blocking.
  *
- * @param[in]         EnorDi: ENABLE starts LSE, DISABLE stops it
+ * @param[in]         enable: ENABLE starts LSE, DISABLE stops it
  *
  * @return            STATUS_OK when enabled/disabled,
  *                    STATUS_TIMEOUT if LSERDY does not set in time.
  */
-Status_t RCC_LSEConfig(uint8_t EnorDi);
+Status_t RCC_LSEConfig(uint8_t enable);
 
 /*********************************************************************
  * @fn                RCC_LSIConfig
@@ -116,12 +116,12 @@ Status_t RCC_LSEConfig(uint8_t EnorDi);
  * @brief             Enables or disables the LSI oscillator in RCC_CSR. When enabling,
  *                    polls LSIRDY with a bounded timeout. Blocking.
  *
- * @param[in]         EnorDi: ENABLE starts LSI, DISABLE stops it
+ * @param[in]         enable: ENABLE starts LSI, DISABLE stops it
  *
  * @return            STATUS_OK when enabled/disabled,
  *                    STATUS_TIMEOUT if LSIRDY does not set in time.
  */
-Status_t RCC_LSIConfig(uint8_t EnorDi);
+Status_t RCC_LSIConfig(uint8_t enable);
 
 /* Clock Security System (CSS) */
 /*********************************************************************
@@ -160,7 +160,7 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
 /*********************************************************************
  * @fn                RCC_PLLConfig
  *
- * @brief             Configures the PLL: source (HSI/HSE), PLLM, PLLN, PLLP.
+ * @brief             Configures the PLL: source (HSI/HSE), pll_m, pll_n, pll_p.
  *                    Every input is range-checked first, including the VCO input,
  *                    VCO output, and SYSCLK limits; on an invalid argument nothing is
  *                    programmed and STATUS_INVALID_PARAM is returned. Each field is written on
@@ -168,10 +168,10 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  *                    value they already hold. Does not enable the PLL; call RCC_PLLCmd
  *                    afterwards.
  *
- * @param[in]         PLLSRC: 0 = HSI, 1 = HSE
- * @param[in]         PLLM: division factor 2..63
- * @param[in]         PLLN: multiplication factor 50..432
- * @param[in]         PLLP: division factor 2, 4, 6, 8
+ * @param[in]         pll_source: 0 = HSI, 1 = HSE
+ * @param[in]         pll_m: division factor 2..63
+ * @param[in]         pll_n: multiplication factor 50..432
+ * @param[in]         pll_p: division factor 2, 4, 6, 8
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM if any argument is out
  *                    of range or the VCO/SYSCLK frequencies exceed the STM32F446 limits,
@@ -181,7 +181,7 @@ uint8_t RCC_GetClockSecuritySystemFlag(void);
  *                    (RCC_PLLCmd(DISABLE)) before this call; the driver rejects the call
  *                    while PLLON is set.
  */
-Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PLLP);
+Status_t RCC_PLLConfig(uint8_t pll_source, uint32_t pll_m, uint32_t pll_n, uint32_t pll_p);
 
 /*********************************************************************
  * @fn                RCC_PLLQConfig
@@ -190,14 +190,14 @@ Status_t RCC_PLLConfig(uint8_t PLLSRC, uint32_t PLLM, uint32_t PLLN, uint32_t PL
  *                    (USB OTG FS, SDIO, RNG). The PLL must be disabled while PLLCFGR is
  *                    written.
  *
- * @param[in]         PLLQ: division factor 2..15
+ * @param[in]         pll_q: division factor 2..15
  *
- * @return            STATUS_OK on success, STATUS_INVALID_PARAM if PLLQ is out of range,
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM if pll_q is out of range,
  *                    STATUS_BUSY if the PLL is running.
  *
  * @Note              Blocking, task context. Call with RCC_PLLConfig before RCC_PLLCmd.
  */
-Status_t RCC_PLLQConfig(uint32_t PLLQ);
+Status_t RCC_PLLQConfig(uint32_t pll_q);
 
 /*********************************************************************
  * @fn                RCC_PLLCmd
@@ -207,12 +207,12 @@ Status_t RCC_PLLQConfig(uint32_t PLLQ);
  *                    lock. When disabling, clears PLLON and waits for PLLRDY to clear
  *                    within the same bound.
  *
- * @param[in]         EnorDi: ENABLE starts PLL, DISABLE stops it
+ * @param[in]         enable: ENABLE starts PLL, DISABLE stops it
  *
  * @return            STATUS_OK on success, STATUS_TIMEOUT if PLLRDY does not assert or
  *                    clear within RCC_PLL_READY_POLL_LIMIT poll iterations.
  */
-Status_t RCC_PLLCmd(uint8_t EnorDi);
+Status_t RCC_PLLCmd(uint8_t enable);
 
 /* System clock */
 /*********************************************************************
@@ -224,14 +224,14 @@ Status_t RCC_PLLCmd(uint8_t EnorDi);
  *                    SWS does not reflect the requested source within
  *                    RCC_CLOCK_SWITCH_POLL_LIMIT poll iterations.
  *
- * @param[in]         ClockSrc: one of RCC_SYSCLK_SOURCE_HSI, RCC_SYSCLK_SOURCE_HSE,
+ * @param[in]         clock_src: one of RCC_SYSCLK_SOURCE_HSI, RCC_SYSCLK_SOURCE_HSE,
  *                    RCC_SYSCLK_SOURCE_PLL
  *
  * @return            STATUS_OK when SWS matches the requested source,
  *                    STATUS_TIMEOUT if the switch does not complete in time,
- *                    STATUS_INVALID_PARAM if ClockSrc is not a valid source.
+ *                    STATUS_INVALID_PARAM if clock_src is not a valid source.
  */
-Status_t RCC_SysClkConfig(uint8_t ClockSrc);
+Status_t RCC_SysClkConfig(uint8_t clock_src);
 
 /* MCO (Microcontroller Clock Output) */
 /*********************************************************************
@@ -240,8 +240,8 @@ Status_t RCC_SysClkConfig(uint8_t ClockSrc);
  * @brief             Configures MCO1 (output on PA8): programs the MCO1 source and prescaler
  *                    fields of RCC_CFGR. Blocking, no interrupt involvement.
  *
- * @param[in]         Source: one of RCC_MCO1SOURCE_HSI / _LSE / _HSE / _PLL
- * @param[in]         Prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
+ * @param[in]         source: one of RCC_MCO1SOURCE_HSI / _LSE / _HSE / _PLL
+ * @param[in]         prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a bad source or prescaler.
  *
@@ -249,7 +249,7 @@ Status_t RCC_SysClkConfig(uint8_t ClockSrc);
  *                    function mode (GPIO_MODE_ALTFN, AF0 for MCO1) through the GPIO driver,
  *                    and start the selected source before the clock appears on the pin.
  */
-Status_t RCC_MCO1Config(uint8_t Source, uint8_t Prescaler);
+Status_t RCC_MCO1Config(uint8_t source, uint8_t prescaler);
 
 /*********************************************************************
  * @fn                RCC_MCO1Disable
@@ -267,8 +267,8 @@ Status_t RCC_MCO1Disable(void);
  * @brief             Configures MCO2 (output on PC9): programs the MCO2 source and prescaler
  *                    fields of RCC_CFGR. Blocking, no interrupt involvement.
  *
- * @param[in]         Source: one of RCC_MCO2SOURCE_SYSCLK / _PLLI2S / _HSE / _PLL
- * @param[in]         Prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
+ * @param[in]         source: one of RCC_MCO2SOURCE_SYSCLK / _PLLI2S / _HSE / _PLL
+ * @param[in]         prescaler: one of RCC_MCO_PRE_DIV1 .. _DIV5
  *
  * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a bad source or prescaler.
  *
@@ -276,7 +276,7 @@ Status_t RCC_MCO1Disable(void);
  *                    function mode (GPIO_MODE_ALTFN, AF0 for MCO2) through the GPIO driver,
  *                    and start the selected source before the clock appears on the pin.
  */
-Status_t RCC_MCO2Config(uint8_t Source, uint8_t Prescaler);
+Status_t RCC_MCO2Config(uint8_t source, uint8_t prescaler);
 
 /*********************************************************************
  * @fn                RCC_MCO2Disable
@@ -294,7 +294,7 @@ Status_t RCC_MCO2Disable(void);
  *
  * @brief             Reads RCC_CFGR and RCC_PLLCFGR and returns the frequency of the system
  *                    clock in Hz: SWS names the source that is actually running, and on the
- *                    PLL branch PLLM, PLLN and PLLP are applied to it. Blocking, no
+ *                    PLL branch pll_m, pll_n and pll_p are applied to it. Blocking, no
  *                    interrupt involvement.
  *
  * @return            System clock frequency in Hz

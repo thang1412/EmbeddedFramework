@@ -215,7 +215,7 @@ class SelectActiveSourceTests(unittest.TestCase):
             root, _, uvprojx = create_fixture(Path(tmp))
             original = uvprojx.read_bytes()
             text = original.decode("utf-8")
-            example_block = keil_file_block(text, "01_LedToggle.c")
+            example_block = keil_file_block(text, "01_led_toggle.c")
             option_match = re.search(r"\r?\n[ \t]*<FileOption>.*?</FileOption>", example_block, re.S)
             self.assertIsNotNone(option_match)
             option = option_match.group(0).replace("\r\n", "\n").replace("\r", "\n")

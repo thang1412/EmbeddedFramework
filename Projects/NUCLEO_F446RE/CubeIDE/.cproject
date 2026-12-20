@@ -99,7 +99,7 @@
 						<entry excluding="test_baseline.c|test_gpio.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Tests/Integration/NUCLEO_F446RE"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BSP/NUCLEO_F446RE"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Framework/Src/dev"/>
-						<entry excluding="01_LedToggle.c|02_PinRead.c|03_ISR.c|04_SPI.c|05_I2C.c|06_I2C-IRQ.c|07_I2C-Slave.c|08_USART.c|09_USART-IRQ.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Examples"/>
+						<entry excluding="01_led_toggle.c|02_pin_read.c|03_isr.c|04_spi.c|05_i2c.c|06_i2c_irq.c|07_i2c_slave.c|08_usart.c|09_usart_irq.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Examples"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Src"/>
 		</sourceEntries>
 				</configuration>

@@ -55,7 +55,7 @@ static int test_modify_field(void)
 	uint32_t reg = 0xA5A5A5A5U;
 
 	if (ModifyField(NULL, 0U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField null");
-	if (ModifyField(&reg, 32U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField pos 32");
+	if (ModifyField(&reg, 32U, 1U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField bit_pos 32");
 	if (ModifyField(&reg, 30U, 4U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField overflow");
 	if (ModifyField(&reg, 0U, 0U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField width 0");
 	if (ModifyField(&reg, 0U, 33U, 0U) != STATUS_INVALID_PARAM) return fail("ModifyField width 33");
@@ -92,34 +92,34 @@ static int test_peripheral_helpers(void)
 	uint32_t periph = 0U;
 	uint32_t enr = 0U;
 	uint32_t rstr = 0U;
-	const PeriClock_t table[] =
+	const PeripheralClock_t table[] =
 	{
 		{ &periph, &enr, &rstr, 3U, 5U },
 	};
-	const PeriClock_t bad_table[] =
+	const PeripheralClock_t bad_table[] =
 	{
 		{ &periph, &enr, &rstr, 32U, 5U },
 	};
 
-	if (PeriClockControl(NULL, 1U, &periph, ENABLE) != STATUS_INVALID_PARAM)
-		return fail("PeriClockControl null table");
-	if (PeriClockControl(table, 1U, NULL, ENABLE) != STATUS_INVALID_PARAM)
-		return fail("PeriClockControl null periph");
-	if (PeriClockControl(table, 1U, &periph, 2U) != STATUS_INVALID_PARAM)
-		return fail("PeriClockControl bad EnorDi");
-	if (PeriClockControl(table, 1U, &periph, ENABLE) != STATUS_OK) return fail("clock enable");
+	if (PeripheralClockControl(NULL, 1U, &periph, ENABLE) != STATUS_INVALID_PARAM)
+		return fail("PeripheralClockControl null table");
+	if (PeripheralClockControl(table, 1U, NULL, ENABLE) != STATUS_INVALID_PARAM)
+		return fail("PeripheralClockControl null periph");
+	if (PeripheralClockControl(table, 1U, &periph, 2U) != STATUS_INVALID_PARAM)
+		return fail("PeripheralClockControl bad enable");
+	if (PeripheralClockControl(table, 1U, &periph, ENABLE) != STATUS_OK) return fail("clock enable");
 	if (enr != (1U << 3)) return fail("clock enable bit");
-	if (PeriIsClockEnabled(table, 1U, &periph) != 1U) return fail("clock is enabled");
-	if (PeriClockControl(table, 1U, &periph, DISABLE) != STATUS_OK) return fail("clock disable");
+	if (PeripheralIsClockEnabled(table, 1U, &periph) != 1U) return fail("clock is enabled");
+	if (PeripheralClockControl(table, 1U, &periph, DISABLE) != STATUS_OK) return fail("clock disable");
 	if (enr != 0U) return fail("clock disable bit");
-	if (PeriIsClockEnabled(table, 1U, &periph) != 0U) return fail("clock is disabled");
-	if (PeriClockControl(table, 1U, (const void *)0x1234U, ENABLE) != STATUS_INVALID_PARAM)
+	if (PeripheralIsClockEnabled(table, 1U, &periph) != 0U) return fail("clock is disabled");
+	if (PeripheralClockControl(table, 1U, (const void *)0x1234U, ENABLE) != STATUS_INVALID_PARAM)
 		return fail("clock unknown instance");
-	if (PeriClockControl(bad_table, 1U, &periph, ENABLE) != STATUS_ERROR)
+	if (PeripheralClockControl(bad_table, 1U, &periph, ENABLE) != STATUS_ERROR)
 		return fail("clock bad table position");
-	if (PeriReset(table, 1U, &periph) != STATUS_OK) return fail("reset ok");
+	if (PeripheralReset(table, 1U, &periph) != STATUS_OK) return fail("reset ok");
 	if (rstr != 0U) return fail("reset leaves bit released");
-	if (PeriReset(NULL, 1U, &periph) != STATUS_INVALID_PARAM) return fail("reset null");
+	if (PeripheralReset(NULL, 1U, &periph) != STATUS_INVALID_PARAM) return fail("reset null");
 	return 0;
 }
 
@@ -127,19 +127,19 @@ static int test_enable_helpers(void)
 {
 	uint32_t reg = 0U;
 
-	if (PeriEnable(NULL, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable null");
-	if (PeriEnable(&reg, 32U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriEnable pos 32");
-	if (PeriEnable(&reg, 1U, 2U) != STATUS_INVALID_PARAM) return fail("PeriEnable bad EnorDi");
-	if (PeriEnable(&reg, 1U, ENABLE) != STATUS_OK) return fail("PeriEnable ok");
-	if (reg != 0x02U) return fail("PeriEnable bit");
-	if (PeriEnable(&reg, 1U, DISABLE) != STATUS_OK) return fail("PeriEnable disable");
-	if (reg != 0U) return fail("PeriEnable clear");
-	if (PeriControlMask(NULL, 1U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriControlMask null");
-	if (PeriControlMask(&reg, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeriControlMask zero");
-	if (PeriControlMask(&reg, 0x03U, ENABLE) != STATUS_OK) return fail("PeriControlMask ok");
-	if (reg != 0x03U) return fail("PeriControlMask value");
-	if (PeriControlMask(&reg, 0x03U, DISABLE) != STATUS_OK) return fail("PeriControlMask disable");
-	if (reg != 0U) return fail("PeriControlMask clear");
+	if (PeripheralEnable(NULL, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeripheralEnable null");
+	if (PeripheralEnable(&reg, 32U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeripheralEnable bit_pos 32");
+	if (PeripheralEnable(&reg, 1U, 2U) != STATUS_INVALID_PARAM) return fail("PeripheralEnable bad enable");
+	if (PeripheralEnable(&reg, 1U, ENABLE) != STATUS_OK) return fail("PeripheralEnable ok");
+	if (reg != 0x02U) return fail("PeripheralEnable bit");
+	if (PeripheralEnable(&reg, 1U, DISABLE) != STATUS_OK) return fail("PeripheralEnable disable");
+	if (reg != 0U) return fail("PeripheralEnable clear");
+	if (PeripheralControlMask(NULL, 1U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeripheralControlMask null");
+	if (PeripheralControlMask(&reg, 0U, ENABLE) != STATUS_INVALID_PARAM) return fail("PeripheralControlMask zero");
+	if (PeripheralControlMask(&reg, 0x03U, ENABLE) != STATUS_OK) return fail("PeripheralControlMask ok");
+	if (reg != 0x03U) return fail("PeripheralControlMask value");
+	if (PeripheralControlMask(&reg, 0x03U, DISABLE) != STATUS_OK) return fail("PeripheralControlMask disable");
+	if (reg != 0U) return fail("PeripheralControlMask clear");
 	return 0;
 }
 

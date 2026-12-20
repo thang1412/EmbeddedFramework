@@ -40,7 +40,7 @@ int main(void)
 
 	/* 45 MHz / 115200: USARTDIV=24.4140625 -> BRR=0x187. */
 	if (check_brr(45000000U, 115200U, 0U, 0x0187U) != 0) return 1;
-	/* OVER8: USARTDIV=48.828125 -> BRR=0x307. */
+	/* over8: USARTDIV=48.828125 -> BRR=0x307. */
 	if (check_brr(45000000U, 115200U, 1U, 0x0307U) != 0) return 2;
 	/* 45 MHz / 1 MHz: mantissa 2, fraction rounds to 13 -> BRR=0x02D. */
 	if (check_brr(45000000U, 1000000U, 0U, 0x002DU) != 0) return 3;

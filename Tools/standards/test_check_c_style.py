@@ -61,6 +61,10 @@ def lines_for(path: Path, text: str, rule: str) -> list[int]:
     return [e[1] for e in checker.check_source(path, text.encode("utf-8")) if e[0] == rule]
 
 
+def api_header(body: str) -> str:
+    return header_source().replace("#endif /* SAMPLE_H */\n", body + "\n#endif /* SAMPLE_H */\n")
+
+
 class CheckerTests(unittest.TestCase):
     def test_valid_header_passes(self) -> None:
         self.assertEqual(checker.check_source(Path("sample.h"), header_source().encode()), [])
@@ -259,6 +263,567 @@ class CheckerTests(unittest.TestCase):
         path = ROOT / "Platform" / "Common" / "Runtime" / "GCC" / "Newlib" / "syscalls.c"
         self.assertEqual(checker.check_source(path, b"not valid c\r\n"), [])
 
+    def test_cst11_valid_control_braces_allman(self) -> None:
+        text = source_file() + (
+            "\nint sample_ctrl(int value)\n"
+            "{\n"
+            "\tif (value > 0)\n"
+            "\t{\n"
+            "\t\treturn 1;\n"
+            "\t}\n"
+            "\telse if (value < 0)\n"
+            "\t{\n"
+            "\t\treturn -1;\n"
+            "\t}\n"
+            "\n"
+            "\tfor (int i = 0; i < value; i++)\n"
+            "\t{\n"
+            "\t\tvalue += i;\n"
+            "\t}\n"
+            "\n"
+            "\twhile (value > 100)\n"
+            "\t{\n"
+            "\t\tvalue--;\n"
+            "\t}\n"
+            "\n"
+            "\tdo\n"
+            "\t{\n"
+            "\t\tvalue++;\n"
+            "\t}\n"
+            "\twhile (value < 0);\n"
+            "\n"
+            "\tswitch (value)\n"
+            "\t{\n"
+            "\t\tcase 0:\n"
+            "\t\t\treturn 0;\n"
+            "\t\tdefault:\n"
+            "\t\t\tbreak;\n"
+            "\t}\n"
+            "\n"
+            "\treturn value;\n"
+            "}\n"
+        )
+        self.assertEqual(checker.check_source(Path("sample.c"), text.encode()), [])
+
+    def test_cst11_requires_braces_for_control_bodies(self) -> None:
+        bodies = {
+            "if": "\tif (value > 0) value = 1;\n",
+            "else": "\tif (value > 0)\n\t{\n\t\tvalue = 1;\n\t}\n\telse\n\t\tvalue = 2;\n",
+            "for": "\tfor (int i = 0; i < 3; i++) value++;\n",
+            "while": "\twhile (value > 0) value--;\n",
+            "switch": "\tswitch (value) value = 1;\n",
+            "do": "\tdo value++; while (value < 0);\n",
+        }
+        for keyword, body in bodies.items():
+            text = source_file() + (
+                "\nvoid sample_fn(int value)\n"
+                "{\n"
+                + body +
+                "}\n"
+            )
+            self.assertTrue(has_rule(Path("sample.c"), text, "CST-11"), keyword)
+
+    def test_cst11_allman_opening_brace_required(self) -> None:
+        function_same_line = source_file() + (
+            "\nvoid sample_fn(int value) {\n"
+            "\t(void)value;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), function_same_line, "CST-11"))
+        comparison_same_line = source_file() + (
+            "\nvoid sample_fn(int value)\n"
+            "{\n"
+            "\tif (value == 1) {\n"
+            "\t\t(void)value;\n"
+            "\t}\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), comparison_same_line, "CST-11"))
+        struct_same_line = source_file() + "\nstruct sample { int value; };\n"
+        self.assertTrue(has_rule(Path("sample.c"), struct_same_line, "CST-11"))
+
+    def test_cst11_initializer_and_compound_literal_braces_allowed(self) -> None:
+        text = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\tstatic const int values[] = { 1, 2 };\n"
+            "\tstruct sample pair = (struct sample){ 1 };\n"
+            "\t(void)values;\n"
+            "\t(void)pair;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), text, "CST-11"))
+
+    def test_cst12_one_statement_and_declaration_per_line(self) -> None:
+        text = source_file() + (
+            "\nint sample_fn(void)\n"
+            "{\n"
+            "\tint a = 0;\n"
+            "\ta = 1; a = 2;\n"
+            "\tint b = 0, c = 1;\n"
+            "\treturn a + b + c;\n"
+            "}\n"
+        )
+        errors = checker.check_source(Path("sample.c"), text.encode())
+        messages = [e[2] for e in errors if e[0] == "CST-12"]
+        self.assertIn("one statement per line", messages)
+        self.assertIn("one declaration per line", messages)
+
+    def test_cst12_for_headers_exempt_from_one_statement_rule(self) -> None:
+        text = source_file() + (
+            "\nint sample_fn(void)\n"
+            "{\n"
+            "\tint total = 0;\n"
+            "\n"
+            "\tfor (int i = 0;\n"
+            "\t\t\ti < 3;\n"
+            "\t\t\ti++)\n"
+            "\t{\n"
+            "\t\ttotal += i;\n"
+            "\t}\n"
+            "\n"
+            "\treturn total;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), text, "CST-12"))
+
+    def test_cst12_pointer_star_binds_to_name(self) -> None:
+        bad = source_file() + (
+            "\nvoid sample_fn(uint32_t *value, uint32_t* other, void * context)\n"
+            "{\n"
+            "\t(void)value;\n"
+            "\t(void)other;\n"
+            "\t(void)context;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), bad, "CST-12"))
+        good = source_file() + (
+            "\nvoid sample_fn(uint32_t *value, uint32_t\t*other)\n"
+            "{\n"
+            "\t(void)value;\n"
+            "\t(void)other;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), good, "CST-12"))
+
+    def test_cst12_cast_spacing(self) -> None:
+        bad = source_file() + (
+            "\nuint32_t sample_fn(uint32_t value)\n"
+            "{\n"
+            "\treturn (uint32_t) value;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), bad, "CST-12"))
+        consecutive_bad = source_file() + (
+            "\nconst char *sample_fn(void)\n"
+            "{\n"
+            "\treturn (const char *)(uintptr_t) 0U;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), consecutive_bad, "CST-12"))
+        good = source_file() + (
+            "\nuint32_t sample_fn(uint32_t value)\n"
+            "{\n"
+            "\tconst char *line = (const char *)(uintptr_t)\"\\r\\n\";\n"
+            "\tconst char *text = \"(uint32_t) value\";\n"
+            "\t(void)line;\n"
+            "\t(void)text;\n"
+            "\treturn (uint32_t)value;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), good, "CST-12"))
+
+    def test_cst12_operator_spacing(self) -> None:
+        bad_bodies = {
+            "assign": "\tvalue=1;\n",
+            "compound": "\tvalue +=1;\n",
+            "compare": "\tif (value==1)\n\t{\n\t\tvalue = 2;\n\t}\n",
+            "logical": "\tif ((value > 0)&&(value < 10))\n\t{\n\t\tvalue = 2;\n\t}\n",
+            "add": "\tvalue = value+1;\n",
+            "bitwise": "\tvalue = value &1;\n",
+            "divide": "\tvalue = value /1;\n",
+            "multiply": "\tvalue = value*2;\n",
+            "multiply uppercase": "\tvalue = AB*2;\n",
+            "sizeof multiply": "\tvalue = (int)sizeof(uint32_t)*2;\n",
+        }
+        for name, body in bad_bodies.items():
+            text = source_file() + (
+                "\nint sample_fn(int value)\n"
+                "{\n"
+                + body +
+                "\treturn value;\n"
+                "}\n"
+            )
+            self.assertTrue(has_rule(Path("sample.c"), text, "CST-12"), name)
+
+        good = source_file() + (
+            "\nint sample_fn(int value, int *ptr)\n"
+            "{\n"
+            "\tint result;\n"
+            "\tbool flag = (value > 0);\n"
+            "\n"
+            "\tresult = -value;\n"
+            "\tresult = +value;\n"
+            "\tresult = *ptr;\n"
+            "\tresult = (value & 1) | (value ^ 2);\n"
+            "\tresult = value / 2;\n"
+            "\tresult = value % 2;\n"
+            "\tresult = value * 2;\n"
+            "\tresult += 1;\n"
+            "\tif ((value != 0) && (result < 10) && (result >= 0))\n"
+            "\t{\n"
+            "\t\tresult = value + 1;\n"
+            "\t}\n"
+            "\t*ptr = result;\n"
+            "\tif (flag && (ptr != NULL))\n"
+            "\t{\n"
+            "\t\treturn result;\n"
+            "\t}\n"
+            "\treturn result;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), good, "CST-12"))
+
+    def test_cst13_include_order_and_group_separation(self) -> None:
+        good = source_file().replace(
+            '#include "sample.h"',
+            '#include "sample.h"\n\n'
+            '#include <stdint.h>\n'
+            '#include <tgmath.h>\n\n'
+            '#include "common/common_status.h"\n\n'
+            '#include "stm32f4_hal_gpio.h"\n\n'
+            '#include <core_cm4.h>',
+        )
+        self.assertEqual(checker.check_source(Path("sample.c"), good.encode()), [])
+        wrong_order = source_file().replace(
+            '#include "sample.h"',
+            '#include "sample.h"\n\n#include "stm32f4_hal_gpio.h"\n\n#include <stdint.h>',
+        )
+        self.assertTrue(has_rule(Path("sample.c"), wrong_order, "CST-13"))
+        no_blank = source_file().replace(
+            '#include "sample.h"',
+            '#include "sample.h"\n#include <stdint.h>',
+        )
+        self.assertTrue(has_rule(Path("sample.c"), no_blank, "CST-13"))
+        path_header = source_file().replace(
+            '#include "sample.h"',
+            '#include "dev/sample.h"\n\n#include <stdint.h>',
+        )
+        self.assertFalse(has_rule(Path("sample.c"), path_header, "CST-13"))
+
+    def test_cst14_valid_public_header_docs(self) -> None:
+        body = (
+            "/**\n"
+            " * @brief Sample operation.\n"
+            " *\n"
+            " * @param[in]  value  Input value.\n"
+            " * @param[out] result Output result.\n"
+            " *\n"
+            " * @return Status code.\n"
+            " */\n"
+            "int sample_operation(int value, int *result);\n"
+            "\n"
+            "/**\n"
+            " * @brief Static inline helper.\n"
+            " *\n"
+            " * @param[in] value Input value.\n"
+            " *\n"
+            " * @return Doubled value.\n"
+            " */\n"
+            "static inline int sample_double(int value)\n"
+            "{\n"
+            "\treturn value * 2;\n"
+            "}\n"
+            "\n"
+            "/**\n"
+            " * @brief Bump a value in place.\n"
+            " *\n"
+            " * @param[in,out] value Value to bump.\n"
+            " */\n"
+            "void sample_bump(int *value);\n"
+            "\n"
+            "/**\n"
+            " * @brief Callback hook.\n"
+            " */\n"
+            "typedef void (*sample_callback_t)(int value);\n"
+        )
+        text = api_header(body)
+        self.assertEqual(checker.check_source(Path("sample.h"), text.encode()), [])
+
+    def test_cst14_missing_or_incomplete_doc_blocks(self) -> None:
+        cases = {
+            "missing block": "int sample_value(void);\n",
+            "plain block": "/* @brief Not Doxygen. */\nint sample_value(void);\n",
+            "missing brief": "/**\n * @return Value.\n */\nint sample_value(void);\n",
+            "missing param": (
+                "/**\n"
+                " * @brief Add two values.\n"
+                " *\n"
+                " * @param[in] left Left value.\n"
+                " *\n"
+                " * @return Sum.\n"
+                " */\n"
+                "int sample_add(int left, int right);\n"
+            ),
+            "unknown param": (
+                "/**\n"
+                " * @brief Add two values.\n"
+                " *\n"
+                " * @param[in] left Left value.\n"
+                " * @param[in] other Unknown value.\n"
+                " *\n"
+                " * @return Sum.\n"
+                " */\n"
+                "int sample_add(int left, int right);\n"
+            ),
+            "missing return": (
+                "/**\n"
+                " * @brief Read value.\n"
+                " *\n"
+                " * @param[in] value Input value.\n"
+                " */\n"
+                "int sample_value(int value);\n"
+            ),
+            "pointer return": (
+                "/**\n"
+                " * @brief Get pointer.\n"
+                " *\n"
+                " * @param[in] value Input value.\n"
+                " */\n"
+                "void *sample_ptr(int value);\n"
+            ),
+            "inline missing": (
+                "static inline int sample_double(int value)\n"
+                "{\n"
+                "\treturn value * 2;\n"
+                "}\n"
+            ),
+        }
+        for name, body in cases.items():
+            text = api_header(body)
+            self.assertTrue(has_rule(Path("sample.h"), text, "CST-14"), name)
+
+    def test_cst14_void_function_without_return_tag_is_valid(self) -> None:
+        body = (
+            "/**\n"
+            " * @brief Reset a value.\n"
+            " *\n"
+            " * @param[in] value New value.\n"
+            " */\n"
+            "void sample_reset(int value);\n"
+        )
+        self.assertFalse(has_rule(Path("sample.h"), api_header(body), "CST-14"))
+
+    def test_cst14_function_pointer_typedef_skipped(self) -> None:
+        body = "typedef void (*sample_callback_t)(int value);\n"
+        self.assertFalse(has_rule(Path("sample.h"), api_header(body), "CST-14"))
+
+    def test_cst15_header_static_variables_rejected(self) -> None:
+        body = "static int sample_state;\n"
+        self.assertTrue(has_rule(Path("sample.h"), api_header(body), "CST-15"))
+
+    def test_cst15_blank_line_after_open_brace_rejected(self) -> None:
+        text = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\n"
+            "\t(void)0;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), text, "CST-15"))
+
+    def test_cst15_blank_line_before_close_brace_rejected(self) -> None:
+        function = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\t(void)0;\n"
+            "\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), function, "CST-15"))
+        struct = source_file() + (
+            "\ntypedef struct\n"
+            "{\n"
+            "\tint value;\n"
+            "\n"
+            "} sample_t;\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), struct, "CST-15"))
+
+    def test_cst11_rejects_control_after_closing_brace(self) -> None:
+        bodies = {
+            "else-if": (
+                "\tif (value > 0)\n"
+                "\t{\n"
+                "\t\treturn 1;\n"
+                "\t} else if (value < 0) return -1;\n"
+                "\treturn 0;\n"
+            ),
+            "else": (
+                "\tif (value > 0)\n"
+                "\t{\n"
+                "\t\treturn 1;\n"
+                "\t} else return -1;\n"
+                "\treturn 0;\n"
+            ),
+        }
+        for name, body in bodies.items():
+            text = source_file() + (
+                "\nint sample_fn(int value)\n"
+                "{\n"
+                + body +
+                "}\n"
+            )
+            messages = [e[2] for e in checker.check_source(Path("sample.c"), text.encode()) if e[0] == "CST-11"]
+            self.assertIn("closing '}' and control statement must be on separate lines", messages, name)
+            self.assertTrue(any("body must be braced" in m for m in messages), name)
+
+    def test_cst11_unbraced_do_reports_one_brace_error(self) -> None:
+        text = source_file() + (
+            "\nvoid sample_fn(int value)\n"
+            "{\n"
+            "\tdo\n"
+            "\t\tvalue++;\n"
+            "\twhile (value < 3);\n"
+            "}\n"
+        )
+        messages = [e[2] for e in checker.check_source(Path("sample.c"), text.encode()) if e[0] == "CST-11"]
+        self.assertIn("do body must be braced", messages)
+        self.assertFalse(any("while body must be braced" in m for m in messages))
+
+    def test_cst12_pointer_declarator_and_operator_contexts(self) -> None:
+        signature = source_file() + "\nvoid sample_fn(mytype *value);\n"
+        self.assertFalse(has_rule(Path("sample.c"), signature, "CST-12"))
+        local = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\tmytype *value = NULL;\n"
+            "\t(void)value;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), local, "CST-12"))
+        for statement in ("\tint y = (A*B);\n", "\tvalue = foo(A*B);\n"):
+            text = source_file() + (
+                "\nint sample_fn(int value, int A, int B)\n"
+                "{\n"
+                + statement +
+                "\treturn value + A + B;\n"
+                "}\n"
+            )
+            self.assertTrue(has_rule(Path("sample.c"), text, "CST-12"), statement)
+        volatile_bad = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\tuint8_t volatile* p = NULL;\n"
+            "\t(void)p;\n"
+            "}\n"
+        )
+        self.assertTrue(has_rule(Path("sample.c"), volatile_bad, "CST-12"))
+        volatile_good = source_file() + (
+            "\nvoid sample_fn(void)\n"
+            "{\n"
+            "\tuint8_t volatile *p = NULL;\n"
+            "\t(void)p;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), volatile_good, "CST-12"))
+
+    def test_cst12_cast_type_forms_and_compound_literal(self) -> None:
+        bad_statements = (
+            "\tvalue = (unsigned) v;\n",
+            "\tvalue = (unsigned long long) v;\n",
+            "\tvalue = (volatile uint32_t) v;\n",
+        )
+        for statement in bad_statements:
+            text = source_file() + (
+                "\nvoid sample_fn(uint32_t value, uint32_t v)\n"
+                "{\n"
+                + statement +
+                "\t(void)value;\n"
+                "}\n"
+            )
+            self.assertTrue(has_rule(Path("sample.c"), text, "CST-12"), statement)
+        good = source_file() + (
+            "\nvoid sample_fn(int value, uint32_t v)\n"
+            "{\n"
+            "\tstruct sample pair = (struct sample) { 1 };\n"
+            "\tconst uint32_t *ptr = (const volatile uint32_t *)(uintptr_t)0U;\n"
+            "\tvalue = (int)sizeof (uint32_t) * 2;\n"
+            "\t(void)pair;\n"
+            "\t(void)ptr;\n"
+            "\t(void)v;\n"
+            "\t(void)value;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.c"), good, "CST-12"))
+
+    def test_cst14_header_declaration_edge_cases(self) -> None:
+        allowed = (
+            '_Static_assert(1, "ok");\n',
+            "DECLARE_THING(sample_thing);\n",
+            (
+                "/**\n"
+                " * @brief Weak hook.\n"
+                " */\n"
+                "__attribute__((weak)) void sample_foo(void);\n"
+            ),
+            (
+                "/**\n"
+                " * @brief Conditional API.\n"
+                " *\n"
+                " * @param[in] value Input value.\n"
+                " *\n"
+                " * @return Status code.\n"
+                " */\n"
+                "#ifdef FEATURE\n"
+                "int sample_foo(int value);\n"
+                "#endif\n"
+            ),
+            (
+                "/**\n"
+                " * @brief Panic.\n"
+                " *\n"
+                " * @param[in] code Panic code.\n"
+                " */\n"
+                "_Noreturn void sample_panic(int code);\n"
+            ),
+        )
+        for body in allowed:
+            self.assertFalse(has_rule(Path("sample.h"), api_header(body), "CST-14"), body)
+
+    def test_cst15_header_static_variable_forms(self) -> None:
+        bodies = (
+            "static const uint32_t mask = (1U << 3);\n",
+            "static int (*hook)(void);\n",
+            "static\tint sample_state;\n",
+            "const static int qualified_state = 0;\n",
+        )
+        for body in bodies:
+            self.assertTrue(has_rule(Path("sample.h"), api_header(body), "CST-15"), body)
+        inline = (
+            "/**\n"
+            " * @brief Identity helper.\n"
+            " *\n"
+            " * @param[in] value Input value.\n"
+            " *\n"
+            " * @return Input value.\n"
+            " */\n"
+            "static inline int sample_inline(int value)\n"
+            "{\n"
+            "\treturn value;\n"
+            "}\n"
+        )
+        self.assertFalse(has_rule(Path("sample.h"), api_header(inline), "CST-15"))
+        function_proto = (
+            "/**\n"
+            " * @brief Register callback.\n"
+            " *\n"
+            " * @param[in] callback Callback pointer.\n"
+            " */\n"
+            "static void sample_register(void (*callback)(int value));\n"
+        )
+        self.assertFalse(has_rule(Path("sample.h"), api_header(function_proto), "CST-15"))
+
     def test_cli_missing_path_fails(self) -> None:
         out = io.StringIO()
         err = io.StringIO()
@@ -291,6 +856,7 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("CST-01", out.getvalue())
         self.assertIn("CST-08", out.getvalue())
+        self.assertIn("CST-14", out.getvalue())
 
 
 if __name__ == "__main__":

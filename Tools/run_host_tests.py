@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK_INC = ROOT / "Framework" / "Inc"
+TESTS_UNIT_DIR = ROOT / "Tests" / "Unit"
 TESTS = (
     {
         "name": "common",
@@ -32,6 +33,33 @@ TESTS = (
         "name": "common_assert_disabled",
         "source": ROOT / "Tests" / "Unit" / "test_common_assert_disabled.c",
         "extra_flags": ["-DFW_ASSERT_ENABLED=0"],
+    },
+    {
+        "name": "hal_gpio",
+        "source": ROOT / "Tests" / "Unit" / "test_hal_gpio.c",
+        "extra_sources": (ROOT / "Tests" / "Unit" / "fake_hal_gpio.c",),
+        "extra_flags": [],
+        "extra_include_dirs": (TESTS_UNIT_DIR,),
+    },
+    {
+        "name": "dev_led",
+        "source": ROOT / "Tests" / "Unit" / "test_dev_led.c",
+        "extra_sources": (
+            ROOT / "Framework" / "Src" / "dev" / "dev_led.c",
+            ROOT / "Tests" / "Unit" / "fake_hal_gpio.c",
+        ),
+        "extra_flags": [],
+        "extra_include_dirs": (TESTS_UNIT_DIR,),
+    },
+    {
+        "name": "dev_button",
+        "source": ROOT / "Tests" / "Unit" / "test_dev_button.c",
+        "extra_sources": (
+            ROOT / "Framework" / "Src" / "dev" / "dev_button.c",
+            ROOT / "Tests" / "Unit" / "fake_hal_gpio.c",
+        ),
+        "extra_flags": [],
+        "extra_include_dirs": (TESTS_UNIT_DIR,),
     },
 )
 
@@ -62,11 +90,14 @@ def main() -> int:
                 "-pedantic",
                 "-I",
                 str(FRAMEWORK_INC),
-                *test["extra_flags"],
-                str(test["source"]),
-                "-o",
-                str(output),
             ]
+            for inc_dir in test.get("extra_include_dirs", ()):
+                command.extend(["-I", str(inc_dir)])
+            command.extend(test.get("extra_flags", []))
+            command.append(str(test["source"]))
+            for extra_source in test.get("extra_sources", ()):
+                command.append(str(extra_source))
+            command.extend(["-o", str(output)])
             compile_result = subprocess.run(command, capture_output=True, text=True, check=False)
             if compile_result.returncode != 0:
                 print(f"FAIL compile {test['name']}")

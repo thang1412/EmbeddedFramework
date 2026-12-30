@@ -967,3 +967,57 @@ prohibited Hungarian notation and listed public variables as
 - The naming standard and C practices now document the rule, including the
   explicit exception to the former no-Hungarian line and the scope/debug
   guidance. The policy does not change synchronization or runtime behavior.
+
+## D-035 — M4-A host CMake build, target model, and host CI gate
+
+**Context.** The top-level CMake file was bootstrap scaffolding only, while
+host tests were compiled by a Python script with a duplicated test list. M4-A
+requires CMake/CTest to own the host build without making host development
+depend on STM32CubeIDE or Keil, while keeping project model configuration
+isolated from platform/BSP targets (D-016/BR-12) and preserving the
+host-compiled STM32F446RE driver tests from D-030.
+
+**Decision.**
+
+- The M4-A host build is CMake 3.22+ with Ninja and CTest through the `host`
+  preset (`EF_BUILD_TESTS=ON`, `EF_PROJECT=HOST_TEST`,
+  `CMAKE_EXPORT_COMPILE_COMMANDS=ON`, `build/host`). Maintained host
+  prerequisites are standalone CMake/CTest, Ninja, a host C compiler, and
+  Python on PATH; STM32CubeIDE and Keil are not host-build dependencies.
+- Host targets are `framework_headers` (INTERFACE, `Framework/Inc`),
+  `framework_model_config` (INTERFACE, selected `Projects/<PROJECT>/Src`
+  include and extracted `EF_EXPECTED_PROJECT_ID`), `framework_core` (STATIC,
+  explicit framework sources, links both publicly), `test_fakes` (STATIC), host
+  unit test executables, and host-only STM32F446RE driver test executables.
+- `EF_PROJECT` is required and validated; configure requires exactly one
+  well-formed `MODEL_PROJECT_ID` definition in the selected model header.
+  Only `framework_core` and test consumers linked through it receive the
+  project configuration; `framework_headers`, platform, BSP, and platform
+  driver host tests never receive the project include directory or expected
+  ID.
+- Host warnings use the standard target-scoped `ef_enable_warnings` profile
+  (`-Wall -Wextra -Wpedantic -Werror` for GCC/Clang; ARMClang rule per CMake
+  conventions). Platform driver host tests compile their required driver
+  sources directly with a private `Driver/Inc` include directory and a
+  target-scoped `-Wno-int-to-pointer-cast` exception, without creating the
+  production `platform_stm32f4` target before M4-C.
+- `Tools/run_host_tests.py` is a compatibility wrapper around the three preset
+  commands and owns no separate compiler or test list. `.github/workflows/host-tests.yml`
+  runs existing static checks and the same host preset commands on push and
+  pull requests; remote and local-only usage rules for users and agents are
+  documented in `Documents/04-build-system.md` section 11.1.
+
+**Consequences.**
+
+- Host tests run from a clean checkout with `cmake --preset host`,
+  `cmake --build --preset host`, and `ctest --preset host --output-on-failure`
+  without an IDE or vendor SDK.
+- CMake target visibility mechanically enforces the framework/project
+  configuration boundary and leaves platform/BSP targets free of project
+  configuration.
+- CI and local verification use identical commands; no CI-only flags or source
+  switches are permitted, and remote GitHub Actions status must be recorded
+  honestly when local-only/offline.
+- STM32 firmware builds remain on the maintained IDE wrappers in M4; CMake
+  STM32 platform/BSP/application targets and Keil+Makefile workflow remain
+  later build-transition work (M4-B/M4-C and beyond).

@@ -12,7 +12,7 @@
 EmbeddedFramework/
 ├── README.md
 ├── AGENTS.md                      # Instructions for AI coding agents
-├── CMakeLists.txt                 # Top-level CMake scaffolding
+├── CMakeLists.txt                 # Top-level CMake build entry point
 ├── pyproject.toml                 # Python tooling project metadata
 ├── uv.lock                        # Python tooling lockfile
 ├── .clang-format

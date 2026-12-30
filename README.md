@@ -84,7 +84,7 @@ EmbeddedFramework/
 ├── rules/                  # Mandatory project rules
 ├── standards/              # Coding, HAL, error, CMake, Git standards
 ├── cmake/toolchains/       # CMake toolchain files
-├── CMakeLists.txt          # Unified build entry point (scaffolding)
+├── CMakeLists.txt          # Unified build entry point
 ├── pyproject.toml          # Python tooling project metadata
 ├── uv.lock                 # Python tooling lockfile
 └── plans/                  # Living plans, one dated folder per plan
@@ -162,13 +162,25 @@ lives in the active task plan under [plans/](plans/).
 
 ## Getting started
 
-There is no application firmware to build yet. Expected prerequisites when the
-first build targets land:
+There is no application firmware CMake target yet (M4-C); the M4 host CMake
+test path is available with standalone tools (no IDE required):
+
+```sh
+cmake --preset host
+cmake --build --preset host
+ctest --preset host --output-on-failure
+```
+
+Prerequisites:
 
 - Git.
-- One of: STM32CubeIDE, Keil MDK with Arm Compiler 6, or CMake 3.22+ with
-  Ninja and GNU Arm Embedded (`arm-none-eabi-gcc`).
-- A NUCLEO-F446RE board and a debug probe (the on-board ST-LINK is sufficient).
+- Host tests: standalone CMake/CTest 3.22+, Ninja, a host C compiler (GCC or
+  Clang), and Python 3 for static checks.
+- STM32 target work: STM32CubeIDE (transitional) or Keil MDK with Arm
+  Compiler 6; CMake 3.22+ with Ninja and GNU Arm Embedded
+  (`arm-none-eabi-gcc`) for the later M4-C CMake STM32 target.
+- A NUCLEO-F446RE board and a debug probe (the on-board ST-LINK is sufficient)
+  for hardware verification.
 
 ## Contributing
 

@@ -104,9 +104,12 @@ time. `__vo` is a plain `volatile` qualifier for memory-mapped registers.
 ## 6. Testing
 
 - Host-compiled platform driver tests live under
-  `Tests/Platform/STM32F446RE/` and run with `python Tools/run_host_tests.py`.
-  They cover pure/register-local logic such as common helpers, CRC byte
-  vectors, and USART BRR computation without hardware.
+  `Tests/Platform/STM32F446RE/` and run through the host CMake/CTest suite
+  (`ctest --preset host --output-on-failure`, or the compatibility wrapper
+  `python Tools/run_host_tests.py`). They compile the required driver sources
+  directly in host-only test targets and cover pure/register-local logic such
+  as common helpers, CRC byte vectors, and USART BRR computation without
+  hardware.
 - Target behavior is verified with separate integration test sources under
   `Tests/Integration/NUCLEO_F446RE/`; production `main.c` is not a test
   harness.

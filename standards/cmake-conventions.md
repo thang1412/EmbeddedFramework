@@ -12,7 +12,8 @@ CMake targets mirror the architecture. One target per layer boundary:
 | Target                | Type       | Depends on                                      |
 | --------------------- | ---------- | ----------------------------------------------- |
 | `framework_headers`   | INTERFACE  | — (exposes `Framework/Inc` public headers)       |
-| `framework_core`      | STATIC     | `framework_headers`                             |
+| `framework_model_config` | INTERFACE | — (selected `Projects/<PROJECT>/Src` include and `EF_EXPECTED_PROJECT_ID`) |
+| `framework_core`      | STATIC     | `framework_headers`, `framework_model_config`   |
 | `platform_stm32f4`    | STATIC     | `framework_headers`                             |
 | `bsp_nucleo_f446re`   | STATIC     | `platform_stm32f4`, `framework_headers`         |
 | `app_nucleo_f446re`   | EXECUTABLE | `framework_core`, `platform_stm32f4`, `bsp_nucleo_f446re` |
@@ -23,6 +24,10 @@ Rules:
 
 - Framework public headers live in `framework_headers`; framework
   implementations live in `framework_core`.
+- `framework_model_config` carries the selected project model include
+  directory and `EF_EXPECTED_PROJECT_ID`; only framework/test targets consume
+  it. It is never linked to `framework_headers`, platform targets, BSP
+  targets, or platform driver host tests.
 - Platform targets link `framework_headers`, not the `framework_core`
   implementation. They never link a BSP or a project.
 - BSP targets link the platform and headers; they never link a device or
@@ -30,7 +35,9 @@ Rules:
 - Only the project executable links the framework implementation, platform, and
   BSP together as the composition root.
 - Tests link `framework_core`, headers, and fakes; they do not link platform
-  targets.
+  targets. Host platform driver tests compile their required driver sources
+  directly in host-only test executables until the M4-C platform target exists;
+  they receive no project model configuration.
 
 Implementation is staged:
 
@@ -49,14 +56,17 @@ Framework/CMakeLists.txt                # framework_headers + framework_core
 Platform/STM32/STM32F4/STM32F446RE/CMakeLists.txt  # platform_stm32f4 (M4-C)
 BSP/NUCLEO_F446RE/CMakeLists.txt        # bsp_nucleo_f446re (M4-C)
 Projects/NUCLEO_F446RE/CMake/CMakeLists.txt  # app_nucleo_f446re (M4-C)
-Tests/Unit/CMakeLists.txt               # host tests
+Tests/Unit/CMakeLists.txt               # host unit tests + test_fakes
+Tests/Platform/CMakeLists.txt           # host-only driver tests until M4-C
+cmake/ef_warnings.cmake                 # target-scoped warning helper
 cmake/toolchains/*.cmake                # toolchain definitions only
 CMakePresets.json                       # host presets in M4; cross presets later
 ```
 
 Targets are added to the top-level build only when their source exists. The
-current top-level file is scaffolding and contains commented
-`add_subdirectory` calls.
+M4 host build provides `framework_headers`, `framework_core`,
+`framework_model_config`, `test_fakes`, and host test executables; platform,
+BSP, and application targets are added in M4-C.
 
 ## 3. Project definition
 
@@ -117,7 +127,7 @@ Rules:
 
 ## 5. Compile options and warnings
 
-Use target-scoped options:
+Use target-scoped options; the helper lives in `cmake/ef_warnings.cmake`:
 
 ```cmake
 function(ef_enable_warnings target)
@@ -131,6 +141,10 @@ function(ef_enable_warnings target)
         $<$<C_COMPILER_ID:ARMClang>:-Wextra>)
 endfunction()
 ```
+
+The M4 host profile matches the existing host test runner: C11 with
+`-Wall -Wextra -Wpedantic -Werror` under GCC/Clang. The D-033 target-only extra
+warning set is not enabled in the host build by default.
 
 Rules:
 
@@ -178,17 +192,27 @@ target_compile_options(platform_stm32f4 PUBLIC
 
 ## 8. Presets and build directories
 
-`CMakePresets.json` will define at least:
+`CMakePresets.json` defines at least:
 
 | Preset | Purpose                                   | Stage       |
 | ------ | ----------------------------------------- | ----------- |
-| `host` | Host tests, `EF_BUILD_TESTS=ON`           | M4          |
+| `host` | Host tests, `EF_BUILD_TESTS=ON`, `EF_PROJECT=HOST_TEST`, Ninja | M4 |
 | `f446` | NUCLEO-F446RE cross build                 | M4-C later  |
 
 There is one build configuration per target; releases are traced by tag rather
 than a separate build configuration. M4 requires only the host preset. The
 cross preset is added when the CMake STM32 target is completed; CubeIDE remains
 the STM32 build environment until then.
+
+The host preset uses schema version 3 (compatible with CMake 3.22+), binary
+directory `build/host`, and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`. Canonical local
+and CI commands are:
+
+```sh
+cmake --preset host
+cmake --build --preset host
+ctest --preset host --output-on-failure
+```
 
 - Build directories follow `build/<preset>/` and are ignored by Git.
 - Presets do not contain absolute machine paths.
@@ -200,16 +224,22 @@ the STM32 build environment until then.
 if(EF_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     add_subdirectory(Tests/Unit)
+    add_subdirectory(Tests/Platform)
 endif()
 ```
 
 Rules:
 
 - Unit tests are host-only. A cross build never compiles them.
-- One executable per test unit (`test_dev_led`, `test_common_status`, ...).
+- One executable per test unit (`test_dev_led`, `test_common`, ...).
 - Register each with `add_test(NAME <name> COMMAND <target>)`.
-- Tests link `framework_core`, `framework_headers`, and `test_fakes`; no
+- Unit tests link `framework_core`, `framework_headers`, and `test_fakes`; no
   platform target.
+- `Tests/Platform/CMakeLists.txt` builds host-only STM32F446RE driver test
+  executables with explicit driver sources and a private `Driver/Inc` include
+  directory; they receive no project model configuration and no production
+  platform target dependency. Their required `-Wno-int-to-pointer-cast`
+  exception is target-scoped and documented.
 - Test executables use the host compiler, not the cross compiler.
 - No test source is added to production targets.
 
@@ -222,16 +252,19 @@ configure or wrap ESP-IDF.
 
 ## 11. Project model configuration
 
-- The top-level `EF_PROJECT` cache string selects one directory under
-  `Projects/`; configure resolves `Projects/<PROJECT>/Src/` and fails when
-  `EF_PROJECT` is empty/unset by a consuming target, contains invalid
-  characters, or lacks `Src/model_defines.h` or `Src/model_features.h`.
-- Expose the selected `Projects/<PROJECT>/Src/` directory through an INTERFACE
-  config target or target-scoped `target_include_directories`; never use global
-  `include_directories()` and never give the directory to platform or BSP
-  targets.
-- Supply `EF_EXPECTED_PROJECT_ID` as a documented target compile definition
-  matching the project header's `MODEL_PROJECT_ID`.
+- The top-level `EF_PROJECT` cache string is required and selects one
+  directory under `Projects/`; configure resolves `Projects/<PROJECT>/Src/`
+  and fails when `EF_PROJECT` is empty, contains invalid characters, or lacks
+  `Src/model_defines.h` or `Src/model_features.h`.
+- Expose the selected `Projects/<PROJECT>/Src/` directory and the matching
+  compile definition through the `framework_model_config` INTERFACE target;
+  never use global `include_directories()`. Only `framework_core` and test
+  consumers linked through it receive the configuration; `framework_headers`,
+  platform, BSP, and platform driver host test targets never receive it.
+- Extract `MODEL_PROJECT_ID` from the selected `model_defines.h` (exactly one
+  `#define` match; reject missing/malformed/duplicate values) and supply
+  `EF_EXPECTED_PROJECT_ID` as the target compile definition matching the
+  project header's `MODEL_PROJECT_ID`.
 - Presets pass `EF_PROJECT=NUCLEO_F446RE` for the STM32F446RE cross build and
   `EF_PROJECT=HOST_TEST` for host tests; each build directory holds one
   selected project configuration.

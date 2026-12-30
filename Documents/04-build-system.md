@@ -391,6 +391,15 @@ has two jobs:
 
 These commands are identical to local host verification (BR-13).
 
+**Git SHA-256 repository note:** this repository uses Git's SHA-256 object
+format. GitHub-hosted `actions/checkout` initializes the workspace with Git's
+default SHA-1 format unless configured, which makes checkout fail with
+`couldn't find remote ref <64-char-sha>`. Each workflow job therefore runs
+`git config --global init.defaultObjectFormat sha256` before
+`actions/checkout`. Keep this pre-step when editing workflow files. Local
+clones/fetches with recent Git detect the remote object format automatically;
+the repository must not be converted back to SHA-1.
+
 **For users:**
 
 - To enable remote CI, ensure the GitHub repository allows workflows under

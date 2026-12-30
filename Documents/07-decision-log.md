@@ -1021,3 +1021,30 @@ host-compiled STM32F446RE driver tests from D-030.
 - STM32 firmware builds remain on the maintained IDE wrappers in M4; CMake
   STM32 platform/BSP/application targets and Keil+Makefile workflow remain
   later build-transition work (M4-B/M4-C and beyond).
+
+## D-036 — SHA-256 Git repositories require SHA-256 init before GitHub checkout
+
+**Context.** The repository uses Git's SHA-256 object format. The M4-A `Host
+tests` workflow failed in both jobs at `actions/checkout@v4.4.0` with
+`couldn't find remote ref <64-character commit hash>` (exit 128).
+`actions/checkout` runs `git init` without an object format; on a runner whose
+Git defaults to SHA-1 this creates a SHA-1 repository, and fetching a SHA-256
+commit/refspec fails. Local probes confirmed the exact failure with default
+`git init` and successful fetch/checkout after initializing with
+`init.defaultObjectFormat=sha256`.
+
+**Decision.** Every GitHub Actions job in this repository configures
+`git config --global init.defaultObjectFormat sha256` (and prints Git version
+and the configured value) before invoking `actions/checkout`. Workflow edits
+must preserve this pre-step while the repository remains SHA-256. The
+repository is not converted back to SHA-1. Users and agents must not remove the
+SHA-256 configuration when editing CI.
+
+**Consequences.**
+
+- GitHub-hosted checkout initializes a SHA-256 workspace and can fetch 64-char
+  commit hashes; both static-check and host-test jobs can run.
+- Any workflow job that needs the repository must keep the pre-checkout
+  configuration; custom checkout alternatives must explicitly use SHA-256.
+- Local tooling remains compatible with SHA-256 and never depends on a
+  specific IDE/vendor toolchain.

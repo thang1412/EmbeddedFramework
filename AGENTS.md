@@ -317,7 +317,9 @@ Activation is staged:
   CI-only flags or source switches, and record remote GitHub Actions status
   honestly (pending/not run in local-only mode; never claim a pass without an
   actual workflow run). Workflow/CI trust-boundary changes require maintainer
-  approval.
+  approval. The repository uses Git SHA-256 object format; keep the
+  `git config --global init.defaultObjectFormat sha256` pre-checkout step in
+  every workflow job so `actions/checkout` fetches 64-character commit hashes.
 - **M4-C later:** maintain a CMake STM32 build and archive firmware artifacts.
 - **M10:** checksum and reproducibility gates activate once a maintained
   firmware CI build exists.

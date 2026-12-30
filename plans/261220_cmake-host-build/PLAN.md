@@ -126,7 +126,10 @@ Out of scope / deferred:
     (`414E.hex`/`ECF0.axf`); `Output/checksum-compare.txt` reports
     `CHECKSUM MATCH (content)` for both.
 - Toolchain/environment prerequisites:
-  - Host GCC 15.2.0 and Python 3.12 are available.
+  - Standalone host tools are installed and visible on PATH: CMake/CTest
+    4.5.2 and Ninja 1.13.2 (Scoop shims under the user profile), host GCC
+    15.2.0 (MSYS2 UCRT64), and Python 3.12. `cmake`/`ctest`/`ninja` resolve to
+    standalone installations, not STM32CubeIDE plugin directories.
   - The host build must be independent of STM32CubeIDE and Keil. The
     maintained local prerequisite is a standalone installation of CMake/CTest
     >=3.22, Ninja, host GCC (or Clang), and Python on PATH. On a machine
@@ -162,20 +165,19 @@ avoid surprises during implementation.
   this task.
 - Working tree is clean on branch `feature/cmake-host-build`; the existing
   task plan commit is `294c3b7`.
-- CMake/CTest 4.3.1 and Ninja 1.13.2 are present inside the STM32CubeIDE
-  installation plugins, not in the default shell PATH. They were used only to
-  probe a scratch CMake project with preset schema version 3,
+- Standalone host tools are now installed and visible on PATH: CMake/CTest
+  4.5.2 and Ninja 1.13.2 via Scoop shims, host GCC 15.2.0 via MSYS2 UCRT64,
+  and Python 3.12. `where.exe`/`command -v` resolve to standalone locations,
+  not STM32CubeIDE plugin directories.
+- Earlier CubeIDE-bundled CMake/CTest 4.3.1 and Ninja 1.13.2 were used only
+  to probe a scratch CMake project with preset schema version 3,
   `cmakeMinimumRequired` 3.22, Ninja, `-std=c11 -Wall -Wextra -Wpedantic
   -Werror`, configure/build/test presets, and
   `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; configure, build, compile_commands
-  generation, and CTest all succeeded. This proves compatibility with modern
-  CMake/Ninja, but CubeIDE is not a dependency of the host build.
-- Host GCC default executable in Git Bash is
-  `C:\msys64\ucrt64\bin\gcc.exe` (GCC 15.2.0). Standalone `cmake`, `ctest`,
-  and `ninja` are not found on default PATH; the maintained local setup must
-  install them independently so another machine without STM32CubeIDE can run
-  host CMake/CTest with only standalone CMake/Ninja/GCC/Python. The wrapper
-  must fail with an actionable message if `cmake`/`ctest` are missing.
+  generation, and CTest all succeeded. This proved compatibility with
+  CMake 3.22+ schema and modern CMake/Ninja, but CubeIDE is not a dependency
+  of the host build. Any machine without CubeIDE/Keil can run host
+  CMake/CTest using standalone CMake/Ninja/host compiler/Python only.
 
 ### 4.2 Existing CMake scaffolding
 
@@ -327,6 +329,19 @@ Design constraints:
   unittest discovery) are 83 tests and fast; include them as optional extra
   validation if desired, but the required M4-A static gate is the three repo
   checks.
+- CI operating modes to document and verify:
+  - **Remote-connected:** after the workflow is committed and pushed to
+    GitHub (branch or PR), GitHub Actions on `ubuntu-latest` checks out the
+    commit with `actions/checkout@v4` (requires GitHub network access), then
+    runs static checks and host CMake/CTest. Actions must be enabled in repo
+    settings; workflow uses `permissions: contents: read` and no secrets.
+    The first real run must be inspected in the Actions tab; local Windows
+    success does not prove the Ubuntu runner run passed.
+  - **Local-only / offline:** the workflow file is inert when not pushed and
+    GitHub Actions is unavailable; host build/tests and static checks still
+    run locally with standalone tools and have no runtime network dependency.
+    Run the exact same static-check and CMake/CTest commands locally and
+    record CI execution as not run/pending rather than claiming a CI pass.
 - `CMakePresets.json` and workflow YAML/JSON must follow repository
   formatting: LF, 2-space indentation, final newline (`.editorconfig`,
   `.gitattributes`).
@@ -525,16 +540,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Show host toolchain
+        run: |
+          cmake --version
+          ctest --version
+          ninja --version
+          gcc --version
+          python3 --version
       - run: cmake --preset host
       - run: cmake --build --preset host
       - run: ctest --preset host --output-on-failure
 ```
 
-- Confirm ubuntu-latest provides CMake >=3.22, Ninja, GCC, Python 3; add a
-  short tool-version step or install only if runner image lacks a required
+- Confirm ubuntu-latest provides CMake >=3.22, Ninja, GCC, Python 3; the
+  tool-version listing step makes the runner environment visible, and an
+  explicit install step is added only if the runner image lacks a required
   tool. No CI-only source/define changes; commands must match local commands
   exactly (BR-13). Actual GitHub Actions execution is recorded only after a
-  push/PR; local validation cannot claim a GitHub run passed.
+  push/PR on a network-connected remote; local-only validation runs the same
+  commands locally and records CI as pending/not run, never as passed.
 
 ### 5.9 Documentation and decisions to update
 
@@ -763,7 +787,9 @@ Acceptance criteria (with verification reference):
    CI (BR-13).
 6. **CI gate.** If approved, workflow runs existing static checks and host
    CMake/CTest on push/PR with no CI-only source/behavior changes; local
-   commands pass; GitHub execution status recorded honestly.
+   commands pass; remote GitHub execution is verified on first push/PR or
+   recorded as pending/not run in local-only mode; never claim a CI pass
+   without an actual GitHub run.
 7. **Documentation.** `Documents/04-build-system.md`,
    `standards/cmake-conventions.md`, `Tools/README.md`, driver README, and
    `Documents/07-decision-log.md` (D-035) updated; `Tools/check_docs.py`
@@ -810,7 +836,8 @@ What must not happen:
 | Style/naming/docs | `python Tools/standards/check_c_style.py`; `check_c_naming.py`; `python Tools/check_docs.py`; `git diff --check` | 0 violations; docs 0 broken/plan-policy; clean |
 | CubeIDE/Keil baseline+final | `python Tools/build/build_project.py --product NUCLEO_F446RE --runs 2 --require-clean` | 0 errors/0 warnings; `CHECKSUM MATCH (content)`; HEX `3A40`/`414E`; commit trailers |
 | Tool independence | Inspect repo/docs/workflow for CubeIDE/Keil/absolute tool paths; verify `command -v cmake ctest ninja` resolves standalone installs | No repo dependency on STM32CubeIDE/Keil for host tests; standalone tools documented |
-| CI workflow | YAML review; local mirror of all commands; push/PR status | Reviewed workflow; local pass; external CI status pending/recorded honestly |
+| Offline/local mode | Run static checks + presets/CTest with no remote push; inspect repo tools for network calls | Local checks/host tests pass; no network dependency in build/tests; CI recorded as pending/not run |
+| CI workflow | YAML review; local mirror of all commands; push/PR status on remote | Reviewed workflow + tool-version step; local pass; external GitHub CI verified or recorded pending honestly |
 
 ## 9. Risks, rollback, and dependencies
 
@@ -837,9 +864,12 @@ What must not happen:
 - **Driver cast exception risk:** `-Wno-int-to-pointer-cast` is required for
   host driver tests on 64-bit; unrestricted application would mask real
   framework warnings, so keep it target-scoped and documented.
-- **CI trust boundary risk:** adding `.github/workflows` requires maintainer
-  approval; CI cannot be fully executed locally, so record local command
-  evidence and pending GitHub result honestly.
+- **CI trust boundary and remote risk:** adding `.github/workflows` requires
+  maintainer approval; remote GitHub Actions needs network access, Actions
+  enabled, and runner tool availability (`actions/checkout@v4`); local-only
+  mode cannot execute GitHub Actions, so run identical commands locally and
+  record remote CI as pending/not run. Never claim a GitHub run passed without
+  inspecting an actual Actions result.
 - **Repository SHA-256 state:** commit hashes/refs are SHA-256; tooling build
   verification already works, but commit trailers/checksum evidence must use
   actual clean-build outputs and never fabricated values.

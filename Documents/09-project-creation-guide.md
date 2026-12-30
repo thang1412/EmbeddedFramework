@@ -11,7 +11,8 @@
 
 This guide defines how to create a new firmware project wrapper without
 duplicating framework or platform source. It covers STM32CubeIDE, Keil µVision,
-STM32CubeMX, and the future CMake/ESP-IDF paths.
+STM32CubeMX, the M4 CMake host test path, and the future CMake STM32/ESP-IDF
+paths.
 
 The project wrapper is metadata and build configuration. The shared source tree
 remains the only copy of framework, platform, BSP, and product code.
@@ -444,7 +445,9 @@ verified separately with the NUCLEO-F446RE integration checklist.
 
 ## 13. Future environments
 
-- CMake host tests arrive in M4; the STM32 CMake target arrives at M4-C.
+- CMake host tests use the `host` preset (`cmake --preset host`, build, and
+  `ctest --preset host --output-on-failure`); the STM32 CMake target arrives
+  at M4-C.
 - Keil becomes the maintained STM32 environment at M4-B after build, flash, and
   debug verification.
 - ESP32-S3 uses ESP-IDF, not the STM32 project wrappers.

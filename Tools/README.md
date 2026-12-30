@@ -43,16 +43,36 @@ python -m unittest discover -s Tools/standards -p "test_*.py"
 
 See [standards/README.md](standards/README.md) for the rule list and scope.
 
-## Host unit tests
+## Host unit tests and local CI checks
 
-`Tools/run_host_tests.py` compiles and runs the standalone host C tests under
-`Tests/Unit/` with the host compiler. It uses `-std=c11 -Wall -Wextra -Werror
--pedantic` and `Framework/Inc`; set `CC` to select another compiler. CMake and
-CTest take over the host test build in M4.
+The authoritative host build is CMake + Ninja + CTest with the `host` preset.
+It requires standalone CMake/CTest >=3.22, Ninja, and a host C compiler on
+PATH; STM32CubeIDE and Keil are not required. The preset selects
+`EF_PROJECT=HOST_TEST` and builds framework code, fake HAL, the unit tests,
+and the STM32F446RE driver host tests.
 
 ```sh
-python Tools/run_host_tests.py
+cmake --preset host
+cmake --build --preset host
+ctest --preset host --output-on-failure
 ```
+
+`Tools/run_host_tests.py` is a compatibility wrapper that runs the same three
+commands and returns the CTest exit status. Remove `build/host` before
+changing the `CC` compiler because CMake caches the compiler choice.
+
+The local equivalents of the GitHub Actions static checks are:
+
+```sh
+python Tools/standards/check_c_style.py
+python Tools/standards/check_c_naming.py
+python Tools/check_docs.py
+```
+
+See [Documents/04-build-system.md](../Documents/04-build-system.md) section 11
+for the remote GitHub Actions and local-only CI procedure for users and
+agents, and [standards/cmake-conventions.md](../standards/cmake-conventions.md)
+for the target and preset contract.
 
 ## Logic analyzer capture parser
 

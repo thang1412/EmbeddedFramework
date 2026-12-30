@@ -65,6 +65,7 @@ EmbeddedFramework/
 ├── README.md
 ├── AGENTS.md               # Instructions for AI coding agents
 ├── Framework/              # Portable code: no MCU or platform headers
+│   ├── CMakeLists.txt      # framework_headers + framework_core targets
 │   ├── Inc/{app,dev,mng,hal,common}/
 │   └── Src/{app,dev,mng,common}/
 ├── Platform/               # Platform-specific implementation
@@ -78,13 +79,15 @@ EmbeddedFramework/
 │   └── ESP32/ESP32S3/{HAL,System}/
 ├── BSP/                    # Board pin maps and board initialization
 ├── Projects/               # Entry point + build configuration per product
-├── Tests/{Unit,Integration}/
+├── Tests/{Unit,Platform,Integration}/  # Unit/Platform have host CMakeLists
+├── .github/workflows/      # Host static checks + CTest workflow
 ├── Tools/                  # Host-side scripts and utilities
 ├── Documents/              # Architecture, dependencies, build, decisions
 ├── rules/                  # Mandatory project rules
 ├── standards/              # Coding, HAL, error, CMake, Git standards
-├── cmake/toolchains/       # CMake toolchain files
-├── CMakeLists.txt          # Unified build entry point (scaffolding)
+├── cmake/                  # ef_warnings.cmake + toolchain files
+├── CMakePresets.json       # Host preset (Ninja, EF_PROJECT=HOST_TEST)
+├── CMakeLists.txt          # Unified build entry point
 ├── pyproject.toml          # Python tooling project metadata
 ├── uv.lock                 # Python tooling lockfile
 └── plans/                  # Living plans, one dated folder per plan
@@ -162,13 +165,25 @@ lives in the active task plan under [plans/](plans/).
 
 ## Getting started
 
-There is no application firmware to build yet. Expected prerequisites when the
-first build targets land:
+There is no application firmware CMake target yet (M4-C); the M4 host CMake
+test path is available with standalone tools (no IDE required):
+
+```sh
+cmake --preset host
+cmake --build --preset host
+ctest --preset host --output-on-failure
+```
+
+Prerequisites:
 
 - Git.
-- One of: STM32CubeIDE, Keil MDK with Arm Compiler 6, or CMake 3.22+ with
-  Ninja and GNU Arm Embedded (`arm-none-eabi-gcc`).
-- A NUCLEO-F446RE board and a debug probe (the on-board ST-LINK is sufficient).
+- Host tests: standalone CMake/CTest 3.22+, Ninja, a host C compiler (GCC or
+  Clang), and Python 3 for static checks.
+- STM32 target work: STM32CubeIDE (transitional) or Keil MDK with Arm
+  Compiler 6; CMake 3.22+ with Ninja and GNU Arm Embedded
+  (`arm-none-eabi-gcc`) for the later M4-C CMake STM32 target.
+- A NUCLEO-F446RE board and a debug probe (the on-board ST-LINK is sufficient)
+  for hardware verification.
 
 ## Contributing
 

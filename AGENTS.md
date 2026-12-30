@@ -166,8 +166,15 @@ plan before claiming a build capability.
 - The Keil transition and the CMake STM32 target come later (M4-B/M4-C); do not
   claim parity between environments that are not maintained.
 - Use the repository presets and commands in
-  [standards/cmake-conventions.md](standards/cmake-conventions.md) once they
-  exist. CI must run the same commands as local development.
+  [standards/cmake-conventions.md](standards/cmake-conventions.md). CI must
+  run the same commands as local development.
+- Host CMake/CTest verification (standalone CMake/CTest >=3.22, Ninja, host
+  compiler, and Python on PATH; no STM32CubeIDE or Keil required):
+  `cmake --preset host`, `cmake --build --preset host`, and
+  `ctest --preset host --output-on-failure`. `python Tools/run_host_tests.py`
+  is a compatibility wrapper for the same preset commands. Run these plus the
+  local static checks before reporting host/build changes and record actual
+  output; remove `build/host` before changing the `CC` compiler.
 - One-command headless clean build for any product with IDE wrappers:
   `Tools\build\build_project.bat [--product <PRODUCT>] [--toolchain cubeide|keil|all] [--runs N] [--dry-run]`;
   it discovers the project, configuration, target, workspace, and toolchain
@@ -298,12 +305,21 @@ Set-Location 'D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil'
 Never fabricate a tool result. If a toolchain is missing, report that and
 either install it with permission or leave the phase blocked.
 
-## 8. CI/CD and bootloader expectations (future M10)
+## 8. CI/CD and bootloader expectations
 
 Activation is staged:
 
 - **M4:** CMake host build and unit tests; CubeIDE remains the STM32 build
-  environment. No CubeIDE/Keil/CMake parity is required.
+  environment. No CubeIDE/Keil/CMake parity is required. The host CI workflow
+  runs existing static checks and the `host` CMake/CTest commands on push and
+  pull requests; see `Documents/04-build-system.md` section 11.1 for the
+  user/agent procedure. Agents run the same local commands, never add
+  CI-only flags or source switches, and record remote GitHub Actions status
+  honestly (pending/not run in local-only mode; never claim a pass without an
+  actual workflow run). Workflow/CI trust-boundary changes require maintainer
+  approval. The repository uses Git SHA-256 object format; keep the
+  `git config --global init.defaultObjectFormat sha256` pre-checkout step in
+  every workflow job so `actions/checkout` fetches 64-character commit hashes.
 - **M4-C later:** maintain a CMake STM32 build and archive firmware artifacts.
 - **M10:** checksum and reproducibility gates activate once a maintained
   firmware CI build exists.

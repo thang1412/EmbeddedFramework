@@ -32,7 +32,7 @@ A source file must not contain:
 | Ninja              | Build executor used by CMake                                      |
 | CTest              | Host unit test execution                                          |
 | ESP-IDF            | ESP32 SDK, build environment, flash, monitor                      |
-| GitHub Actions     | CI/CD orchestration (planned)                                     |
+| GitHub Actions     | CI/CD orchestration (host static checks and CTest in M4)          |
 
 One tool does not replace another: CMake generates build files; Ninja executes
 them; the compiler compiles; the IDE debugs. ESP-IDF itself uses CMake
@@ -160,10 +160,11 @@ not a parity requirement.
 
 ## 6. CMake structure (host first; STM32 targets staged)
 
-CMake mirrors the architecture as targets. In M4 only the host-test path is
-required: `framework_headers`, a host build of `framework_core`, `test_fakes`,
-and test executables. The STM32 platform/BSP/application targets are scaffolded
-and completed during the later build transition (M4-C); M4 does not require
+CMake mirrors the architecture as targets. The M4 host build provides
+`framework_headers`, `framework_model_config`, a host build of
+`framework_core`, `test_fakes`, and host test executables. The STM32
+platform/BSP/application targets are added during the later build transition
+(M4-C); they are not part of the M4 host build, and M4 does not require
 CubeIDE/Keil/CMake parity.
 
 Target model:
@@ -171,7 +172,8 @@ Target model:
 | Target                | Type        | Contents                                              | Public dependencies             |
 | --------------------- | ----------- | ----------------------------------------------------- | ------------------------------- |
 | `framework_headers`   | INTERFACE   | `Framework/Inc` public headers                        | none                            |
-| `framework_core`      | STATIC      | `Framework/Src/{common,dev,mng,app}` implementations  | `framework_headers`             |
+| `framework_model_config` | INTERFACE | Selected `Projects/<PROJECT>/Src` include + `EF_EXPECTED_PROJECT_ID` | none |
+| `framework_core`      | STATIC      | `Framework/Src/{common,dev,mng,app}` implementations  | `framework_headers`, `framework_model_config` |
 | `platform_stm32f4`    | STATIC      | STM32F4 drivers + HAL backends                        | `framework_headers`             |
 | `bsp_nucleo_f446re`   | STATIC      | Board configuration                                   | `platform_stm32f4`, `framework_headers` |
 | `app_nucleo_f446re`   | EXECUTABLE  | `Projects/NUCLEO_F446RE/Src/main.c` + linker script    | `framework_core`, `platform_stm32f4`, `bsp_nucleo_f446re` |
@@ -180,16 +182,15 @@ Target model:
 Dependency graph:
 
 ```text
-                framework_headers (INTERFACE)
-                  ^                 ^
-                  |                 |
-        framework_core       platform_stm32f4
-                  ^                 ^
-                  |                 |
-                  +---- bsp --------+
-                          ^
-                          |
-                 app_nucleo_f446re
+M4 host path:
+  framework_headers (INTERFACE) -----+
+                                    +--> framework_core (STATIC) --> test_<unit>
+  framework_model_config (INTERFACE)+          ^
+                                               |
+  test_fakes (STATIC) -------------------------+
+
+M4-C target path (not part of M4 host build):
+  framework_headers <-- platform_stm32f4 <-- bsp_nucleo_f446re <-- app_nucleo_f446re
 ```
 
 Scope matters:
@@ -197,12 +198,17 @@ Scope matters:
 - `framework_headers` exposes `Framework/Inc` and has no implementation.
 - `framework_core` links the headers publicly and must **not** receive platform
   include directories.
-- Model configuration: `EF_PROJECT` selects one `Projects/<PROJECT>/Src`
-  directory; configure validates that both model headers exist there. The
-  selected `Src` directory is exposed only to framework/test targets that
-  consume model headers, together with the documented
-  `EF_EXPECTED_PROJECT_ID` compile definition. Platform and
-  BSP targets never receive it. Host presets use `EF_PROJECT=HOST_TEST`.
+- Model configuration: `EF_PROJECT` is required and selects one
+  `Projects/<PROJECT>/Src` directory; configure validates that both model
+  headers exist there, parses the single `MODEL_PROJECT_ID` define, and
+  supplies `framework_model_config` with the selected `Src` directory and
+  `EF_EXPECTED_PROJECT_ID`. Only `framework_core` and test consumers linked
+  through it receive this INTERFACE target; `framework_headers`, platform,
+  BSP, and platform driver host tests never receive it. Host presets use
+  `EF_PROJECT=HOST_TEST`.
+- The M4 host build creates host-only STM32F446RE driver test executables that
+  compile their required driver sources directly; the production
+  `platform_stm32f4` target arrives in M4-C.
 - `platform_stm32f4` links the headers, not the `framework_core`
   implementation. It gets the STM32F446RE
   `Platform/STM32/STM32F4/STM32F446RE/Driver/Inc` and its HAL directory
@@ -369,7 +375,65 @@ checks, and boot verification are mandatory under
 CI uses the same repository targets as local builds. No CI-only source
 switches, no CI-only `#ifdef`s.
 
-### 11.1 Local artifact staging (transition)
+### 11.1 Host CI for users and agents
+
+The M4 host CI workflow is `.github/workflows/host-tests.yml`. It runs on
+GitHub-hosted `ubuntu-latest` runners for push and pull-request events using
+standalone CMake/Ninja/GCC/Python; STM32CubeIDE and Keil are not needed. It
+has two jobs:
+
+- `static-checks`: runs `python3 Tools/standards/check_c_style.py`,
+  `python3 Tools/standards/check_c_naming.py`, and
+  `python3 Tools/check_docs.py`.
+- `host-tests`: configures, builds, and runs the host CTest suite with
+  `cmake --preset host`, `cmake --build --preset host`, and
+  `ctest --preset host --output-on-failure`.
+
+These commands are identical to local host verification (BR-13).
+
+**Git SHA-256 repository note:** this repository uses Git's SHA-256 object
+format. GitHub-hosted `actions/checkout` initializes the workspace with Git's
+default SHA-1 format unless configured, which makes checkout fail with
+`couldn't find remote ref <64-char-sha>`. Each workflow job therefore runs
+`git config --global init.defaultObjectFormat sha256` before
+`actions/checkout`. Keep this pre-step when editing workflow files. Local
+clones/fetches with recent Git detect the remote object format automatically;
+the repository must not be converted back to SHA-1.
+
+**For users:**
+
+- To enable remote CI, ensure the GitHub repository allows workflows under
+  **Settings → Actions → General** (for example, allow all actions and
+  reusable workflows, or GitHub-authored actions). Push the task branch or
+  open a pull request, then inspect the workflow run and both jobs in the
+  **Actions** tab. The workflow uses only `actions/checkout@v4` with
+  `permissions: contents: read` and no secrets.
+- To verify locally and offline, install standalone CMake/CTest >=3.22, Ninja,
+  a host C compiler, and Python on PATH. Run the three static-check commands
+  above and the three host preset commands above (or
+  `python Tools/run_host_tests.py`, which delegates to the same preset
+  commands). No network or IDE is required for host verification.
+- GitHub Actions does not execute in local-only mode. Record CI as pending/not
+  run unless a real GitHub workflow run succeeded; never treat local output as
+  a GitHub Actions pass.
+
+**For agents:**
+
+- Before committing or merging code/build changes, run the same local
+  static-check and host preset commands and record their real output. Use
+  `python Tools/run_host_tests.py` only as the compatibility wrapper for the
+  same preset; do not reintroduce a separate compiler/test list.
+- Do not add CI-only compiler flags, defines, source switches, or commands
+  that differ from local verification. Do not weaken warnings or hide tool
+  failures to make CI green.
+- Changes to workflow files or CI trust boundaries require explicit maintainer
+  approval. Do not push, open remote runs, or create tags unless authorized.
+- Remove `build/host` before changing the host `CC` compiler (CMake caches
+  the compiler in the build tree).
+- If remote CI has not run, record it as pending/not run in the task evidence;
+  if it ran, record the actual job result honestly.
+
+### 11.2 Local artifact staging (transition)
 
 While CubeIDE and Keil are the maintained STM32 builds, each IDE writes
 intermediates to its own `Debug/` directory, which also holds the
@@ -393,11 +457,12 @@ failing mismatch check in the maintained CI pipeline.
 
 ## 12. Local prerequisites
 
-For M4 host tests:
+For M4 host tests (standalone tools; no STM32CubeIDE or Keil required):
 
-- CMake 3.22 or newer.
+- CMake/CTest 3.22 or newer.
 - Ninja.
 - A host C compiler (GCC or Clang).
+- Python 3 for the repository static-check tools.
 
 For the later STM32 build transition (M4-C):
 
@@ -409,8 +474,10 @@ Always available during the transition:
 - STM32CubeIDE for STM32 hardware verification.
 - ESP-IDF for ESP32-S3.
 
-The current bootstrap has only `CMakeLists.txt` scaffolding and toolchain
-definitions; no target builds yet.
+The M4 host CMake build provides `framework_headers`, `framework_core`,
+`framework_model_config`, `test_fakes`, the unit tests, and host-only
+STM32F446RE driver tests through the `host` preset. STM32 platform, BSP, and
+application CMake targets remain part of M4-C.
 
 ## 13. Related documents
 

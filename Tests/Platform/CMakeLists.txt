@@ -1,0 +1,34 @@
+get_filename_component(EF_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(EF_STM32F446RE_DRIVER_INC
+    "${EF_REPO_ROOT}/Platform/STM32/STM32F4/STM32F446RE/Driver/Inc")
+set(EF_STM32F446RE_DRIVER_SRC
+    "${EF_REPO_ROOT}/Platform/STM32/STM32F4/STM32F446RE/Driver/Src")
+set(EF_STM32F446RE_COMMON_DRIVER_SRC
+    "${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_common_driver.c")
+
+function(ef_add_stm32f446re_driver_test target)
+    add_executable(${target} ${ARGN})
+    target_include_directories(${target}
+        PRIVATE
+            ${EF_STM32F446RE_DRIVER_INC})
+    ef_enable_warnings(${target})
+    # Host driver tests exercise register helpers whose pointer-width casts are
+    # intentional; keep this suppression scoped to the driver host tests only.
+    target_compile_options(${target} PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wno-int-to-pointer-cast>)
+    add_test(NAME ${target} COMMAND ${target})
+endfunction()
+
+ef_add_stm32f446re_driver_test(test_common_driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_common_driver.c
+    ${EF_STM32F446RE_COMMON_DRIVER_SRC})
+
+ef_add_stm32f446re_driver_test(test_crc_driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_crc_driver.c
+    ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_crc_driver.c
+    ${EF_STM32F446RE_COMMON_DRIVER_SRC})
+
+ef_add_stm32f446re_driver_test(test_usart_driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_usart_driver.c
+    ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_usart_driver.c
+    ${EF_STM32F446RE_COMMON_DRIVER_SRC})

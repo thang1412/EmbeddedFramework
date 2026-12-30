@@ -144,9 +144,10 @@ Explicitly deferred / out of scope:
   - [x] Read rules, standards, architecture, roadmap, decision log, driver/clock
     sources, and integration-test procedure.
   - [x] Create the task branch and commit this plan first.
-  - [ ] Update official roadmap/architecture/decision-log/layout/README docs
+  - [x] Update official roadmap/architecture/decision-log/layout/README docs
     with D-037/D-038, OD-13/OD-14, M5-A, M7-A/B, M9-A/B/C, and M10 update/recovery
-    scope; run `python Tools/check_docs.py`.
+    scope; run `python Tools/check_docs.py` (62 Markdown files, 292 links,
+    0 broken, 0 plan-policy violations).
   - [ ] Obtain maintainer approval for D-037/D-038 and the M5-A scope.
   - [ ] Decide and record the timebase contract details: header/type/function
     names, unit and resolution, monotonic wrap/deadline semantics, behavior of
@@ -166,9 +167,9 @@ Explicitly deferred / out of scope:
 - **Deliverables:** task plan/STAGES and active plan index entry; updated
   official documents and decision entries; timebase design decision; baseline
   record.
-- **Evidence/verification:** `git diff --check`; `python Tools/check_docs.py`;
-  recorded baseline build logs/checksums; maintainer approval note in this
-  plan.
+- **Evidence/verification:** `git diff --check`; `python Tools/check_docs.py`
+  (62 Markdown files, 292 links, 0 broken/plan-policy violations); recorded
+  baseline build logs/checksums; maintainer approval note in this plan.
 - **Exit criteria:** roadmap/architecture changes are consistent and link-clean;
   timebase contract and timer ownership are approved; baseline is recorded; no
   production code has been edited before approval.

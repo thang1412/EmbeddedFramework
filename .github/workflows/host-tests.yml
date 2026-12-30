@@ -1,0 +1,32 @@
+name: Host tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Tools/standards/check_c_style.py
+      - run: python3 Tools/standards/check_c_naming.py
+      - run: python3 Tools/check_docs.py
+
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show host toolchain
+        run: |
+          cmake --version
+          ctest --version
+          ninja --version
+          gcc --version
+          python3 --version
+      - run: cmake --preset host
+      - run: cmake --build --preset host
+      - run: ctest --preset host --output-on-failure

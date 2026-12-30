@@ -90,6 +90,9 @@ Out of scope / deferred:
   remain a separate tooling follow-up. Existing `check_c_style.py` CST-05
   already rejects forbidden Framework includes.
 - Peripheral HAL expansion (M5), application logic, and ESP32-S3/ESP-IDF work.
+- Making the host build depend on STM32CubeIDE, Keil, or an IDE-bundled CMake;
+  Keil remains the target STM32 IDE and future Keil+Makefile transition is a
+  separate build task (M4-B/M4-C and later), not part of this host preset.
 
 ## 3. Inputs, prerequisites, and baseline
 
@@ -124,14 +127,21 @@ Out of scope / deferred:
     `CHECKSUM MATCH (content)` for both.
 - Toolchain/environment prerequisites:
   - Host GCC 15.2.0 and Python 3.12 are available.
-  - CMake/CTest 4.3.1 and Ninja 1.13.2 are bundled under the installed
-    STM32CubeIDE plugin directories but are not on the default PATH; the
-    implementation must expose them on PATH or install CMake >=3.22 + Ninja
-    with maintainer permission. Never hardcode machine-specific paths in
-    repository files.
+  - The host build must be independent of STM32CubeIDE and Keil. The
+    maintained local prerequisite is a standalone installation of CMake/CTest
+    >=3.22, Ninja, host GCC (or Clang), and Python on PATH. On a machine
+    without STM32CubeIDE these standalone tools are sufficient for host
+    configure/build/CTest.
+  - On the current workstation only CubeIDE bundled CMake/CTest 4.3.1 and
+    Ninja 1.13.2 were found; they may be used only as a temporary local
+    fallback for probing/verification until standalone tools are installed.
+    They are not a maintained dependency and must never be required or
+    referenced by repository files, presets, wrapper code, CI, or durable
+    documentation. Install standalone tools before P1 verification; request
+    maintainer permission if installation is needed.
   - `CMakePresets.json` schema must remain compatible with the documented
-    minimum CMake 3.22 (schema version 3) while working with the available
-    CMake 4.3.1.
+    minimum CMake 3.22 (schema version 3) while working with newer CMake
+    releases (including 4.3.1).
 - CI:
   - Repository remote is GitHub (`origin`); `.github/workflows/` does not
     exist yet. Adding a workflow changes CI trust boundaries, so P3 requires
@@ -153,17 +163,19 @@ avoid surprises during implementation.
 - Working tree is clean on branch `feature/cmake-host-build`; the existing
   task plan commit is `294c3b7`.
 - CMake/CTest 4.3.1 and Ninja 1.13.2 are present inside the STM32CubeIDE
-  installation plugins, not in the default shell PATH. A scratch CMake project
-  using preset schema version 3, `cmakeMinimumRequired` 3.22, Ninja,
-  `-std=c11 -Wall -Wextra -Wpedantic -Werror`, `CMakePresets.json` configure/
-  build/test presets, and `CMAKE_EXPORT_COMPILE_COMMANDS=ON` configured,
-  built, generated `compile_commands.json`, and ran CTest successfully with
-  those bundled tools.
+  installation plugins, not in the default shell PATH. They were used only to
+  probe a scratch CMake project with preset schema version 3,
+  `cmakeMinimumRequired` 3.22, Ninja, `-std=c11 -Wall -Wextra -Wpedantic
+  -Werror`, configure/build/test presets, and
+  `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; configure, build, compile_commands
+  generation, and CTest all succeeded. This proves compatibility with modern
+  CMake/Ninja, but CubeIDE is not a dependency of the host build.
 - Host GCC default executable in Git Bash is
-  `C:\msys64\ucrt64\bin\gcc.exe` (GCC 15.2.0). `cmake`, `ctest`, and `ninja`
-  are not found on default PATH; agent must place bundled tools on PATH or
-  install them before verification. The wrapper must fail with an actionable
-  message if `cmake`/`ctest` are missing.
+  `C:\msys64\ucrt64\bin\gcc.exe` (GCC 15.2.0). Standalone `cmake`, `ctest`,
+  and `ninja` are not found on default PATH; the maintained local setup must
+  install them independently so another machine without STM32CubeIDE can run
+  host CMake/CTest with only standalone CMake/Ninja/GCC/Python. The wrapper
+  must fail with an actionable message if `cmake`/`ctest` are missing.
 
 ### 4.2 Existing CMake scaffolding
 
@@ -584,6 +596,8 @@ jobs:
   blocker recorded); BR-19 baseline CubeIDE/Keil builds captured from the
   unchanged tree before editing build files under `Framework/`.
 - **Work breakdown:**
+  - [ ] Verify standalone CMake/CTest >=3.22, Ninja, host GCC/Clang, and Python
+    are on PATH (not relying on STM32CubeIDE); record versions or blocker.
   - [ ] Run the unchanged CubeIDE and Keil baseline builds and record logs,
     zero-warning baseline, and checksums before editing `Framework/` build
     configuration (BR-19).
@@ -795,15 +809,19 @@ What must not happen:
 | Static/tool suites | `python -m unittest discover -s Tools/standards -p "test_*.py"`; `python -m unittest discover -s Tools/build -p "test_*.py"`; `python Tools/logic_sr/test_logic_sr.py` | 83 OK; 51 OK; 19 OK (record actual counts after changes) |
 | Style/naming/docs | `python Tools/standards/check_c_style.py`; `check_c_naming.py`; `python Tools/check_docs.py`; `git diff --check` | 0 violations; docs 0 broken/plan-policy; clean |
 | CubeIDE/Keil baseline+final | `python Tools/build/build_project.py --product NUCLEO_F446RE --runs 2 --require-clean` | 0 errors/0 warnings; `CHECKSUM MATCH (content)`; HEX `3A40`/`414E`; commit trailers |
+| Tool independence | Inspect repo/docs/workflow for CubeIDE/Keil/absolute tool paths; verify `command -v cmake ctest ninja` resolves standalone installs | No repo dependency on STM32CubeIDE/Keil for host tests; standalone tools documented |
 | CI workflow | YAML review; local mirror of all commands; push/PR status | Reviewed workflow; local pass; external CI status pending/recorded honestly |
 
 ## 9. Risks, rollback, and dependencies
 
-- **CMake/Ninja PATH risk (high):** bundled CubeIDE CMake/CTest 4.3.1 and Ninja
-  1.13.2 are not on default PATH, and `cmake`/`ctest`/`ninja` are not in Git
-  Bash PATH. Implementation must expose them on PATH or install CMake >=3.22 +
-  Ninja with maintainer permission; record a blocker if unavailable. Do not
-  commit absolute tool paths.
+- **Standalone host toolchain risk (high):** the host build must not depend on
+  STM32CubeIDE. Current Git Bash PATH lacks standalone `cmake`/`ctest`/`ninja`;
+  only CubeIDE-bundled 4.3.1/1.13.2 copies were discovered for probing.
+  Install standalone CMake/CTest >=3.22 + Ninja (and keep host GCC/Clang on
+  PATH) with maintainer permission before implementation verification; record
+  a blocker if unavailable. Never make CubeIDE-bundled tools, Keil, or
+  absolute local paths a repo/build/CI dependency; the wrapper must report a
+  clear missing-tool error.
 - **Preset compatibility:** use schema version 3 valid at CMake 3.22 and
   verified with available CMake 4.3.1; avoid workflow presets or newer
   features.

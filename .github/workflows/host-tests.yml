@@ -12,6 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Configure Git for SHA-256 repository format
+        run: |
+          git --version
+          git config --global init.defaultObjectFormat sha256
+          git config --global --get init.defaultObjectFormat
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: python3 Tools/standards/check_c_style.py
       - run: python3 Tools/standards/check_c_naming.py
@@ -21,6 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Configure Git for SHA-256 repository format
+        run: |
+          git --version
+          git config --global init.defaultObjectFormat sha256
+          git config --global --get init.defaultObjectFormat
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Show host toolchain
         run: |

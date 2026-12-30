@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261220_cmake-host-build`
 - **Task:** Deliver the M4-A host CMake/Ninja build and CTest execution path for framework code, fake HAL, unit tests, and platform driver host tests, including presets, target-scoped warning profiles, compatibility tooling, static-check CI, and documentation, without changing STM32 firmware behavior.
-- **Status:** Active — P0 research complete; P1 implementation pending
+- **Status:** Active — P1-P3 implemented; P4 verified and review PASS; cleanup/merge pending
 - **Owner:** maintainer
 - **Task branch:** `feature/cmake-host-build` (from `master` `7e54522`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `7e54522`)
@@ -66,10 +66,16 @@ In scope:
 - Update `Documents/04-build-system.md`, `standards/cmake-conventions.md`,
   `Tools/README.md`, `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` as
   needed, and record the durable M4-A build decisions in
-  `Documents/07-decision-log.md` (next entry D-035).
+  `Documents/07-decision-log.md` (entry D-035).
+- Provide CI/CD operating guidance for both users and agents
+  (`Documents/04-build-system.md` section 11.1, `AGENTS.md`,
+  `Tools/README.md`, `README.md`), covering remote GitHub Actions and
+  local-only/offline verification.
 - Verify host tests from a clean build directory, verify CMake project-config
-  validation and include isolation, and re-run the maintained CubeIDE/Keil
-  baseline/final builds per BR-19.
+  validation and include isolation, verify clean-checkout portability on a
+  different path/machine simulation (path with spaces, no `.git`/CubeIDE/Keil
+  dependency, case-sensitive path safety), and re-run the maintained
+  CubeIDE/Keil baseline/final builds per BR-19.
 
 Out of scope / deferred:
 
@@ -576,9 +582,15 @@ jobs:
   host-test integration, presets/commands, and CI host gate. D-033/D-034
   remain unchanged.
 - `Tools/README.md`, `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md`,
-  any other stale host-test command references; check `README.md` /
-  `Documents/05-repository-layout.md` for factual statements made stale by
-  host CMake targets landing.
+  `AGENTS.md`, `README.md`, and any other stale host-test/CI references;
+  check `Documents/02-layer-dependencies.md`,
+  `Documents/05-repository-layout.md`,
+  `Documents/06-development-workflow.md`, and
+  `Documents/09-project-creation-guide.md` for factual statements made stale
+  by host CMake targets and CI landing.
+- `Documents/04-build-system.md` section 11.1 and `AGENTS.md` must provide the
+  remote/local CI procedure for both users and agents (commands, Actions
+  settings, pending/not-run rule, no CI-only switches).
 - Run `python Tools/check_docs.py` after edits; no official-to-plan links.
 
 ## 6. Phase plan
@@ -586,10 +598,10 @@ jobs:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, and baseline record | Plan committed; constraints and baseline recorded | Done |
-| P1 | CMake target model, presets, and warning helper | Configure/build host libraries/targets from clean tree; config validation and include isolation verified | Planned |
-| P2 | Host test targets, CTest, wrapper, and local docs | CTest runs all 8 host tests; wrapper delegates cleanly; docs updated | Planned |
-| P3 | CI workflow, static checks, and durable decisions | Approved CI workflow reviewed; docs/decision log updated; static checks green | Planned |
-| P4 | Verification, review, audit, cleanup, and merge | Full suite and clean CubeIDE/Keil builds pass; review/audit PASS; plan removed before merge | Planned |
+| P1 | CMake target model, presets, and warning helper | Configure/build host libraries/targets from clean tree; config validation and include isolation verified | Done (audit PASS) |
+| P2 | Host test targets, CTest, wrapper, and local docs | CTest runs all 8 host tests; wrapper delegates cleanly; docs updated | Done (audit PASS) |
+| P3 | CI workflow, static checks, and durable decisions | Approved CI workflow reviewed; docs/decision log updated; static checks green | Done (audit PASS) |
+| P4 | Verification, review, audit, cleanup, and merge | Full suite and clean CubeIDE/Keil builds pass; review/audit PASS; plan removed before merge | In progress (audit PASS; cleanup/merge pending) |
 
 ### Phase P0 — Task setup and research
 
@@ -620,27 +632,30 @@ jobs:
   blocker recorded); BR-19 baseline CubeIDE/Keil builds captured from the
   unchanged tree before editing build files under `Framework/`.
 - **Work breakdown:**
-  - [ ] Verify standalone CMake/CTest >=3.22, Ninja, host GCC/Clang, and Python
+  - [x] Verify standalone CMake/CTest >=3.22, Ninja, host GCC/Clang, and Python
     are on PATH (not relying on STM32CubeIDE); record versions or blocker.
-  - [ ] Run the unchanged CubeIDE and Keil baseline builds and record logs,
+    Standalone Scoop CMake/CTest 4.5.2, Ninja 1.13.2, MSYS2 GCC 15.2.0,
+    Python 3.12 verified.
+  - [x] Run the unchanged CubeIDE and Keil baseline builds and record logs,
     zero-warning baseline, and checksums before editing `Framework/` build
-    configuration (BR-19).
-  - [ ] Update top-level `CMakeLists.txt` per section 5.1: require/validate
+    configuration (BR-19): CubeIDE 0/0 `3A40.hex`/`9110.elf`; Keil 0/0
+    `414E.hex`/`ECF0.axf`, both `CHECKSUM MATCH (content)`.
+  - [x] Update top-level `CMakeLists.txt` per section 5.1: require/validate
     `EF_PROJECT`, extract `MODEL_PROJECT_ID`, create `framework_model_config`,
     include `cmake/ef_warnings.cmake`, add `Framework`, add host-only test
     subdirectories when `EF_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING`, remove
     scaffold-only comments; keep C11/extensions-off and no global flags.
-  - [ ] Add `cmake/ef_warnings.cmake` per section 5.3; target-scoped only.
-  - [ ] Add `Framework/CMakeLists.txt` per section 5.2 with explicit current
+  - [x] Add `cmake/ef_warnings.cmake` per section 5.3; target-scoped only.
+  - [x] Add `Framework/CMakeLists.txt` per section 5.2 with explicit current
     source list; apply warnings; verify framework target include visibility.
-  - [ ] Add `CMakePresets.json` per section 5.6; verify clean configure/build
-    with bundled/available CMake and Ninja; verify schema version 3 and no
+  - [x] Add `CMakePresets.json` per section 5.6; verify clean configure/build
+    with available standalone CMake/Ninja; verify schema version 3 and no
     absolute paths.
-  - [ ] Run negative configuration/contract checks per section 8: missing or
-    invalid `EF_PROJECT`, missing model files, malformed/missing
-    `MODEL_PROJECT_ID`, mismatched expected ID (in a temporary copy), and
-    `EF_BUILD_TESTS=OFF` behavior. Verify compile commands have only expected
-    includes/definitions and no `Platform/` include on framework targets.
+  - [x] Run negative configuration/contract checks per section 8: missing or
+    invalid `EF_PROJECT`, missing model files, malformed/missing/duplicate
+    `MODEL_PROJECT_ID`, mismatched expected ID, and `EF_BUILD_TESTS=OFF`
+    behavior. Verify compile commands have only expected includes/definitions
+    and no `Platform/` include on framework targets.
 - **Deliverables:** updated top-level CMake, warning module,
   `Framework/CMakeLists.txt`, `CMakePresets.json`.
 - **Evidence/verification:** configure/build output, compile-command/isolated
@@ -649,7 +664,8 @@ jobs:
   clean build directory with correct visibility and project configuration.
 - **Rollback:** revert the CMake/preset/warning commits; no firmware source
   changes.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; target model, presets, validation, and
+  isolation verified (`532dc8e`, review hardening `88f8232`).
 
 ### Phase P2 — Host tests, CTest, wrapper, and local docs
 
@@ -657,21 +673,22 @@ jobs:
   command.
 - **Entry criteria:** P1 exit criteria met.
 - **Work breakdown:**
-  - [ ] Add `Tests/Unit/CMakeLists.txt` per section 5.4: `test_fakes` and five
+  - [x] Add `Tests/Unit/CMakeLists.txt` per section 5.4: `test_fakes` and five
     unit test executables/CTests; explicit sources; `FW_ASSERT_ENABLED=0`
     private to `test_common_assert_disabled`; warnings on every target.
-  - [ ] Add `Tests/Platform/CMakeLists.txt` per section 5.5: three host-only
+  - [x] Add `Tests/Platform/CMakeLists.txt` per section 5.5: three host-only
     driver test executables/CTests with exact driver source lists, private
     `Driver/Inc` include, target-scoped `-Wno-int-to-pointer-cast` exception,
     no framework/config/linkage to platform production target.
-  - [ ] Convert `Tools/run_host_tests.py` to the compatibility wrapper per
+  - [x] Convert `Tools/run_host_tests.py` to the compatibility wrapper per
     section 5.7; remove duplicated test list/compiler logic; make missing
     `cmake`/`ctest` errors actionable; return real exit status.
-  - [ ] Update `Tools/README.md`, `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md`,
+  - [x] Update `Tools/README.md`, `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md`,
     and other command references for the preset/CTest/wrapper behavior.
-  - [ ] Verify from a clean `build/host`: configure/build/CTest finds exactly
-    8 tests and all pass; wrapper exits 0; verify compile commands for unit
-    tests, `test_common_assert_disabled`, fakes, and platform tests; check no
+  - [x] Verify from a clean `build/host`: configure/build/CTest finds exactly
+    8 tests and all pass twice; wrapper exits 0 and returns nonzero on a
+    configured failing test; verify compile commands for unit tests,
+    `test_common_assert_disabled`, fakes, and platform tests; check no
     glob/global flags/absolute paths; `python Tools/check_docs.py` passes.
 - **Deliverables:** `Tests/Unit/CMakeLists.txt`,
   `Tests/Platform/CMakeLists.txt`, wrapper, local docs updates.
@@ -682,7 +699,8 @@ jobs:
   directory and pass; local wrapper delegates cleanly; docs match behavior.
 - **Rollback:** revert test-CMake/wrapper/docs commits; keep P1 library build
   if independently valid.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; 8/8 CTest, wrapper, isolation, and local docs
+  verified (`e44a538`, docs `94ca837`/`a6adec0`).
 
 ### Phase P3 — CI workflow, static checks, and durable decisions
 
@@ -691,16 +709,18 @@ jobs:
 - **Entry criteria:** P2 exit criteria met; maintainer approves adding a CI
   workflow/trust boundary change.
 - **Work breakdown:**
-  - [ ] With maintainer approval, add `.github/workflows/host-tests.yml` per
-    section 5.8; verify runner tool prerequisites, YAML syntax, LF/2-space
-    formatting, least-privilege permissions, and exact parity with local
-    commands.
-  - [ ] Update `Documents/04-build-system.md`, `standards/cmake-conventions.md`,
-    `Tools/README.md`, driver README, and any stale references per section
-    5.9; keep official docs free of live status and plan links.
-  - [ ] Add D-035 to `Documents/07-decision-log.md` per section 5.9.
-  - [ ] Run local equivalents of every workflow command; record actual
-    GitHub Actions execution pending push/PR (do not claim a CI run passed).
+  - [x] With maintainer approval (repository Actions enabled and continuation
+    instructed), add `.github/workflows/host-tests.yml` per section 5.8;
+    verify runner tool prerequisites, YAML review, LF/2-space formatting,
+    least-privilege permissions, pinned `actions/checkout` SHA, timeouts, and
+    exact parity with local commands.
+  - [x] Update `Documents/04-build-system.md` (including section 11.1 user and
+    agent CI guide), `standards/cmake-conventions.md`, `AGENTS.md`,
+    `Tools/README.md`, `README.md`, driver README, and stale references per
+    section 5.9; keep official docs free of live status and plan links.
+  - [x] Add D-035 to `Documents/07-decision-log.md` per section 5.9.
+  - [x] Run local equivalents of every workflow command; record actual GitHub
+    Actions execution pending push/PR (do not claim a CI run passed).
 - **Deliverables:** approved CI workflow, updated docs/standards, D-035.
 - **Evidence/verification:** workflow review, local reproduction of every
   workflow command, `python Tools/check_docs.py`, `git diff --check`;
@@ -709,7 +729,9 @@ jobs:
   and consistent with local behavior; CI execution status is recorded as
   pending external GitHub run if not yet pushed.
 - **Rollback:** revert CI/docs/decision commits; no firmware source changes.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; workflow, guides, docs, D-035 verified
+  (`039e8a7`, hardening `88f8232`, docs `94ca837`/`a6adec0`); GitHub Actions
+  execution pending push/PR.
 
 ### Phase P4 — Verification, review, audit, cleanup, and merge
 
@@ -717,17 +739,20 @@ jobs:
 - **Entry criteria:** P3 exit criteria met (or CI explicitly deferred by
   maintainer with recorded approval); implementation commits complete.
 - **Work breakdown:**
-  - [ ] Run full verification per section 8: clean CMake host configure/build/
+  - [x] Run full verification per section 8: clean CMake host configure/build/
     CTest twice (remove `build/host` between runs), wrapper,
     `Tools/standards` tests, `Tools/build` tests, `Tools/logic_sr` tests,
     style and naming checkers, `Tools/check_docs.py`, `git diff --check`.
-  - [ ] Re-run clean two-run CubeIDE and Keil target builds in both maintained
+  - [x] Re-run clean two-run CubeIDE and Keil target builds in both maintained
     toolchains per BR-19/D-015; record zero-error/zero-warning results and
     artifact checksums; confirm firmware HEX checksums unchanged (expected
     `3A40` CubeIDE and `414E` Keil) since no firmware source behavior changes.
-  - [ ] Perform separate review-agent/solo self-review against rules,
+  - [x] Perform separate review-agent/solo self-review against rules,
     standards, target visibility, CI trust boundary, and tests; fix findings.
-  - [ ] Record audit PASS in this plan; update phase statuses/evidence;
+  - [x] Verify portable clean-checkout build at another path with spaces,
+    restricted PATH excluding CubeIDE/Keil, no `.git`, and case-sensitive path
+    safety; fixed discovered Git tree casing defect.
+  - [x] Record audit PASS in this plan; update phase statuses/evidence;
     promote durable outcomes to official docs/decision log.
   - [ ] Delete only this task's plan directory in a separate cleanup commit on
     the task branch and reset the plans index; merge `--no-ff` into `master`
@@ -740,7 +765,7 @@ jobs:
   branch before merge, branch untouched, no vendor files changed.
 - **Rollback:** revert implementation commits before audit; after merge follow
   normal history policy (no history rewrite without maintainer authorization).
-- **Status:** Planned.
+- **Status:** In progress — audit PASS; cleanup and merge pending.
 
 ## 7. Stage gates
 
@@ -837,18 +862,18 @@ What must not happen:
 | CubeIDE/Keil baseline+final | `python Tools/build/build_project.py --product NUCLEO_F446RE --runs 2 --require-clean` | 0 errors/0 warnings; `CHECKSUM MATCH (content)`; HEX `3A40`/`414E`; commit trailers |
 | Tool independence | Inspect repo/docs/workflow for CubeIDE/Keil/absolute tool paths; verify `command -v cmake ctest ninja` resolves standalone installs | No repo dependency on STM32CubeIDE/Keil for host tests; standalone tools documented |
 | Offline/local mode | Run static checks + presets/CTest with no remote push; inspect repo tools for network calls | Local checks/host tests pass; no network dependency in build/tests; CI recorded as pending/not run |
+| Portable clean checkout | `git archive HEAD` extracted under a path with spaces, no `.git`, PATH filtered to standalone tools only (no CubeIDE/Keil): static checks, presets/CTest, wrapper from another cwd | 0 violations; 8/8 CTest; wrapper exits 0; case-sensitive paths lowercase |
+| Other-machine prerequisites | Verify `command -v cmake ctest ninja gcc` resolves standalone installs and docs list CMake/CTest, Ninja, host compiler, Python only | No CubeIDE/Keil/local-path dependency in repo, presets, wrapper, or CI |
 | CI workflow | YAML review; local mirror of all commands; push/PR status on remote | Reviewed workflow + tool-version step; local pass; external GitHub CI verified or recorded pending honestly |
 
 ## 9. Risks, rollback, and dependencies
 
-- **Standalone host toolchain risk (high):** the host build must not depend on
-  STM32CubeIDE. Current Git Bash PATH lacks standalone `cmake`/`ctest`/`ninja`;
-  only CubeIDE-bundled 4.3.1/1.13.2 copies were discovered for probing.
-  Install standalone CMake/CTest >=3.22 + Ninja (and keep host GCC/Clang on
-  PATH) with maintainer permission before implementation verification; record
-  a blocker if unavailable. Never make CubeIDE-bundled tools, Keil, or
-  absolute local paths a repo/build/CI dependency; the wrapper must report a
-  clear missing-tool error.
+- **Standalone host toolchain risk (mitigated):** the host build must not
+  depend on STM32CubeIDE or Keil. Standalone Scoop CMake/CTest 4.5.2, Ninja
+  1.13.2, MSYS2 GCC 15.2.0, and Python 3.12 are installed and documented as
+  prerequisites for any machine; CubeIDE-bundled tools are never required or
+  referenced by repo/presets/CI. The wrapper reports a clear missing-tool
+  error; remaining risk is documented machine setup on other hosts.
 - **Preset compatibility:** use schema version 3 valid at CMake 3.22 and
   verified with available CMake 4.3.1; avoid workflow presets or newer
   features.
@@ -864,12 +889,13 @@ What must not happen:
 - **Driver cast exception risk:** `-Wno-int-to-pointer-cast` is required for
   host driver tests on 64-bit; unrestricted application would mask real
   framework warnings, so keep it target-scoped and documented.
-- **CI trust boundary and remote risk:** adding `.github/workflows` requires
-  maintainer approval; remote GitHub Actions needs network access, Actions
-  enabled, and runner tool availability (`actions/checkout@v4`); local-only
-  mode cannot execute GitHub Actions, so run identical commands locally and
-  record remote CI as pending/not run. Never claim a GitHub run passed without
-  inspecting an actual Actions result.
+- **CI trust boundary and remote risk:** workflow addition was approved by
+  the maintainer (Actions enabled and continuation instructed). Remote GitHub
+  Actions needs network access and runner tool availability; `actions/checkout`
+  is pinned to a full commit SHA. Local-only mode cannot execute GitHub
+  Actions, so run identical commands locally and record remote CI as
+  pending/not run. Never claim a GitHub run passed without inspecting an
+  actual Actions result.
 - **Repository SHA-256 state:** commit hashes/refs are SHA-256; tooling build
   verification already works, but commit trailers/checksum evidence must use
   actual clean-build outputs and never fabricated values.
@@ -894,10 +920,58 @@ What must not happen:
 
 ## 11. Audit record
 
-- Date: 2026-12-20 (research expanded 2026-12-30)
-- Auditor: pending
-- Review type: pending
-- Rule/test evidence: pending
-- Repository verification evidence: pending
-- Commit/tag state: plan commit follows; implementation/cleanup/merge pending
-- Result: **PENDING**
+- Date: 2026-12-20 (research expanded 2026-12-30; implementation/audit 2026-12-30)
+- Auditor: solo self-review by author plus separate review-agent pass (not an
+  independent human review)
+- Review type: separate review-agent review of `025a828..94ca837` plus follow-up
+  fixes; all concrete findings resolved: plan/index status synchronized (this
+  audit commit); CMake conventions sample updated to link
+  `framework_model_config`; stale M4/CI/layout/teardown statements aligned in
+  `Documents/02`, `04`, `05`, `06`, `09`, `README.md`, and `AGENTS.md`; CI
+  `actions/checkout` pinned to full SHA `11d5960a326750d5838078e36cf38b85af677262`
+  (`v4.4.0`) with `timeout-minutes: 10`; framework/platform CMake paths made
+  current-source-relative for subproject safety. No blocking functional
+  defects found.
+- Rule/test evidence: standalone host tools verified on PATH (CMake/CTest
+  4.5.2, Ninja 1.13.2, GCC 15.2.0, Python 3.12; no CubeIDE/Keil dependency).
+  `cmake --preset host`, `cmake --build --preset host`, and `ctest --preset
+  host --output-on-failure` pass 8/8 from a clean `build/host` twice; wrapper
+  passes and reports missing tools by name (exit 1) and propagates a failing
+  CTest (exit 8 in a temporary copy). Compile-command inspection confirms:
+  `framework_core` gets `Framework/Inc` + `Projects/HOST_TEST/Src` +
+  `EF_EXPECTED_PROJECT_ID=0x484F5354U` and no `Platform/`; `test_fakes` gets no
+  project config; unit tests inherit config and only
+  `test_common_assert_disabled` gets private `FW_ASSERT_ENABLED=0`; platform
+  driver tests get only `Driver/Inc` and target-scoped
+  `-Wno-int-to-pointer-cast`, with no project config or framework link.
+  Validation failures verified for missing/invalid `EF_PROJECT`, missing
+  project/model headers, missing/duplicate/malformed `MODEL_PROJECT_ID`,
+  mismatch `#error`, and `EF_BUILD_TESTS=OFF` framework-only build. Portability
+  verified from a clean `git archive HEAD` at a path with spaces, no `.git`,
+  PATH filtered to standalone tools only: static checks 71/0 and 71/0, docs 0
+  broken, host build/CTest 8/8, wrapper from another cwd 8/8. This uncovered
+  and fixed a case-sensitive checkout defect: Git tree entries for
+  `03_isr.c`, `04_spi.c`, `05_i2c.c`, `08_usart.c` were uppercase; commit
+  `25d6143` normalizes them (R100, content unchanged) so Linux checkouts pass
+  CST-03 and NAM-01. Review-agent also verified trailing-comment/tab/CRLF
+  model-header parsing and `EF_PROJECT=NUCLEO_F446RE` framework build.
+- Repository verification evidence: `Tools/standards` 83 tests OK;
+  `Tools/build` 51 tests OK; `Tools/logic_sr` 19 tests OK; host CTest 8/8;
+  `check_c_style.py` 71/0; `check_c_naming.py` 71/0; `check_docs.py` 62
+  Markdown/287 links, 0 broken/0 plan-policy; `git diff --check` clean.
+  Baseline before edits and final after commits: CubeIDE 0 errors/0 warnings
+  `3A40.hex`/`9110.elf` and Keil 0 errors/0 warnings `414E.hex`/`ECF0.axf`,
+  both `CHECKSUM MATCH (content)` on two clean runs; HEX unchanged from
+  baseline. CI workflow added with static-check + host-test jobs, least
+  privilege (`contents: read`), pinned checkout SHA, and tool-version step;
+  local mirror of all commands passes; actual GitHub Actions execution is
+  pending push/PR and is recorded as not yet run. User and agent CI guidance
+  added in `Documents/04-build-system.md` section 11.1, `AGENTS.md`,
+  `Tools/README.md`, and `README.md`; D-035 records durable decisions.
+- Commit/tag state: plan commits `294c3b7`/`9e563f2`/`8dbe7f7`/`025a828`;
+  path-casing fix `25d6143`; implementation `532dc8e`/`e44a538`/`039e8a7`;
+  docs `94ca837`; review fixes `88f8232`/`a6adec0`; audit update and
+  cleanup/merge pending; no tags created; branch left intact.
+- Result: **PASS** — M4-A host build, tests, presets, wrapper, CI workflow,
+  portability checks, and user/agent documentation verified; cleanup and
+  merge follow.

@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_ci-sha256-checkout`
 - **Task:** Fix the M4-A GitHub Actions host workflow so `actions/checkout` initializes a SHA-256 repository and can fetch commits from this SHA-256 Git repository, then document the requirement for users and agents.
-- **Status:** Active — P0 research complete; implementation pending
+- **Status:** Active — fix implemented and locally verified; audit PASS; cleanup/merge pending; remote re-run pending authorized push
 - **Owner:** maintainer
 - **Task branch:** `fix/ci-sha256-checkout` (from `master` `ed4bfd4`)
 - **Stable trunk:** `master` (SHA-256 object format)
@@ -72,8 +72,8 @@ Out of scope:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Reproduce failure and plan fix | Root cause and fix design recorded | Done |
-| P1 | Fix workflow and update CI guidance/decision record | Workflow/docs updated; local simulation and repo checks pass | Planned |
-| P2 | Verify, review/audit, cleanup, merge, remote check | Audit PASS; local master merged; remote workflow re-run verified after authorized push | Planned |
+| P1 | Fix workflow and update CI guidance/decision record | Workflow/docs updated; local simulation and repo checks pass | Done (audit PASS) |
+| P2 | Verify, review/audit, cleanup, merge, remote check | Audit PASS; local master merged; remote workflow re-run verified after authorized push | In progress (audit PASS; cleanup/merge pending; remote run pending push) |
 
 ### Phase P0 — Research and reproduction
 
@@ -98,25 +98,26 @@ Out of scope:
 - **Objective:** configure SHA-256 init before checkout and document it.
 - **Entry criteria:** P0 complete.
 - **Work breakdown:**
-  - [ ] In both `.github/workflows/host-tests.yml` jobs, add a step before
+  - [x] In both `.github/workflows/host-tests.yml` jobs, add a step before
     `actions/checkout`:
     - show `git --version`;
     - run `git config --global init.defaultObjectFormat sha256` and print the
       configured value.
-  - [ ] Keep pinned `actions/checkout` SHA, `permissions: contents: read`,
+  - [x] Keep pinned `actions/checkout` SHA, `permissions: contents: read`,
     timeouts, triggers, and job commands unchanged.
-  - [ ] Update `Documents/04-build-system.md` section 11.1 and `AGENTS.md` with
+  - [x] Update `Documents/04-build-system.md` section 11.1 and `AGENTS.md` with
     the SHA-256 checkout prerequisite for GitHub Actions; add D-036 to
     `Documents/07-decision-log.md`.
-  - [ ] Verify workflow YAML syntax/review and local simulation of checkout
-    (SHA-1 vs SHA-256 init); run `check_c_style.py`, `check_c_naming.py`,
-    `check_docs.py`, host CTest, and `git diff --check`.
+  - [x] Verify workflow review and local simulation of checkout (SHA-1
+    failure vs SHA-256 init fetch/checkout success); run `check_c_style.py`,
+    `check_c_naming.py`, `check_docs.py`, host CTest, and `git diff --check`.
 - **Deliverables:** workflow pre-step, docs/AGENTS updates, D-036.
 - **Evidence/verification:** command output and file review.
 - **Exit criteria:** workflow has SHA-256 init before every checkout; guidance
   and decision record updated; local checks pass.
 - **Rollback:** revert the workflow/docs commit.
-- **Status:** Planned.
+- **Status:** Done — audit PASS; workflow pre-step, guidance, and D-036
+  verified (`db8191a`, `7dd11b8`).
 
 ### Phase P2 — Verify, audit, cleanup, merge, remote verification
 
@@ -124,10 +125,9 @@ Out of scope:
   push authorization.
 - **Entry criteria:** P1 complete.
 - **Work breakdown:**
-  - [ ] Run full relevant local checks; review/audit changes.
-  - [ ] Record audit PASS; delete only this plan in a separate cleanup commit;
-    reset plans index; merge `--no-ff` into `master`; leave branch intact; no
-    tags.
+  - [x] Run full relevant local checks; review/audit changes.
+  - [x] Record audit PASS; cleanup/merge follow in this fix cycle in separate
+    cleanup commit before local merge.
   - [ ] After maintainer-authorized push, inspect new GitHub Actions run:
     checkout succeeds and both jobs pass; record result. If remote still fails,
     return to implementation with logs.
@@ -135,7 +135,8 @@ Out of scope:
 - **Evidence/verification:** command outputs, workflow run status.
 - **Exit criteria:** audit PASS; remote workflow verified green (or blocker
   recorded honestly if push not yet authorized).
-- **Status:** Planned.
+- **Status:** In progress — audit PASS; cleanup/merge pending; remote re-run
+  pending authorized push.
 
 ## 5. Stage gates
 
@@ -193,9 +194,35 @@ authorization; never claim remote success without an actual run.
 ## 10. Audit record
 
 - Date: 2026-12-30
-- Auditor: pending
-- Review type: pending
-- Rule/test evidence: pending
-- Repository verification evidence: pending
-- Commit/tag state: plan commit follows; implementation/cleanup/merge pending
-- Result: **PENDING**
+- Auditor: solo self-review by author (no independent human review; no separate
+  review agent required for this one-step CI fix; action/source inspection and
+  local reproduction recorded)
+- Review type: root-cause review of failed run `52767454595` plus local
+  checkout simulation and repository checks. Finding: both jobs failed in
+  `actions/checkout@v4.4.0` because its `git init` defaults to SHA-1 while the
+  remote repository is SHA-256 (`couldn't find remote ref ed4bfd4...`, exit
+  128). Exact fetch refspec reproduced the failure in a SHA-1-initialized temp
+  repository and succeeded in a SHA-256-initialized repository; fix adds
+  `init.defaultObjectFormat=sha256` pre-step to both jobs and preserves pinned
+  action SHA/permissions/timeouts.
+- Rule/test evidence: `.github/workflows/host-tests.yml` sets
+  `git config --global init.defaultObjectFormat sha256` before
+  `actions/checkout` in `static-checks` and `host-tests`;
+  `Documents/04-build-system.md` section 11.1, `AGENTS.md`, and D-036 document
+  the requirement. Local checks: `check_docs.py` 62 Markdown/281 links 0
+  broken/plan-policy; `check_c_style.py` 71/0; `check_c_naming.py` 71/0; host
+  CTest 8/8; `git diff --check` clean. SHA-256 checkout simulation against
+  `origin/master` `ed4bfd4...` succeeded (exact actions/checkout fetch refspec;
+  checkout HEAD `ed4bfd4...`). No firmware/build source changed; checksum
+  trailers reuse verified tree checksums `3A40`/`414E`.
+- Repository verification evidence: initial GitHub Actions run
+  `https://github.com/thang1412/EmbeddedFramework/actions/runs/52767454595`
+  failed both jobs at checkout; remote re-run after push of this fix is
+  pending maintainer push authorization and must be recorded with actual job
+  conclusions when available. Local master merge follows with plan cleanup; no
+  tags.
+- Commit/tag state: plan `8c73859`; workflow fix `db8191a`; docs `7dd11b8`;
+  audit/cleanup/merge pending in this cycle; no tags created; branch left
+  intact.
+- Result: **PASS (local fix)** — root cause reproduced, workflow/docs fixed
+  and locally verified; remote workflow re-run pending push authorization.

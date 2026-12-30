@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan                                                           | Status                                              | Scope                                                        |
 | -------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| [261230_ci-sha256-checkout](261230_ci-sha256-checkout/PLAN.md)  | Active — P0 research complete; P1 implementation pending | Fix GitHub Actions checkout for SHA-256 repo and document CI requirement |
+| [261230_ci-sha256-checkout](261230_ci-sha256-checkout/PLAN.md)  | Active — audit PASS; cleanup/merge pending; remote re-run pending push | Fix GitHub Actions checkout for SHA-256 repo and document CI requirement |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

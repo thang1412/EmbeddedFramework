@@ -1,7 +1,7 @@
 add_library(framework_headers INTERFACE)
 target_include_directories(framework_headers
     INTERFACE
-        ${PROJECT_SOURCE_DIR}/Framework/Inc)
+        ${CMAKE_CURRENT_SOURCE_DIR}/Inc)
 
 add_library(framework_core STATIC
     Src/dev/dev_button.c

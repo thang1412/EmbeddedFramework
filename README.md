@@ -152,12 +152,12 @@ Suggested reading order for a new contributor:
 | M2    | Common foundation + RCC clock baseline               |
 | M3    | GPIO vertical slice: HAL + backend + BSP + devices   |
 | M4    | Host test harness + build-transition preparation     |
-| M5    | USART, SPI, I2C                                      |
+| M5    | Platform timebase + USART, SPI, I2C                  |
 | M6    | TIM, DMA, ADC, CRC/PWR                               |
-| M7    | Manager layer                                        |
+| M7    | Manager layer (runtime services + managers)          |
 | M8    | Application layer and integration tests              |
-| M9    | Second MCU port (ESP32-S3 or STM32G4)                |
-| M10   | CI/CD checksums, bootloader pipeline, docs hardening |
+| M9    | Second MCU port + execution-environment portability  |
+| M10   | CI/CD checksums, bootloader/OTA pipeline, docs hardening |
 
 Milestone definitions and exit criteria live in
 [Documents/08-roadmap.md](Documents/08-roadmap.md). Current execution status

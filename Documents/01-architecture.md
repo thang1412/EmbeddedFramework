@@ -28,6 +28,7 @@ Everything else follows from that property.
 | Testability                | Function-pointer HAL contracts can be replaced by host fakes                 |
 | Incremental migration      | Existing STM32F446RE drivers are imported, then refactored module by module  |
 | Predictable resource usage | C11, static allocation by default, no hidden initialization or threads       |
+| Execution-environment independence | No RTOS/SDK symbols in framework; hardware HAL and optional OS abstraction stay separate; TizenRT is an environment, not a HAL backend |
 | Long-term maintainability  | One-way dependencies, small public APIs, documented decisions                |
 
 Non-goals for the initial phase:
@@ -81,6 +82,13 @@ Layer rules in one sentence:
 - **Platform** knows *how the MCU provides it*.
 - **BSP** knows *which pins and resources the board uses*.
 - **Projects** know *which pieces this product combines*.
+
+Execution environments (bare-metal superloop, ESP-IDF/FreeRTOS, TizenRT, or
+another RTOS/SDK combination) are not layers in the Application → Manager →
+Device → HAL Interface → Common chain. They are selected by Platform/Projects
+alongside the MCU platform and never change framework contracts. Hardware HAL
+and any future OS abstraction are separate contract families; an RTOS is not
+an MCU HAL backend (D-037).
 
 `Platform/**/HAL/` is framework-owned adaptation code. It implements the
 contracts in `Framework/Inc/hal/` on top of the MCU driver; it is not the
@@ -194,6 +202,14 @@ OD-05 is resolved by D-024: the current model is a bare-metal superloop with
 RTOS-friendly interfaces. A future RTOS port must be an implementation detail
 of the platform/manager layers, not a change to every device.
 
+Cooperative runtime services (bounded event queue, periodic scheduler/time
+service on the platform timebase, deferred ISR dispatch, and watchdog
+supervision) are planned as Manager-layer services in M7-A (D-038). They
+preserve the single-threaded run-to-completion model, avoid dynamic
+allocation, and use explicit task/ISR contracts; they do not introduce an RTOS
+dependency. OS abstraction contracts are separate and deferred to M9-B
+(D-037).
+
 ## 8. Portability and reuse
 
 | Layer                  | STM32F446RE | STM32G4 | ESP32-S3 | Notes                                                   |
@@ -210,6 +226,16 @@ of the platform/manager layers, not a change to every device.
 \* Device code is reusable only if the hardware behaves equivalently. A device
 that depends on exact timing, voltage, or bus quirks may need configuration or
 a platform-specific implementation.
+
+Portability is evaluated on two independent axes (D-037): hardware platform
+(MCU/SoC, platform HAL/drivers, startup/linker, BSP) and execution environment
+(bare-metal superloop, ESP-IDF/FreeRTOS, TizenRT, or another RTOS/SDK). TizenRT
+is an execution environment/platform SDK selection, not an MCU HAL backend;
+environment integration stays outside `Framework/` and is selected by the
+project. The bare-metal superloop remains the baseline; any OS abstraction
+contracts for task/synchronization/queue/timer primitives are introduced only
+when a concrete second environment requires them (M9-B) and remain separate
+from hardware HAL contracts.
 
 The same proof rule applies to platform code: same CPU core, vendor, or product
 family is not enough. Code moves to `Common/` only after it is tested and shown
@@ -275,6 +301,9 @@ These invariants are architecture acceptance criteria:
 9. Build files contain no absolute paths and no dependency on IDE metadata.
 10. A new MCU port changes only `Platform/`, `BSP/`, and `Projects/` unless an
     interface deficiency is explicitly accepted.
+11. Framework code contains no RTOS/SDK/execution-environment calls or headers;
+    execution-environment integration stays in Platform/Projects behind an
+    approved contract (D-037).
 
 ## 12. Related documents
 

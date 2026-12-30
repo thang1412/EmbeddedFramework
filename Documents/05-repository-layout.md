@@ -168,6 +168,12 @@ STM32 HAL. If vendor ST HAL is ever introduced, it is third-party code recorded
 in `Platform/THIRD_PARTY.md` and kept in its own directory; it does not replace
 the framework backend.
 
+Execution-environment integration (RTOS/SDK adapters such as ESP-IDF/FreeRTOS
+or TizenRT support) is distinct from MCU platform code and is not part of
+`Framework/` (D-037). Its location and contracts are fixed by OD-13 and a task
+plan before implementation; no execution-environment directory is created
+preemptively.
+
 `Platform/CMSIS/Core/Include/` holds ARM CMSIS Core. `Platform/CMSIS/Device/ST/`
 holds ST device/system support, with include and source files separated. The two
 are separate because their owner, version, and license differ. The current

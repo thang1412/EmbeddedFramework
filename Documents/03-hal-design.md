@@ -486,6 +486,12 @@ creating a time HAL only for one device. M3 resolves OD-04 by deferring a HAL
 timebase/logging contract (D-023); a timebase contract can be introduced later
 if multiple consumers need it, and framework code does not call `printf`.
 
+Roadmap M5-A activates the platform monotonic timebase contract, host fake,
+and STM32F446RE backend before HAL contracts that require `timeout_ms` are
+introduced (D-028, D-038). Its units, wrap/deadline semantics, task/ISR access
+rules, and reserved timer ownership are part of that contract; the exact API
+is decided in the M5-A task plan. Framework code still does not call `printf`.
+
 ## 8. When to use function pointers — and when not
 
 Use a function-pointer contract when at least one is true:
@@ -552,6 +558,9 @@ Rules:
   documented as invoked from ISR or task context.
 - Shared state between ISR and task uses critical sections or atomics, not
   optimistic `volatile` flags.
+- Deferred ISR work is handed to Manager runtime services planned in M7-A
+  (event queue/scheduler); HAL callbacks remain short ISR callbacks and never
+  run application state machines (D-038).
 
 The first GPIO slice uses polling for the button. Interrupt support is added
 only when the polling path and tests are stable.

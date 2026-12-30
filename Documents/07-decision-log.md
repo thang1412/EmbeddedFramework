@@ -40,6 +40,13 @@ question becomes a decision entry once it is accepted.
 | D-029 | Driver validation and compiler-abstraction boundary                       | Accepted | 2026-12-20 |
 | D-030 | Host-compiled platform driver tests live under Tests/Platform             | Accepted | 2026-12-20 |
 | D-031 | Peripheral driver semantics: DMA, SPI, TIM, CRC, RCC, PWR             | Accepted | 2026-12-20 |
+| D-032 | STM32F446RE build-setting hardening deferred                              | Accepted | 2026-12-20 |
+| D-033 | STM32F446RE build policy: C11, warnings-as-errors, -Og/-O1, hardware FPU  | Accepted | 2026-12-20 |
+| D-034 | Variable storage-linkage prefixes and scope policy                        | Accepted | 2026-12-20 |
+| D-035 | M4-A host CMake build, target model, and host CI gate                     | Accepted | 2026-12-20 |
+| D-036 | SHA-256 Git repositories require SHA-256 init before GitHub checkout      | Accepted | 2026-12-30 |
+| D-037 | MCU platform and execution environment are separate portability axes      | Accepted | 2026-12-30 |
+| D-038 | Cooperative runtime services and update/recovery hardening                 | Accepted | 2026-12-30 |
 
 ## D-001 — Layered, portable architecture
 
@@ -1048,3 +1055,96 @@ SHA-256 configuration when editing CI.
   configuration; custom checkout alternatives must explicitly use SHA-256.
 - Local tooling remains compatible with SHA-256 and never depends on a
   specific IDE/vendor toolchain.
+
+## D-037 — MCU platform and execution environment are separate portability axes
+
+**Context.** The framework targets STM32F446RE, STM32G4, and ESP32-S3, and may
+later run under different execution environments such as bare-metal superloops,
+ESP-IDF/FreeRTOS, or TizenRT. Treating an RTOS or vendor SDK as another MCU HAL
+backend would leak environment-specific task, synchronization, and build
+concepts into hardware contracts; adding an OS abstraction before a concrete
+second environment exists would create an unused layer. Upstream TizenRT
+support lists ESP32-DevKitC, ESP-WROVER-KIT, STM32F407-DISC1,
+STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets
+(verified 2026-12-30); no official ESP32-S3 target is listed.
+
+**Decision.**
+
+- Portability is tracked on two independent axes: hardware platform (MCU/SoC,
+  platform drivers, HAL backend, startup/system/linker, BSP) and execution
+  environment (bare-metal superloop, vendor SDK/RTOS combination such as
+  ESP-IDF/FreeRTOS, TizenRT, or another RTOS).
+- Framework code remains independent of both axes. No RTOS, vendor SDK, or
+  execution-environment header or API may appear in `Framework/`.
+- TizenRT, ESP-IDF/FreeRTOS, and future RTOS/SDK environments are integrated
+  outside `Framework/` through platform/project composition. TizenRT is never
+  modelled as an MCU HAL backend.
+- The baseline remains the bare-metal superloop (D-024). OS abstraction
+  contracts for tasks, synchronization, queues, and timers are introduced only
+  when a concrete second execution environment requires them (M9-B); they are
+  separate from hardware HAL contracts and follow the same ops/handle/testing
+  discipline.
+- TizenRT compatibility is evaluated as a separate execution-environment stage
+  (M9-C) on an upstream-supported board/emulator or maintainer-approved port;
+  scope and board support are fixed by OD-13, and ESP32-S3 support is not
+  assumed.
+
+**Consequences.**
+
+- Roadmap M9 is split into second-MCU port, execution-environment abstraction,
+  and TizenRT compatibility evaluation; porting reports separate
+  hardware-platform, execution-environment, and framework-interface changes.
+- A new MCU port still changes only `Platform/`, `BSP/`, and `Projects/`; an
+  OS/environment port must not force changes to Application/Manager/Device APIs
+  beyond accepted architecture feedback.
+- No OS abstraction layer or RTOS/SDK integration directory is created until
+  OD-13 and a task plan approve its contract and location.
+
+## D-038 — Cooperative runtime services and update/recovery hardening
+
+**Context.** Product reference firmware shows a cooperative single-loop
+runtime with a bounded event queue, ISR-produced deferred events, time-sliced
+periodic timer jobs, a watchdog refresh gated on main-loop and timer liveness,
+a software stall deadline that deliberately resets through the watchdog, and
+resumable verified update/activation state machines. The roadmap previously
+left M5 without a platform timebase despite D-028 requiring one before
+`timeout_ms` HAL contracts, left M7 manager scope vague, and M10 focused on
+build/checksum mechanics and bootloader image merging without update/recovery
+behavior. Project-specific constants, slot tables, and product state machines
+must not be copied into the framework.
+
+**Decision.**
+
+- M5 is split: M5-A introduces the platform monotonic timebase contract, host
+  fake/tests, STM32F446RE backend, reserved timer ownership, and target
+  verification before M5-B/C/D USART/SPI/I2C; M5-B/C/D use its `timeout_ms`
+  semantics.
+- M7 is split: M7-A provides cooperative runtime services (bounded static event
+  queue with ISR-safe post and single main-context consume; cooperative
+  periodic scheduler/time service on the M5-A timebase; deferred ISR dispatch;
+  watchdog supervision with hardware refresh gated on liveness where supported
+  and explicit software stall/safe-state/reset policy), and M7-B provides
+  system/communication/device managers. Runtime services remain Manager-layer,
+  statically allocated, platform-blind, deterministic under host fake
+  time/devices, and RTOS-free; APIs document task/ISR context, blocking
+  behavior, and fault policy.
+- M10 adds update/recovery design requirements: verify image integrity before
+  activation, persistent checkpoint/resume where background/resumable update
+  is supported, fail-safe activation or documented foreground bootloader
+  fallback, explicit reset-cause/watchdog transition handling, and per-target
+  timeout/cancel/retry/fallback for multi-target products. Per-MCU update
+  strategy is decided under OD-14; flash capabilities (for example dual-image
+  support) are never assumed.
+- Reference patterns are design inputs only; exact contracts, capacities,
+  timer resources, slot/scheduling policies, and flash/update state machines
+  require task-plan decisions and maintainer approval.
+
+**Consequences.**
+
+- M5 depends on M4-A then M5-A; M7-A depends on M5-A and M3–M6; M10 depends on
+  OD-14 and the M4-C firmware CI build.
+- D-028 is unblocked once M5-A lands; its timer ownership decision is recorded
+  in the M5-A task/decision record and preserved by M6 TIM HAL.
+- The framework still requires no RTOS and no dynamic allocation by default;
+  watchdog/update mechanisms remain explicit contracts rather than hidden
+  behavior.

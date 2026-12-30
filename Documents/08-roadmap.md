@@ -34,15 +34,36 @@ at formal close.
 | M2  | Common foundation and RCC clock baseline                      | M1                |
 | M3  | GPIO vertical slice                                           | M2-A and M2-B     |
 | M4  | Host test harness and build-transition preparation            | M3                |
-| M5  | Communication modules (USART, SPI, I2C)                       | M4-A              |
+| M5  | Platform timebase and communication modules (USART, SPI, I2C) | M4-A              |
 | M6  | Timing and analog modules (TIM, DMA, ADC, CRC/PWR)            | M5                |
-| M7  | Manager layer                                                 | M3–M6             |
+| M7  | Manager layer, including cooperative runtime services         | M3–M6             |
 | M8  | Application layer and integration tests                       | M7                |
-| M9  | Second MCU port                                               | M8, OD-08         |
-| M10 | CI/CD, checksums, bootloader, and documentation hardening     | M4-C, M8          |
+| M9  | Second MCU port and execution-environment portability         | M8, OD-08, OD-13  |
+| M10 | CI/CD, checksums, bootloader/OTA, and documentation hardening | M4-C, M8, OD-14   |
 
 Status is tracked in the active task plan. This table defines order and
 dependencies only.
+
+### 2.1 Portability axes and execution environments
+
+Portability has two independent axes (D-037):
+
+- **Hardware platform:** MCU/SoC family and device, register-level drivers,
+  framework HAL backends, startup/system/linker, and board BSP.
+- **Execution environment:** bare-metal superloop, vendor SDK/RTOS combination
+  (for example ESP-IDF/FreeRTOS), TizenRT, or another RTOS/environment selected
+  by the project.
+
+`Framework/` code is independent of both axes and never includes RTOS, SDK, or
+vendor execution-environment headers. An execution environment is not an MCU
+HAL backend: TizenRT, ESP-IDF, or a future RTOS is integrated outside
+`Framework/` and selected at composition. The baseline remains the bare-metal
+cooperative superloop (D-024). An OS abstraction contract family for tasks,
+synchronization, queues, and timers is added only when a concrete second
+execution environment requires it (M9-B), and remains separate from hardware
+HAL contracts. Cooperative runtime services (event queue, periodic scheduler,
+watchdog supervision) are Manager-layer services in M7-A, not a requirement for
+an RTOS.
 
 ## 3. M0 — Repository bootstrap and audit
 
@@ -231,63 +252,149 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 - No requirement for CubeIDE/Keil/CMake parity in this stage.
 - The Keil transition structure and CMake STM32 target plan are documented.
 
-## 8. M5 — Communication modules
+## 8. M5 — Platform timebase and communication modules
 
-**Order:** USART → SPI → I2C.
+M5 has four ordered sub-stages.
+
+### M5-A — Platform timebase and runtime foundation
+
+**Goal:** introduce the platform monotonic timebase contract and its
+STM32F446RE backend before HAL contracts that use `timeout_ms` are added
+(D-028), and provide the tick source consumed by M7-A runtime services.
+
+**Scope:**
+
+- Portable monotonic timebase contract, host fake/tests, and STM32F446RE HAL
+  backend with explicit units, wrap/deadline semantics, task/ISR access rules,
+  and validation/status behavior.
+- Reserved timer resource ownership and initialization contract; documented
+  coexistence with SysTick startup/integration-test helpers and future TIM HAL.
+- Target verification on NUCLEO-F446RE; no RTOS dependency and no dynamic
+  allocation.
+
+**Exit criteria:**
+
+- Contract, fake, host tests, backend, and target verification pass.
+- `timeout_ms` semantics required by the HAL standard are supported by the
+  timebase contract.
+- Timer resource ownership and wrap/deadline behavior are documented and do not
+  conflict with existing clock, SysTick, GPIO, or future TIM ownership.
+
+### M5-B/C/D — Communication modules
+
+**Order:** M5-B USART → M5-C SPI → M5-D I2C.
 
 **Scope per module:** existing driver review, HAL contract, STM32F4 backend, BSP
 update, target verification, host tests for protocol/device logic, docs, audit.
 
-**Exit criteria:** each module meets the per-module definition of done in this
-roadmap's quality gates, including error-path behavior.
+**Exit criteria:** M5-A criteria and each communication module meets the
+per-module definition of done in this roadmap's quality gates, including
+error-path behavior and `timeout_ms` semantics through the M5-A timebase.
 
 ## 9. M6 — Timing and analog modules
 
 **Order:** TIM → DMA → ADC → CRC/PWR.
 
 **Scope:** timebase/PWM/input capture, DMA resource ownership, ADC acquisition,
-and the remaining peripheral drivers.
+and the remaining peripheral drivers; TIM HAL resource allocation preserves the
+timer reserved for the M5-A platform timebase or records an approved ownership
+decision.
 
 **Exit criteria:** each module meets the quality gates; DMA contract exposes
-only consumer needs; CRC image checksums are not confused with hardware CRC.
+only consumer needs; CRC image checksums are not confused with hardware CRC;
+the M5-A timebase resource contract remains intact.
 
 ## 10. M7 — Manager layer
 
-**Goal:** add device-agnostic coordination services above Device.
+**Goal:** add device-agnostic, platform-blind coordination and cooperative
+runtime services above Device.
 
-**Scope:** system manager, communication manager, device manager; static
-resource limits; host tests with fake devices.
+**M7-A — Cooperative runtime services:**
+
+- Bounded event queue with explicit static capacity, ISR-safe post, single
+  main-context consume, overflow/error policy, and deferred ISR dispatch.
+- Cooperative scheduler/periodic-job and time service built on the M5-A
+  timebase, with deterministic periodic jobs, time-sliced work, and documented
+  run-to-completion/blocking behavior; no preemption and no RTOS dependency.
+- Watchdog supervision policy: hardware watchdog refresh gated on main-loop and
+  tick liveness where supported; software stall deadline and explicit
+  safe-state/reset path; no silent reset loops.
+- Host tests with a fake timebase and fake devices covering wrap, overflow,
+  ordering, static capacity, and fault paths.
+- Reference patterns are generalized into explicit contracts; fixed slot
+  counts, product state machines, and vendor calls from reference projects are
+  not copied.
+
+**M7-B — System, communication, and device managers:**
+
+- System manager, communication manager, and device manager; static resource
+  limits; host tests with fake devices.
 
 **Exit criteria:** manager APIs are device-agnostic and platform-blind;
+runtime services are deterministic, statically allocated, and host-tested;
 initialization failures propagate; registration cannot silently exceed static
-capacity; host tests pass.
+capacity; task/ISR context and blocking behavior are explicit; host tests pass.
 
 ## 11. M8 — Application layer and integration tests
 
 **Goal:** build the first real product behavior and prove the whole stack on
 target.
 
-**Scope:** application state machine, error/safe-state policy, integration test
-programs, composition root wiring.
+**Scope:** application state machine, error/safe-state policy, initialization
+and use of M7 runtime services, integration test programs, composition root
+wiring.
 
 **Exit criteria:** no application file includes platform/HAL backend/vendor
 headers; target integration scenarios pass; safe-state behavior is tested;
 audit passes.
 
-## 12. M9 — Second MCU port
+## 12. M9 — Second MCU port and execution-environment portability
 
-**Goal:** validate portability by running Application, Manager, Device, and HAL
-interfaces on a second MCU with only Platform/BSP/Project changes.
+M9 validates portability on two axes: a second hardware platform and, when
+required, a second execution environment. TizenRT is an execution environment,
+not an MCU HAL backend (D-037).
 
-**Scope:** choose ESP32-S3 or STM32G4 (OD-08); implement required HAL backends,
-BSP, project, and target tests; record every framework change forced by the
-port.
+**M9-A — Second MCU port:**
+
+- Choose ESP32-S3 or STM32G4 (OD-08); implement the required Platform HAL
+  backends, BSP, project, and target tests; record every framework change
+  forced by the port.
+- When ESP32-S3 is selected, ESP-IDF remains its native build environment
+  (D-008); its FreeRTOS-based SDK is the first non-bare-metal execution
+  environment and framework sources must compile as an ESP-IDF component
+  without source changes.
+
+**M9-B — Execution-environment abstraction (when required):**
+
+- Define portable contracts only for the primitives a concrete second
+  execution environment actually requires (for example task/thread, mutex or
+  critical section, queue, time/timer). Keep these contracts separate from
+  hardware HAL interfaces and use the same explicit ops/handle/testing
+  discipline.
+- Provide a bare-metal mapping and the selected environment backend; no RTOS
+  or SDK header may enter `Framework/`. If the selected port reveals no
+  framework-visible concurrency requirement, record that finding instead of
+  adding an unused abstraction.
+- Scope is fixed by OD-13 before implementation.
+
+**M9-C — TizenRT compatibility evaluation:**
+
+- Evaluate TizenRT as a separate execution environment/platform SDK using an
+  upstream-supported board or emulator (for example ESP32-DevKitC,
+  ESP-WROVER-KIT, STM32F407-DISC1, STM32F429I-DISCO, STM32L4R9AI-DISCO) or a
+  maintainer-approved port; upstream lists no official ESP32-S3 target, so
+  ESP32-S3 support must be verified or approved before it is assumed.
+- Record build/porting gaps, framework interface gaps, and board-support
+  boundaries; this stage is a compatibility evaluation unless OD-13 accepts a
+  product target later.
 
 **Exit criteria:** shared code remains shared, or each interface change is
-accepted as architecture feedback; host tests pass unchanged; porting report
-exists.
+accepted as architecture feedback; host tests pass unchanged; the porting
+report separates hardware-platform, execution-environment, and framework
+interface changes; TizenRT evaluation results and the OD-13 decision are
+recorded; no unapproved dependency or framework fork exists.
 
-## 13. M10 — CI/CD, checksums, bootloader, and documentation
+## 13. M10 — CI/CD, checksums, bootloader/OTA, and documentation
 
 **Goal:** make firmware builds verifiable and reproducible. This milestone
 assumes a maintained firmware CI build exists (M4-C or later); a host-only CI
@@ -322,9 +429,30 @@ working candidate.
 - Boot-verify the merged image.
 - Never publish only the merged image without the pre-merge app evidence.
 
-**Exit criteria:** checksum mismatch fails CI; bootloader artifacts are complete
-and verified; static analysis, docs, coverage, architecture checks, and HIL run
-and archive evidence.
+**Update and recovery design requirements:**
+
+- Verify image integrity (CRC/hash) before activation; an unverified or corrupt
+  image MUST NOT be swapped in or booted.
+- Use an explicit update state machine with persistent checkpoint/resume at a
+  documented granularity when background or resumable update is supported;
+  power loss must resume safely or fall back without bricking the device.
+- Activation is explicit and fail-safe: a verified inactive image may be
+  swapped where the target supports it, otherwise use a documented foreground
+  bootloader path; failure keeps the previous image bootable.
+- A watchdog reset may be used as a deliberate transition only with documented
+  reset-cause/status handling; update flows must not depend on uncontrolled
+  hangs.
+- Multi-target products coordinate per-target manifest/state, timeout, cancel,
+  retry, and fallback, and activate the main image last when required by the
+  product layout.
+- The per-MCU update/activation strategy is recorded under OD-14 before
+  implementation; hardware flash capabilities are not assumed.
+
+**Exit criteria:** checksum mismatch fails CI; bootloader and update artifacts
+are complete and verified; update fault-injection checks (corrupt image
+rejected, interrupted update resumes or falls back, activation/rollback
+observed) pass for the approved target strategy; static analysis, docs,
+coverage, architecture checks, and HIL run and archive evidence.
 
 ## 14. Per-module quality gates
 
@@ -353,9 +481,13 @@ not belong to a task plan.
 | OD-10 | ARMClang parity in CI                            | GCC required; ARMClang optional, documented gaps         | M4-C      |
 | OD-11 | Checksum algorithm and HEX normalization         | SHA-256 working candidate; define canonicalization       | M10       |
 | OD-12 | Bootloader merge tool and flash offsets          | `srec_cat` or `Tools/` script; single source of offsets  | M10       |
+| OD-13 | OS abstraction scope and TizenRT target environment/board | Task/sync/queue/timer contracts only for a concrete second execution environment; TizenRT evaluated on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support | M9-B, M9-C |
+| OD-14 | Update/OTA activation strategy per MCU           | Verify-before-activate, fail-safe fallback, checkpoint/resume where supported; choose background dual-image vs foreground bootloader per flash capability | M10       |
 
 OD-01 was resolved by D-021, OD-02 by D-018, OD-03 by D-022, OD-04 by D-019
 (assertion/panic) and D-023 (M3 timebase/logging scope), and OD-05 by D-024 in
+[07-decision-log.md](07-decision-log.md). Execution-environment direction and
+cooperative runtime/update direction are recorded in D-037 and D-038 in
 [07-decision-log.md](07-decision-log.md).
 
 Trunk: `master` (D-014); the bootstrap branch `Initial` merges into it. STM32

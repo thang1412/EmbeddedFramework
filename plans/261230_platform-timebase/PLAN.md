@@ -114,6 +114,26 @@ Explicitly deferred / out of scope:
     test selection procedure, and `Tools/build/select_active_source.py`.
   - Host CMake/CTest structure under `Tests/Unit/CMakeLists.txt` and
     `Tests/Platform/CMakeLists.txt`, static checkers, and CI workflow.
+- Timebase research notes from the current tree (P0 must verify against RM0390
+  and record exact section pages in the design decision):
+  - BSP clock configuration (D-020): 168 MHz SYSCLK/HCLK, APB1 42 MHz (/4),
+    APB2 84 MHz (/2); APB1 timers receive twice PCLK1 (84 MHz) when the APB1
+    prescaler is not 1.
+  - `SysTick_Init`, `SysTick_DelayMs`, and `SysTick_DelayUs` reconfigure/stop
+    SysTick and are used by existing integration tests; D-028 makes them a
+    caller-owned delay/startup facility, not a general timebase. A production
+    timebase must not silently conflict with them.
+  - Candidate timers: TIM6/TIM7 are basic 16-bit timers on APB1 with IRQ
+    vectors `TIM6_DAC_IRQHandler` (IRQ 54, shares the vector with DAC
+    underrun) and `TIM7_IRQHandler` (IRQ 55), and have no capture/PWM channels;
+    1 MHz counter (PSC=83) plus ARR=999 yields a 1 kHz update interrupt.
+    TIM2/TIM5 are 32-bit general-purpose timers (D-031) usable as free-running
+    microsecond counters or 1 kHz timers (for example PSC=0, ARR=83999) but
+    consume capture/PWM resources. P0 selects one, documents reservation and
+    clock math, and checks `TIM_Init`/IRQ/startup behavior in the driver.
+  - `TIM_Init` enables the timer clock, stops and clears the timer, programs
+    PSC/ARR, generates an update event, and leaves the counter disabled; P0
+    must confirm startup/enable/interrupt sequencing and re-init behavior.
 - Baseline prerequisite (BR-19): the implementation agent MUST build the
   unchanged tree in CubeIDE and Keil and record logs/checksums before editing
   `Framework/`, `Platform/`, or `Projects/`. Historical evidence from the
@@ -156,11 +176,12 @@ Explicitly deferred / out of scope:
     deadline helper. Existing HAL convention requires handle-first dispatch,
     context-first ops, `FW_Status_t` returns, and no framework platform headers.
   - [ ] Decide and record timer ownership and initialization: compare the
-    STM32F446RE 32-bit TIM2/TIM5 options against the 16-bit timers and the
+    STM32F446RE 32-bit TIM2/TIM5 options against basic TIM6/TIM7 and the
     existing SysTick helper ownership (D-028); cite RM0390 clock-tree/register
-    math (168 MHz SYSCLK, 42 MHz APB1, timer clock derivation), timer resource
-    reservation for the TIM HAL and future runtime services, interrupt priority
-    and ISR cost, and behavior before/after initialization.
+    math (168 MHz SYSCLK, 42 MHz APB1, 84 MHz APB1 timer clock, timer clock
+    derivation), timer resource reservation for the TIM HAL and future runtime
+    services, interrupt priority and ISR cost, TIM6_DAC shared-vector impact,
+    and behavior before/after initialization.
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.

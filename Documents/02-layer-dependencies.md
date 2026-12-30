@@ -165,18 +165,22 @@ Dependencies are enforced in three layers of defense:
 
 ### 5.1 Build graph
 
-As CMake targets are introduced (host targets in M4, STM32 targets later),
-include directories will be scoped:
+CMake targets scope include directories (host targets in M4, STM32 targets
+later):
 
 ```text
-framework_headers     INTERFACE Framework/Inc (public headers only)
-framework_core        PUBLIC   framework_headers (implementation)
-platform_stm32f4      PUBLIC   framework_headers
-                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/Driver/Inc
-                      PRIVATE  Platform/STM32/STM32F4/STM32F446RE/HAL
-bsp_nucleo_f446re     PRIVATE  platform + BSP
-app_nucleo_f446re     PRIVATE  framework_core + project + BSP + platform
-                               (composition root only)
+framework_headers      INTERFACE Framework/Inc (public headers only)
+framework_model_config INTERFACE selected Projects/<PROJECT>/Src + EF_EXPECTED_PROJECT_ID
+framework_core         PUBLIC    framework_headers, framework_model_config
+test_fakes             PUBLIC    framework_headers (Tests/Unit include)
+test_<unit>            PRIVATE   framework_core, framework_headers, test_fakes
+
+platform_stm32f4       PUBLIC    framework_headers
+                       PRIVATE   Platform/STM32/STM32F4/STM32F446RE/Driver/Inc
+                       PRIVATE   Platform/STM32/STM32F4/STM32F446RE/HAL
+bsp_nucleo_f446re      PRIVATE   platform + BSP
+app_nucleo_f446re      PRIVATE   framework_core + project + BSP + platform
+                                 (composition root only)
 ```
 
 Platform links `framework_headers`, not the `framework_core` implementation.
@@ -184,10 +188,12 @@ Because framework targets never receive platform include directories, a framewor
 include of a platform header fails to compile. This is the primary mechanical
 enforcement.
 
-For model configuration, only the framework/test targets that consume the
-headers receive the selected `Projects/<PRODUCT>/Src` include directory; platform
-and BSP targets must not receive it. CMake validates `EF_PROJECT` and the
-presence of both model headers at configure time.
+For model configuration, CMake requires `EF_PROJECT`, validates both model
+headers and parses exactly one `MODEL_PROJECT_ID` into `EF_EXPECTED_PROJECT_ID`.
+Only `framework_core` and test consumers linked through `framework_model_config`
+receive the selected `Projects/<PRODUCT>/Src` include directory and compile
+definition; platform, BSP, `framework_headers`, and platform driver host tests
+never receive it.
 
 ### 5.2 CI checks (planned)
 

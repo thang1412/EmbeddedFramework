@@ -65,6 +65,7 @@ EmbeddedFramework/
 ├── README.md
 ├── AGENTS.md               # Instructions for AI coding agents
 ├── Framework/              # Portable code: no MCU or platform headers
+│   ├── CMakeLists.txt      # framework_headers + framework_core targets
 │   ├── Inc/{app,dev,mng,hal,common}/
 │   └── Src/{app,dev,mng,common}/
 ├── Platform/               # Platform-specific implementation
@@ -78,12 +79,14 @@ EmbeddedFramework/
 │   └── ESP32/ESP32S3/{HAL,System}/
 ├── BSP/                    # Board pin maps and board initialization
 ├── Projects/               # Entry point + build configuration per product
-├── Tests/{Unit,Integration}/
+├── Tests/{Unit,Platform,Integration}/  # Unit/Platform have host CMakeLists
+├── .github/workflows/      # Host static checks + CTest workflow
 ├── Tools/                  # Host-side scripts and utilities
 ├── Documents/              # Architecture, dependencies, build, decisions
 ├── rules/                  # Mandatory project rules
 ├── standards/              # Coding, HAL, error, CMake, Git standards
-├── cmake/toolchains/       # CMake toolchain files
+├── cmake/                  # ef_warnings.cmake + toolchain files
+├── CMakePresets.json       # Host preset (Ninja, EF_PROJECT=HOST_TEST)
 ├── CMakeLists.txt          # Unified build entry point
 ├── pyproject.toml          # Python tooling project metadata
 ├── uv.lock                 # Python tooling lockfile

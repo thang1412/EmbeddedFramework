@@ -166,8 +166,8 @@ plan before claiming a build capability.
 - The Keil transition and the CMake STM32 target come later (M4-B/M4-C); do not
   claim parity between environments that are not maintained.
 - Use the repository presets and commands in
-  [standards/cmake-conventions.md](standards/cmake-conventions.md) once they
-  exist. CI must run the same commands as local development.
+  [standards/cmake-conventions.md](standards/cmake-conventions.md). CI must
+  run the same commands as local development.
 - Host CMake/CTest verification (standalone CMake/CTest >=3.22, Ninja, host
   compiler, and Python on PATH; no STM32CubeIDE or Keil required):
   `cmake --preset host`, `cmake --build --preset host`, and

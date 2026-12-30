@@ -32,7 +32,7 @@ A source file must not contain:
 | Ninja              | Build executor used by CMake                                      |
 | CTest              | Host unit test execution                                          |
 | ESP-IDF            | ESP32 SDK, build environment, flash, monitor                      |
-| GitHub Actions     | CI/CD orchestration (planned)                                     |
+| GitHub Actions     | CI/CD orchestration (host static checks and CTest in M4)          |
 
 One tool does not replace another: CMake generates build files; Ninja executes
 them; the compiler compiles; the IDE debugs. ESP-IDF itself uses CMake
@@ -160,10 +160,11 @@ not a parity requirement.
 
 ## 6. CMake structure (host first; STM32 targets staged)
 
-CMake mirrors the architecture as targets. In M4 only the host-test path is
-required: `framework_headers`, a host build of `framework_core`, `test_fakes`,
-and test executables. The STM32 platform/BSP/application targets are scaffolded
-and completed during the later build transition (M4-C); M4 does not require
+CMake mirrors the architecture as targets. The M4 host build provides
+`framework_headers`, `framework_model_config`, a host build of
+`framework_core`, `test_fakes`, and host test executables. The STM32
+platform/BSP/application targets are added during the later build transition
+(M4-C); they are not part of the M4 host build, and M4 does not require
 CubeIDE/Keil/CMake parity.
 
 Target model:
@@ -181,16 +182,15 @@ Target model:
 Dependency graph:
 
 ```text
-                framework_headers (INTERFACE)
-                  ^                 ^
-                  |                 |
-        framework_core       platform_stm32f4
-                  ^                 ^
-                  |                 |
-                  +---- bsp --------+
-                          ^
-                          |
-                 app_nucleo_f446re
+M4 host path:
+  framework_headers (INTERFACE) -----+
+                                    +--> framework_core (STATIC) --> test_<unit>
+  framework_model_config (INTERFACE)+          ^
+                                               |
+  test_fakes (STATIC) -------------------------+
+
+M4-C target path (not part of M4 host build):
+  framework_headers <-- platform_stm32f4 <-- bsp_nucleo_f446re <-- app_nucleo_f446re
 ```
 
 Scope matters:

@@ -13,6 +13,10 @@ EmbeddedFramework/
 ├── README.md
 ├── AGENTS.md                      # Instructions for AI coding agents
 ├── CMakeLists.txt                 # Top-level CMake build entry point
+├── CMakePresets.json              # Host CMake preset (M4; cross presets later)
+├── .github/
+│   └── workflows/
+│       └── host-tests.yml         # Static checks + host CTest workflow
 ├── pyproject.toml                 # Python tooling project metadata
 ├── uv.lock                        # Python tooling lockfile
 ├── .clang-format
@@ -21,6 +25,7 @@ EmbeddedFramework/
 ├── .gitignore
 │
 ├── Framework/                     # Portable; must not include Platform/, CMSIS, vendor SDK
+│   ├── CMakeLists.txt             # framework_headers + framework_core targets
 │   ├── Inc/
 │   │   ├── app/                   # App_* public API
 │   │   ├── common/                # FW_* types, status, compiler helpers, model config base
@@ -85,7 +90,9 @@ EmbeddedFramework/
 │
 ├── Tests/
 │   ├── Unit/                      # Portable host tests + fake HAL implementations
+│   │   └── CMakeLists.txt         # test_fakes + unit test executables
 │   ├── Platform/                  # Host-compiled platform driver tests
+│   │   └── CMakeLists.txt         # host-only STM32F446RE driver tests
 │   └── Integration/               # Target/hardware test programs
 │
 ├── Tools/                         # Host-side scripts (dependency checks, CI helpers)
@@ -97,17 +104,18 @@ EmbeddedFramework/
 ├── plans/                         # Plan template + dated task plans
 │
 └── cmake/
+    ├── ef_warnings.cmake          # Target-scoped warning helper
     └── toolchains/
         ├── arm-none-eabi-gcc.cmake
         └── armclang.cmake         # Experimental placeholder
 ```
 
-This is the **target layout**, not a snapshot of the bootstrap commit. Some
-planned files (for example BSP sources and CMake target files) appear here
-before they exist; project `Src/main.c` placeholders now exist for the active
-projects. Directories created during
-bootstrap contain `.gitkeep` so they survive in Git; remove a `.gitkeep` when
-the directory has real files and the placeholder is no longer needed.
+This is the **target layout**, not a snapshot of the bootstrap commit. The M4
+host CMake files and test CMake files exist now; later platform/BSP/project
+CMake targets and some BSP sources appear here before they exist. Directories
+created during bootstrap contain `.gitkeep` so they survive in Git; remove a
+`.gitkeep` when the directory has real files and the placeholder is no longer
+needed.
 
 ## 2. Directory responsibilities
 

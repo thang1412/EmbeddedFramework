@@ -195,8 +195,10 @@ Output: a hardware verification note in the commit message or module README.
 - If logic is inherently hardware-dependent, state why and rely on target
   integration tests instead.
 
-Output: tests under `Tests/Unit/`, runnable with CTest once the M4 host build
-lands.
+Output: tests under `Tests/Unit/` (and host-only driver tests under
+`Tests/Platform/`), runnable with CTest via `ctest --preset host
+--output-on-failure` after `cmake --preset host` and `cmake --build --preset
+host`.
 
 ### Document, commit, review
 

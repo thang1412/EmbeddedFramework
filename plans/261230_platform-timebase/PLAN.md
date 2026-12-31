@@ -8,6 +8,7 @@
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
 - **Started:** 2026-12-30
 - **Stable roadmap:** [../../Documents/08-roadmap.md](../../Documents/08-roadmap.md)
+- **Research note:** [RESEARCH.md](RESEARCH.md)
 - **Stage gates:** [STAGES.md](STAGES.md)
 - **Team loop:** [../../rules/team-loop.md](../../rules/team-loop.md)
 - **Plan template:** [../PLAN-TEMPLATE.md](../PLAN-TEMPLATE.md)
@@ -166,30 +167,24 @@ Explicitly deferred / out of scope:
   - [x] Create the task branch and commit this plan first.
   - [x] Update official roadmap/architecture/decision-log/layout/README docs
     with D-037/D-038, OD-13/OD-14, M5-A, M7-A/B, M9-A/B/C, and M10 update/recovery
-    scope; run `python Tools/check_docs.py` (62 Markdown files, 292 links,
+    scope; run `python Tools/check_docs.py` (63 Markdown files, 296 links,
     0 broken, 0 plan-policy violations).
-  - [ ] Obtain maintainer approval for D-037/D-038 and the M5-A scope.
-  - [ ] Decide and record the timebase contract details: header/type/function
-    names, unit and resolution, monotonic wrap/deadline semantics, behavior of
-    `timeout_ms` values `0` and `UINT32_MAX`, return/validation contract, host
-    test seam, and whether the first slice exposes `now_ms` only or also a
-    deadline helper. Existing HAL convention requires handle-first dispatch,
-    context-first ops, `FW_Status_t` returns, and no framework platform headers.
-  - [ ] Decide and record timer ownership and initialization: compare the
-    STM32F446RE 32-bit TIM2/TIM5 options against basic TIM6/TIM7 and the
-    existing SysTick helper ownership (D-028); cite RM0390 clock-tree/register
-    math (168 MHz SYSCLK, 42 MHz APB1, 84 MHz APB1 timer clock, timer clock
-    derivation), timer resource reservation for the TIM HAL and future runtime
-    services, interrupt priority and ISR cost, TIM6_DAC shared-vector impact,
-    and behavior before/after initialization.
+  - [ ] Review [RESEARCH.md](RESEARCH.md) and obtain maintainer approval for
+    D-037/D-038, the M5-A scope, and recommended decisions D1..D8 (or record
+    amendments): HAL contract placement/shape, units/wrap/timeout convention,
+    TIM7 reservation, Manager access, and OS/TizenRT scope.
+  - [ ] Record the approved timebase contract/timer/backend decisions in
+    `Documents/07-decision-log.md` (D-039 or equivalent) and update any official
+    HAL/error/architecture/standard wording that changes (including timeout
+    semantics and Common time helpers if approved).
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.
-- **Deliverables:** task plan/STAGES and active plan index entry; updated
-  official documents and decision entries; timebase design decision; baseline
-  record.
+- **Deliverables:** task plan/STAGES/RESEARCH and active plan index entry;
+  updated official documents and decision entries; timebase design decision;
+  baseline record.
 - **Evidence/verification:** `git diff --check`; `python Tools/check_docs.py`
-  (62 Markdown files, 292 links, 0 broken/plan-policy violations); recorded
+  (63 Markdown files, 296 links, 0 broken/plan-policy violations); recorded
   baseline build logs/checksums; maintainer approval note in this plan.
 - **Exit criteria:** roadmap/architecture changes are consistent and link-clean;
   timebase contract and timer ownership are approved; baseline is recorded; no
@@ -203,11 +198,15 @@ Explicitly deferred / out of scope:
 - **Entry criteria:** P0 exit criteria met; contract/timer decisions approved;
   BR-19 baseline complete.
 - **Work breakdown:**
-  - [ ] Add the approved contract under `Framework/Inc/hal/` (proposed
+  - [ ] Add the approved contract under `Framework/Inc/hal/` (recommended
     `hal_timebase.h`) using Common types only and the D-025/D-002
     ops-table/handle/dispatch pattern as appropriate; document task/ISR
     context, blocking behavior, units, wrap/deadline semantics, and validation
     outcomes.
+  - [ ] If D3/D6 are approved, add `Framework/Inc/common/common_time.h` with
+    `FW_WAIT_FOREVER` and wrap-safe elapsed/reached helpers, plus host tests;
+    update the HAL API and error-handling standards to state the framework-wide
+    `timeout_ms` convention (`0` non-blocking, `UINT32_MAX` wait forever).
   - [ ] Add a host fake timebase under `Tests/Unit/` with deterministic time
     control and injectable failure behavior; no target headers, no sleeps, no
     allocation.

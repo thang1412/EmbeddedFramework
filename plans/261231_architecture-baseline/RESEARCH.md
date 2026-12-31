@@ -17,14 +17,14 @@ this research.
 | ID | Decision | Recommended choice |
 | -- | -------- | ------------------ |
 | A1 | OS Interface location/prefix/naming | `Framework/Inc/os/os_<module>.h` (flat consistent with `Framework/Inc/hal/`); `OS_*` prefix (`OS_Time_*`, `OS_Task_*`, `OS_Sync_*`, `OS_Event_*`, `OS_Queue_*`, `OS_Timer_*`, `OS_Critical_*`, `OS_Capability_*`); document as the new layer-prefix entry in D-006/naming standard. |
-| A2 | OS Interface initial module set | `time`, `critical`, `task/executor`, `sync`, `event`, `queue`, `timer`, `capability`; minimal behavior contracts only for concrete consumers; no suspend/resume/delete/priority RTOS wrapper APIs; implementation staged M5-A/M7-A/M9-B. |
-| A3 | Capability declaration | Static/const capability descriptor + `OS_CAPABILITY_*` bitmask constants exported by each OS backend; unsupported ops are NULL or return `FW_STATUS_NOT_SUPPORTED`; no `#ifdef MCU/RTOS` in Framework; project/build validates required masks early. |
-| A4 | Bare-metal OS Time vs Hardware timebase seam (C2) | Option (b): generic `Platform/OS/BareMetal` Time adapter receives an injected portable time-source ops/context from the composition root; platform STM32F446RE TIM5 hardware timebase implements that source contract under platform code; `Framework/Inc/os/` and generic backend do not include Hardware HAL Interface. FreeRTOS/TizenRT backends implement OS Time directly from native time. |
+| A2 | OS Interface initial module set | `time`, `critical`, `task/executor`, `sync`, `event`, `queue`, `timer`, `capability`; minimal behavior contracts only for concrete consumers; no suspend/resume/delete/priority RTOS wrapper APIs; implementation staged M5-A/M7-A/M9-B. Bare-metal Critical Section uses an injected low-level primitive seam analogous to Time (A4/F2). |
+| A3 | Capability declaration | One build-visible capability header/bitmask source per OS backend defines `OS_CAPABILITY_*` mask macros; the C runtime static const descriptor is derived from the same source (no second hand-maintained mask); unsupported ops are NULL or return `FW_STATUS_NOT_SUPPORTED`; configure/build validation consumes the same build-visible source; contract tests verify declared bits match ops behavior; no `#ifdef MCU/RTOS` in Framework. |
+| A4 | Bare-metal OS Time vs Hardware timebase seam (C2) | Option (b): generic `Platform/OS/BareMetal` Time adapter receives an injected portable time-source ops/context from the composition root; platform STM32F446RE TIM5 hardware timebase implements that source contract under platform code; `Framework/Inc/os/` and generic backend do not include Hardware HAL Interface. FreeRTOS/TizenRT backends implement OS Time directly from native time. The same injected primitive pattern supplies low-level Critical Section enter/exit callbacks (F2). |
 | A5 | Manager watchdog/reset-cause path (C3) | Option (default Device API): M6 exposes watchdog/reset-cause to Manager through a Device-layer service API (for example `Dev_Watchdog`/`Dev_ResetCause`) backed by Hardware HAL/platform contracts; Manager depends only on Device API, OS Interface, and Common. If a service needs a narrow alternative, it must be an approved injected service with no HAL/backend/driver includes. |
 | A6 | OS mechanism vs Manager policy boundary | OS Interface owns mechanisms/semantics (time/delay/timeouts, critical section, executor/tasks, sync, event/queue, software timer, capability); Manager M7-A owns policy/coordination (lifecycle/safe-state, watchdog supervision cadence/reset decision, deferred-work/sequence/job policy, fault handling) and never duplicates primitive implementations. |
-| A7 | Decision/ADR crosswalk (C4) | Keep D-xxx in the canonical decision log as source of truth; `05-architectural-decisions.md` is the ADR/thematic index with an explicit ADR-01..12 ↔ D-xxx/new D-040+ crosswalk. D-037 records D-024 evolution; D-023 explicit timestamp option remains valid. |
-| A8 | Documentation migration (C5) | Write five canonical `Documents/Architecture/` docs; replace old `01/02/03/07` content with short redirect stubs pointing to canonical files (keeps old plan links valid without duplicate content); update all official/rules/standards/README/AGENTS links to canonical files; one source of truth per topic. |
-| A9 | Production rules and tests | Add `rules/production-rules.md` with PR-01..PR-12 mapped to existing CR/AR/BR/DR rules plus only the missing requirements; define `Tests/Unit`, `Tests/Contract`, `Tests/Platform`, `Tests/Integration` roles; a backend is supported only after its contract suite passes. |
+| A7 | Decision/ADR crosswalk (C4) | Move the full canonical decision log to `Documents/Architecture/05-architectural-decisions.md` (05 = canonical full decision log + ADR-01..12 crosswalk/index; old `07-decision-log.md` is a short redirect stub). Add proposed D-040..D-044 with defined scopes; D-037 records D-024 evolution; D-023 explicit timestamp option remains valid. |
+| A8 | Documentation migration (C5) | Write five canonical `Documents/Architecture/` docs; `01-system-architecture.md` holds the single authoritative full dependency matrix (including the platform bare-metal primitive provider row); `02`/`03` link to it rather than duplicating matrix rows. Replace old `01/02/03/07` content with concise redirect stubs; update all official/rules/standards/README/AGENTS/plans/README links to canonical files. |
+| A9 | Production rules and tests | Add `rules/production-rules.md` as an index/mapping of PR-01..PR-12 to existing CR/AR/BR/DR rules plus only truly missing normative requirements, and add it to `rules/README.md`; define four tiers `Tests/Unit`, `Tests/Contract`, `Tests/Platform`, `Tests/Integration`; a backend is supported only after its contract suite passes. |
 | A10 | Build platform configuration/capability validation | Document build dimensions `PRODUCT`, `TARGET_MCU`, `TARGET_BOARD`, `EXECUTION_ENV`, `TOOLCHAIN`, `FRAMEWORK_MODULES`; validate supported combinations/capability masks early at configure/build time; no framework behavior selected by incidental macros; implementation later milestone. |
 
 ## 2. C2 — Bare-metal OS Time vs Hardware timebase seam
@@ -108,9 +108,12 @@ header rules.
   `os_queue.h`, `os_timer.h`, `os_critical.h`, `os_capability.h` (module names
   finalized during API tasks; no nested directories required initially).
 - Prefix `OS_` for public types/functions/enums/macros; files `os_<module>.h`.
-  Add `OS_` to the layer-prefix list in D-006 and C naming standard; existing
-  `HAL_*`, `FW_*`, `Dev_*`, `Mng_*`, `App_*`, `BSP_*`, `MODEL_*` remain
-  unchanged.
+  Add `OS_` to the layer-prefix list in D-006, CR-16, the C naming standard's
+  layer-prefix/file-naming tables, type-ownership/header tables, exported
+  ops/capability table naming (for example `OS_BareMetal_Time_Ops`), and the
+  `Tools/standards/check_c_naming.py` allowlist/rules (with matching style
+  checker self-tests); existing `HAL_*`, `FW_*`, `Dev_*`, `Mng_*`, `App_*`,
+  `BSP_*`, `MODEL_*` remain unchanged.
 - Follow ops/handle/dispatch pattern where the module has backend
   substitutability (handle first in dispatch, context first in ops, validation
   and `NOT_SUPPORTED` for NULL entries, fake ops for host tests). Pure value
@@ -134,17 +137,25 @@ concrete product requirement proves one). `OS_MECHANISM` timers/queues/events
 are mechanisms only; Manager owns policy decisions (periods, job sequences,
 safe-state/watchdog thresholds).
 
-### Capability recommendation
+### Capability recommendation (single build-visible source)
 
-- `os_capability.h` defines `OS_Capability_*` bitmask constants and a small
+- `os_capability.h` defines `OS_CAPABILITY_*` bitmask constants and a small
   `OS_Capabilities_t` descriptor (`uint32_t mask;` plus reserved fields for
   layout stability).
-- Each OS backend header exports a static/const descriptor (for example
-  `extern const OS_Capabilities_t OS_BareMetal_Capabilities;`) with compile-time
-  constants; project/model build configuration checks required capabilities
-  early during configure/build (M4-C/later build task). At runtime, NULL ops
-  return `FW_STATUS_NOT_SUPPORTED`; capability checks let callers avoid
-  assuming support.
+- Each OS backend owns exactly one build-visible capability header (for example
+  `Platform/OS/<ENV>/Inc/os_<env>_capabilities.h` or generated backend config
+  header) defining `OS_<ENV>_CAPABILITY_MASK` (and per-module bits) from the
+  shared `OS_CAPABILITY_*` constants. The C runtime descriptor is derived from
+  that same header/macro, for example:
+  `const OS_Capabilities_t OS_BareMetal_Capabilities = { .mask = OS_BAREMETAL_CAPABILITY_MASK };`
+  No second hand-maintained capability list is allowed.
+- Build/configure validation consumes the same build-visible header/macro
+  (configure-time check or generated compile check) against the product's
+  required capability set; runtime calls check NULL ops/`OS_CAPABILITY` bits
+  and return `FW_STATUS_NOT_SUPPORTED` for missing features.
+- Contract tests verify every declared capability bit matches actual ops
+  behavior (declared bit -> supported behavior; cleared bit -> NULL op or
+  `FW_STATUS_NOT_SUPPORTED`).
 - No `#ifdef STM32`/`#ifdef FREERTOS` in `Framework/`; no dynamic
   allocation; no hidden mutable global capability state.
 
@@ -171,6 +182,33 @@ Device-layer service APIs implemented over Hardware HAL/platform contracts:
 - M6 roadmap already owns watchdog/reset-cause foundation; M7-A roadmap text
   updated to point at this legal path.
 
+### F2 — Bare-metal Critical Section injected primitive seam
+
+The generic bare-metal adapter cannot use PRIMASK/NVIC or Xtensa interrupt
+instructions directly, and `Framework/Inc/os/` must not depend on Hardware HAL
+or MCU drivers. Use the same injected-primitive pattern as A4:
+
+- Public OS Interface `os_critical.h` defines the Critical Section contract
+  (enter/exit or guard object, nesting expectations, task/ISR/blocking rules);
+  `Platform/OS/BareMetal` exports its ops table and a caller-owned context.
+- Generic bare-metal adapter receives injected low-level critical-section
+  callbacks/context from the composition root through a platform-adapter
+  contract header (for example
+  `Platform/OS/BareMetal/Inc/os_critical_baremetal.h`, which includes only
+  Common types and function-pointer signatures). No Hardware HAL Interface,
+  MCU driver/register header, or RTOS/SDK header is included by
+  `Framework/Inc/os/` or the generic BareMetal adapter.
+- The platform primitive provider (for example STM32 platform code using
+  `Driver_EnterCriticalSection`/`Driver_ExitCriticalSection` or an approved
+  platform runtime helper) implements the callbacks and returns primitive
+  restore tokens/context. Provider dependency row is added to the single
+  canonical dependency matrix in `01-system-architecture.md`.
+- If a platform cannot provide a critical-section primitive, bare-metal
+  Critical Section capability is cleared and operations return
+  `FW_STATUS_NOT_SUPPORTED`; no silent fallback. Exact enter/exit return
+  semantics, nesting/restore token, and ISR usage rules are specified in
+  `03-os-abstraction.md` and `04-execution-model.md` during P1.
+
 ### OS mechanism vs Manager policy boundary
 
 | Concern | OS Interface (mechanism) | Manager M7-A (policy) | Device/HAL/Platform |
@@ -196,51 +234,87 @@ added as D-040+ (initially Proposed until maintainer approval):
 | ADR topic | Existing decisions | New/updated decision |
 | --------- | ------------------ | -------------------- |
 | ADR-01 Framework independent of MCU and OS | D-001, D-007, D-037 | covered; five principles restated in `01-system-architecture.md` |
-| ADR-02 Dependency direction + OS port | D-001, D-037, AR-01/AR-02 | D-040 records OS Interface `OS_*` port/modules/prefix and dependency matrix |
+| ADR-02 Dependency direction + OS port | D-001, D-037, AR-01/AR-02 | D-040 records OS Interface `OS_*` port/modules/prefix/header/capability conventions and authoritative dependency-matrix reference |
 | ADR-03 DI ops table | D-002, D-025 | covered; OS modules follow same anatomy |
-| ADR-04 OS abstraction independent subsystem | D-037 | D-040 OS Interface module set + A6 mechanism/policy boundary |
-| ADR-05 Bare-metal official backend | D-024, D-024 evolution in D-037 | D-041 records bare-metal injected runtime/time seam, capability semantics, `NOT_SUPPORTED` behavior |
-| ADR-06 Execution model Main/Task/ISR | D-027, D-023 | D-042 execution contexts, context/blocking matrix, initialization lifecycle |
+| ADR-04 OS abstraction independent subsystem | D-037 | D-040 OS Interface module set, public/private header rules, capability model, A6 mechanism/policy boundary |
+| ADR-05 Bare-metal official backend | D-024, D-024 evolution in D-037 | D-041 records injected bare-metal Time + Critical Section primitive seams, provider row/build isolation, capability/`NOT_SUPPORTED` semantics |
+| ADR-06 Execution model Main/Task/ISR | D-027, D-023 | D-042 execution contexts, context/blocking matrix, initialization lifecycle, deferred ISR/event flows |
 | ADR-07 Static allocation by default | D-005, CR-02 | covered; OS config/ownership documented |
 | ADR-08 Per-API thread/ISR safety | D-027, CR-07, CR-08 | covered; PR-02/03 API contract requirement added |
 | ADR-09 Project composition root | D-001, D-007, AR-07, AR-09 | covered; OS handle binding/invariant 3 updated |
-| ADR-10 Hardware/OS backends independent | D-037, AR-15 | D-041/D-040 record layout `Platform/OS`, `Platform/Integrations` |
-| ADR-11 Build platform configuration | D-003, D-013, BR-17 | D-043 build configuration dimensions/capability validation |
-| ADR-12 Platform capability declaration | AR-10, D-037 | D-044 static capability descriptor/bitmask + `NOT_SUPPORTED` |
+| ADR-10 Hardware/OS backends independent | D-037, AR-15 | D-040/D-041 record layout `Platform/OS`, `Platform/Integrations` and provider/adapter dependency rules |
+| ADR-11 Build platform configuration | D-003, D-013, BR-17 | D-043 build configuration dimensions and single build-visible capability validation |
+| ADR-12 Platform capability declaration | AR-10, D-037 | D-044 production rules/conformance test tiers + capability descriptor/bitmask/`NOT_SUPPORTED` verification requirement |
 
 D-023 explicit timestamp option remains valid alongside OS Interface Time;
 D-037 supersedes the D-024 phrase limiting future RTOS port to platform/manager
 implementation detail while retaining bare-metal cooperative superloop baseline.
 
+D-040..D-044 scope allocation (avoid overlap):
+
+- **D-040** — OS Interface contract conventions: `OS_*` prefix, flat
+  `os_<module>.h` layout, initial module set, capability header/descriptor
+  convention, public/private SDK-header rules, authoritative dependency-matrix
+  reference.
+- **D-041** — Bare-metal OS backend injected primitive seam: injected Time
+  source and Critical Section callbacks, platform provider dependency/build
+  isolation, `Platform/OS/BareMetal` context ownership, capability semantics.
+- **D-042** — Execution model and initialization lifecycle: Main/Task/ISR
+  contexts, context/blocking/reentrancy matrix, cooperative executor/RTOS
+  model, deferred ISR/event flows, kernel-init vs scheduler-start lifecycle.
+- **D-043** — Build platform configuration and capability validation:
+  dimensions and early validation against the single build-visible capability
+  source; D-016/AR-17/BR-05/BR-12 alignment.
+- **D-044** — Production rules and conformance test tiers: PR-01..PR-12 mapping
+  index, Unit/Contract/Platform/Integration tiers, backend support gated on
+  contract tests, capability-bit vs ops verification.
+
 ## 6. C5 — Canonical docs and migration map
 
 | New canonical document | Content source/scope | Old file handling |
 | ---------------------- | -------------------- | ----------------- |
-| `Documents/Architecture/01-system-architecture.md` | Purpose/context, five principles, layers/ports, two axes, system/portability matrix, dependency overview, composition root, quality gates summary | `Documents/01-architecture.md` becomes redirect stub |
-| `Documents/Architecture/02-hardware-abstraction.md` | Hardware HAL contract/anatomy, ops/handle/binding, resource identity/config, capabilities/NULL ops, ISR/callback rules, fakes/contract tests, backend layout, HAL review checklist | Content from `Documents/03-hal-design.md` + HAL/dependency details from `Documents/02-layer-dependencies.md`; old both become redirect stubs |
-| `Documents/Architecture/03-os-abstraction.md` | OS Interface modules, bare-metal/RTOS semantics, capability, injected bare-metal runtime seam, public/private SDK-header rules, `Platform/OS`/`Platform/Integrations`, OS contract tests, mechanism vs policy boundary | New content; `Documents/02-layer-dependencies.md` OS rows moved/extended here/01 |
+| `Documents/Architecture/01-system-architecture.md` | Purpose/context, five principles, layers/ports, two axes, system/portability matrix, **single authoritative full dependency matrix** (including platform bare-metal primitive provider row and OS backend private-SDK vs public-header rules), composition root, quality gates summary | `Documents/01-architecture.md` becomes redirect stub; authoritative matrix rows from `Documents/02-layer-dependencies.md` move here |
+| `Documents/Architecture/02-hardware-abstraction.md` | Hardware HAL contract/anatomy, ops/handle/binding, resource identity/config, capabilities/NULL ops, ISR/callback rules, fakes/contract tests, backend layout, HAL review checklist; links to authoritative matrix in 01 | Content from `Documents/03-hal-design.md`; old becomes redirect stub; no duplicate matrix rows |
+| `Documents/Architecture/03-os-abstraction.md` | OS Interface modules, bare-metal/RTOS semantics, capability single-source header/descriptor, injected bare-metal Time + Critical Section primitive seams, public/private SDK-header rules, `Platform/OS`/`Platform/Integrations`, OS contract tests, mechanism vs policy boundary, provider build isolation; links to matrix in 01 | New content; old `Documents/02-layer-dependencies.md` becomes redirect stub |
 | `Documents/Architecture/04-execution-model.md` | Main/Task/ISR contexts, blocking/ISR matrix, initialization/lifecycle (kernel init vs scheduler start), cooperative superloop/executor, RTOS task model, deferred ISR/event flow, timebase/timeout, watchdog/reset/update policy boundaries | Runtime/concurrency/lifecycle content from `Documents/01-architecture.md`, `Documents/03-hal-design.md`, D-038/D-039; summary in 01 |
-| `Documents/Architecture/05-architectural-decisions.md` | Canonical ADR/decision log content with ADR-01..12 crosswalk, decision statuses, D-001..D-044 entries/index | Content from `Documents/07-decision-log.md`; `07` becomes redirect stub; all official links updated to canonical path |
+| `Documents/Architecture/05-architectural-decisions.md` | **Single canonical full decision log** (D-001..D-044 entries) + ADR-01..12 crosswalk/index and decision status convention | Content from `Documents/07-decision-log.md`; `07` becomes concise redirect stub; all official links updated to canonical path |
 
 Migration rules:
 
-- Use short redirect stubs at old paths (`Documents/01-architecture.md`,
-  `02-layer-dependencies.md`, `03-hal-design.md`, `07-decision-log.md`) pointing
-  to canonical files: no duplicate content, no broken links from old plans.
+- Use concise redirect stubs ("Moved to ...") at old paths
+  (`Documents/01-architecture.md`, `02-layer-dependencies.md`,
+  `03-hal-design.md`, `07-decision-log.md`) pointing to canonical files: no
+  duplicate content, no broken links from old plans, no change-log narrative.
 - Update official references in `README.md`, `AGENTS.md`, `Documents/README.md`,
   `Documents/04-build-system.md`, `05-repository-layout.md`,
   `06-development-workflow.md`, `08-roadmap.md`, `09-project-creation-guide.md`,
-  `10-vendor-low-level-setup.md`, `rules/`, `standards/` to canonical paths.
+  `10-vendor-low-level-setup.md`, `rules/`, `standards/`, `plans/README.md`,
+  and `rules/README.md` to canonical paths/crosswalk; no authoritative matrix
+  or decision content remains duplicated elsewhere.
 - Keep `Documents/04-build-system.md`, `05-repository-layout.md`,
   `06-development-workflow.md`, `08-roadmap.md`, `09-...`, `10-...` as separate
   official docs; update cross-links and target layout section.
 - Update `README.md` layout tree (planned `Framework/Inc/os/`, `Platform/OS/`,
   `Platform/Integrations/`, `Tests/Contract/`) without creating empty dirs.
+- Update OS naming/tooling in P1/P2: D-006/CR-16 prefix lists, naming standard
+  tables, type ownership/header tables, exported ops naming, and
+  `Tools/standards/check_c_naming.py` allowlist + self-tests for `OS_*`.
+
+Authoritative dependency matrix provider/adapter rows (single matrix in 01):
+
+| Role | Allowed includes | Forbidden includes |
+| ---- | ---------------- | ------------------ |
+| Generic `Platform/OS/BareMetal` | OS Interface, Common, its own `os_[time|critical]_baremetal.h` injected contract headers | Hardware HAL Interface, MCU drivers/registers, RTOS/SDK headers, Device/Manager/Application |
+| Platform bare-metal primitive provider | platform driver/clock headers, its own platform header, the approved injected source contract header(s), Common types | Device/Manager/Application, Framework OS public contracts beyond approved injected contract types |
+| `Platform/OS/[FreeRTOS|TizenRT]` public headers | OS Interface, Common, own non-SDK private declarations | RTOS/SDK headers/types; Device/Manager/Application |
+| `Platform/OS/[FreeRTOS|TizenRT]` private `.c` | OS Interface, Common, own private headers, required RTOS/SDK headers | Device/Manager/Application |
+| `Platform/Integrations/<SDK>` | hardware platform/provider headers, RTOS/SDK headers, OS Interface/Common as needed for isolated glue | Framework/Device/Manager/Application policy logic |
 
 ## 7. Production rules PR-01..PR-12 and test strategy
 
-Recommended new `rules/production-rules.md` (stable PR IDs, cross-reference
-existing rules; no renumbering CR/AR/BR/DR):
+Recommended new `rules/production-rules.md` (stable PR IDs, index/mapping to
+existing rules with only missing normative requirements added; add it to
+`rules/README.md`; no renumbering CR/AR/BR/DR):
 
 | PR | Requirement | Existing coverage / new rule focus |
 | -- | ----------- | ---------------------------------- |
@@ -252,7 +326,7 @@ existing rules; no renumbering CR/AR/BR/DR):
 | PR-06 | Initialization | CR-14; require documented initialization lifecycle and failure state |
 | PR-07 | Configuration validation | D-016/AR-17/CR-20; require compile-time/build validation and capability checks |
 | PR-08 | Logging | CR-13; no direct stdio in framework; diagnostics outside Framework |
-| PR-09 | Testing | D-009/D-030/D-035; require Unit + Contract + Integration tiers; backend support gated by contract suite |
+| PR-09 | Testing | D-009/D-030/D-035; require Unit + Contract + Platform + Integration tiers; backend support gated by contract suite |
 | PR-10 | Traceability | AR-16/THIRD_PARTY; require version/source/license provenance and build config traceability |
 | PR-11 | Portability | AR-02/AR-03/CR-16; no vendor/RTOS headers/types in Framework |
 | PR-12 | Documentation | Doxygen/standards; require public API contract and usage docs |
@@ -283,6 +357,12 @@ PRODUCT, TARGET_MCU, TARGET_BOARD, EXECUTION_ENV, TOOLCHAIN, FRAMEWORK_MODULES
   combinations/capability masks early (configure/build failure, not runtime
   surprise). Example: a TizenRT target must match an approved OD-13 board/port;
   ESP32-S3 TizenRT is rejected unless explicitly validated.
+- Validation consumes the **single build-visible capability header/mask** from
+  A3 (same source as the runtime `OS_Capabilities_t` descriptor) against the
+  product's required capability set; no hand-maintained duplicate build
+  capability list. Product model configuration remains D-016/AR-17;
+  `FRAMEWORK_MODULES`/required capability choices use explicit named config,
+  not incidental compiler macros (BR-05/BR-12).
 - Current `EF_PROJECT`/model headers remain product configuration; build
   target/config work belongs M4-C/M4-D follow-up build task; no immediate
   CMake/IDE changes here.
@@ -292,17 +372,21 @@ PRODUCT, TARGET_MCU, TARGET_BOARD, EXECUTION_ENV, TOOLCHAIN, FRAMEWORK_MODULES
 ## 9. Approval checklist before P1 docs
 
 - [ ] Approve A1–A3: `OS_*` prefix, flat `os_<module>.h` layout, minimal module
-  set, static capability descriptor/mask.
-- [ ] Approve A4/C2: option (b) injected time-source seam for generic
-  `Platform/OS/BareMetal`, platform TIM5 timebase provider, no public
-  `HAL_Timebase` requirement.
+  set, single build-visible capability header → runtime descriptor, and
+  tooling/naming updates (D-006/CR-16/naming/check_c_naming.py).
+- [ ] Approve A4/C2/F2: option (b) injected time-source and Critical Section
+  primitive seams for generic `Platform/OS/BareMetal`, platform TIM5/provider
+  row, no public `HAL_Timebase` requirement.
 - [ ] Approve A5/A6/C3: Device-layer watchdog/reset-cause path for Manager and
   OS mechanism vs Manager policy boundary.
-- [ ] Approve A7/C4: D-040..D-044 new decision proposals and ADR-01..12
-  crosswalk/status convention; D-024/D-023 evolution wording.
-- [ ] Approve A8/C5: canonical 5 Architecture docs, redirect stubs for old
-  docs, link migration map.
-- [ ] Approve A9/A10: `rules/production-rules.md` PR mapping, test tiers, build
-  configuration/capability validation contract.
+- [ ] Approve A7/C4/F1: canonical full decision log in
+  `05-architectural-decisions.md` with `07` redirect stub; D-040..D-044 scope
+  allocation; ADR-01..12 crosswalk/status convention.
+- [ ] Approve A8/C5/F4: five canonical docs, single authoritative dependency
+  matrix in 01 with provider/adapter rows, concise redirect stubs, full link
+  migration including plans/README and rules/README.
+- [ ] Approve A9/A10/F3: `rules/production-rules.md` mapping added to
+  rules/README, four test tiers, build configuration/capability validation
+  single-source contract.
 - [ ] Confirm M4-D branch base once `feature/platform-timebase` is merged into
   `master`; update official docs in P1/P2 only.

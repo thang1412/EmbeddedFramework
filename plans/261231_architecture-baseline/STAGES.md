@@ -3,9 +3,9 @@
 This task follows [../../rules/team-loop.md](../../rules/team-loop.md) and
 [../../rules/plan-rules.md](../../rules/plan-rules.md).
 
-Branch: `docs/architecture-baseline` (from `feature/platform-timebase`
-`d40e7b2`; prerequisite merge/rebase required). Plan cleanup is a separate
-commit before merge; branch deletion is left to the user.
+Branch: `docs/architecture-baseline` (rebased on `feature/platform-timebase`
+`2f27b71`; prerequisite merge required). Plan cleanup is a separate commit
+before merge; branch deletion is left to the user.
 
 | Stage | Required output | Evidence |
 | ----- | --------------- | -------- |

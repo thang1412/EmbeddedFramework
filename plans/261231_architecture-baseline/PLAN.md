@@ -2,12 +2,13 @@
 
 - **Plan ID:** `261231_architecture-baseline`
 - **Task:** Establish the production Portable Embedded Software Platform architecture baseline and canonical `Documents/Architecture/` documentation set, closing the OS Interface revision gating conditions without changing production code.
-- **Status:** Active — P0 research and decision alignment; D-037/D-038/D-039 accepted 2026-12-31 on prerequisite branch; prerequisite branch merge pending
+- **Status:** Active — P0 research drafted in RESEARCH.md; decision approval and prerequisite branch merge pending
 - **Owner:** maintainer
 - **Task branch:** `docs/architecture-baseline` (rebased on `feature/platform-timebase` `2f27b71`; prerequisite branch holds accepted D-037/D-038/D-039 and roadmap M4-D; merge/rebase onto updated `master` after prerequisite merge)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
 - **Started:** 2026-12-31
 - **Stable roadmap:** [../../Documents/08-roadmap.md](../../Documents/08-roadmap.md)
+- **Research note:** [RESEARCH.md](RESEARCH.md)
 - **Prerequisite task plan:** `feature/platform-timebase` plan under `plans/261230_platform-timebase/` (not on `master`)
 - **Stage gates:** [STAGES.md](STAGES.md)
 - **Team loop:** [../../rules/team-loop.md](../../rules/team-loop.md)
@@ -158,9 +159,14 @@ Explicitly deferred / out of scope:
 - **Objective:** resolve architecture choices and document migration before
   writing the five canonical documents; close reviewer gating conditions.
 - **Entry criteria:** branch created from prerequisite commit; roadmap M4-D
-  exists; D-037/D-038/D-039 available as proposed decisions.
+  exists; D-037/D-038/D-039 accepted on the prerequisite branch.
 - **Work breakdown:**
   - [x] Create branch and commit this plan first.
+  - [x] Complete P0 option analysis in [RESEARCH.md](RESEARCH.md) covering C2
+    bare-metal Time seam, OS Interface prefix/module/capability, C3 Manager
+    watchdog path/OS policy boundary, C4 ADR/decision crosswalk D-040..D-044,
+    C5 migration map, PR-01..PR-12 rules, test tiers, and build capability
+    validation.
   - [ ] Confirm mainline branch base once `feature/platform-timebase` is
     merged; record any rebase/merge prerequisite.
   - [x] Obtain explicit maintainer acceptance of D-037/D-038/D-039: accepted
@@ -198,8 +204,9 @@ Explicitly deferred / out of scope:
   - [ ] Confirm C1 roadmap gate/dependencies, C5 OS handle invariants/
     composition flow updates, README diagram/layout consistency, and retained
     timebase hardware conditions.
-- **Deliverables:** decision-resolution notes in this plan; ADR/decision
-  crosswalk; migration map; rule/test mapping; maintainer approval note.
+- **Deliverables:** [RESEARCH.md](RESEARCH.md) decision-resolution notes;
+  ADR/decision crosswalk; migration map; rule/test mapping; maintainer approval
+  note.
 - **Evidence/verification:** links to official docs, `python
   Tools/check_docs.py`, `git diff --check`; no code edits.
 - **Exit criteria:** C1–C5 resolutions are explicit and approved; naming/layout

@@ -2,9 +2,9 @@
 
 - **Status:** Accepted baseline
 - **Scope:** Long-term milestone sequence from repository bootstrap to multi-MCU support
-- **Related:** [01-architecture.md](01-architecture.md),
+- **Related:** [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md),
   [04-build-system.md](04-build-system.md),
-  [07-decision-log.md](07-decision-log.md),
+  [Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md),
   [../rules/plan-rules.md](../rules/plan-rules.md)
 
 ## 1. Purpose
@@ -439,9 +439,8 @@ execution environment, not an MCU HAL backend (D-037).
   HAL backends; no RTOS or SDK header may enter `Framework/`. If the selected
   port reveals no framework-visible concurrency requirement, record that
   finding instead of adding unused contracts.
-- Contract module scope/prefix is fixed by the architecture baseline/OD-13
-  before implementation; backend support is claimed only after conformance
-  tests pass.
+- Contract module scope and prefix are fixed by the architecture baseline
+  (D-040); backend support is claimed only after conformance tests pass.
 
 **M9-C — TizenRT compatibility evaluation:**
 
@@ -540,8 +539,8 @@ A module is done only when all applicable items are complete:
 ## 15. Open decisions
 
 Open decisions are roadmap-level and remain open until recorded in
-[07-decision-log.md](07-decision-log.md). They are not execution status and do
-not belong to a task plan.
+[Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md).
+They are not execution status and do not belong to a task plan.
 
 | ID    | Decision                                         | Working direction                                       | Needed by |
 | ----- | ------------------------------------------------ | -------------------------------------------------------- | --------- |
@@ -550,15 +549,16 @@ not belong to a task plan.
 | OD-10 | ARMClang parity in CI                            | GCC required; ARMClang optional, documented gaps         | M4-C      |
 | OD-11 | Checksum algorithm and HEX normalization         | SHA-256 working candidate; define canonicalization       | M10       |
 | OD-12 | Bootloader merge tool and flash offsets          | `srec_cat` or `Tools/` script; single source of offsets  | M10       |
-| OD-13 | OS Interface contract details and TizenRT target environment/board | OS Interface is first-class (D-037); exact prefix/module/capability details finalized by M4-D architecture baseline; TizenRT evaluated on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support | M4-D, M9-B, M9-C |
+| OD-13 | TizenRT target environment/board (OS Interface contract conventions in D-040/D-041) | OS Interface is first-class (D-037); evaluate TizenRT on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support; record contract-gap findings through the decision process | M9-B, M9-C |
 | OD-14 | Update/OTA activation strategy per MCU           | Verify-before-activate, fail-safe fallback, checkpoint/resume where supported; choose background dual-image vs foreground bootloader per flash capability; assign flash/NVM, integrity/CRC, reset-cause ownership before M10 exit | M10       |
 
 OD-01 was resolved by D-021, OD-02 by D-018, OD-03 by D-022, OD-04 by D-019
 (assertion/panic) and D-023 (M3 timebase/logging scope), and OD-05 by D-024 in
-[07-decision-log.md](07-decision-log.md). Execution-environment/OS Interface
-direction is recorded in D-037, runtime/update direction in D-038, and the
-platform timebase/timeout/OS-boundary decision in D-039 in
-[07-decision-log.md](07-decision-log.md).
+[Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md).
+Execution-environment/OS Interface direction is recorded in D-037,
+runtime/update direction in D-038, and the platform timebase/timeout/OS-boundary
+decision in D-039 in
+[Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md).
 
 Trunk: `master` (D-014); the bootstrap branch `Initial` merges into it. STM32
 IDE direction: STM32CubeIDE is transitional; Keil µVision is the target

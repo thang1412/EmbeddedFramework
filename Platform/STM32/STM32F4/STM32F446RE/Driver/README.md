@@ -3,7 +3,7 @@
 - **Scope:** `Platform/STM32/STM32F4/STM32F446RE/Driver/`
 - **Status:** Active driver contract
 - **Related:** [HAL API Standard](../../../../../standards/hal-api-standard.md),
-  [HAL Design](../../../../../Documents/03-hal-design.md),
+  [Hardware Abstraction](../../../../../Documents/Architecture/02-hardware-abstraction.md),
   [Error Handling Standard](../../../../../standards/error-handling.md),
   [C Coding Standard](../../../../../standards/c-coding-standard.md)
 

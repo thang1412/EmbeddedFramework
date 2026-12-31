@@ -233,7 +233,8 @@ target model is implemented in stages, not all at M4. Details:
 Parity is not assumed. GCC and ARMClang can produce different code size,
 optimization behavior, warnings, and linker layout. Each must build, flash, and
 pass its own hardware checks. Known differences are recorded in this document
-or the decision log.
+or the
+[decision log](Architecture/05-architectural-decisions.md).
 
 Toolchain files live in `cmake/toolchains/`:
 
@@ -315,6 +316,16 @@ wrong — fix that, do not fork the framework.
   and supplies `EF_EXPECTED_PROJECT_ID` through target compile definitions.
 - Platform and BSP targets never receive the project configuration include
   directory.
+- Build platform configuration uses the explicit dimensions `PRODUCT`,
+  `TARGET_MCU`, `TARGET_BOARD`, `EXECUTION_ENV`, `TOOLCHAIN`, and
+  `FRAMEWORK_MODULES`, and validates supported combinations and required
+  capabilities from the single build-visible capability source at
+  configure/build time; the definitions are in
+  [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md#build-configuration)
+  and D-043 in
+  [Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md).
+  Executable build targets that enforce these dimensions and capability checks
+  are added by later build-configuration tasks.
 - CPU flags, FPU selection, startup file, linker script, and memory layout
   belong to the platform/project target.
 - No absolute paths in any build file. All paths are relative to the repository
@@ -481,6 +492,8 @@ application CMake targets remain part of M4-C.
 
 ## 13. Related documents
 
+- [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md) — layers, targets, build configuration dimensions.
+- [Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md) — canonical decision log.
 - [../rules/build-rules.md](../rules/build-rules.md) — mandatory build rules.
 - [../standards/cmake-conventions.md](../standards/cmake-conventions.md) — CMake style.
 - [05-repository-layout.md](05-repository-layout.md) — where build files live.

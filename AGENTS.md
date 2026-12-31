@@ -10,8 +10,12 @@ Before changing files:
 
 1. Read [rules/README.md](rules/README.md) and
    [rules/team-loop.md](rules/team-loop.md).
-2. Read [Documents/01-architecture.md](Documents/01-architecture.md) and
-   [Documents/02-layer-dependencies.md](Documents/02-layer-dependencies.md).
+2. Read the architecture documents under `Documents/Architecture/`:
+   [01-system-architecture.md](Documents/Architecture/01-system-architecture.md),
+   [02-hardware-abstraction.md](Documents/Architecture/02-hardware-abstraction.md),
+   [03-os-abstraction.md](Documents/Architecture/03-os-abstraction.md),
+   [04-execution-model.md](Documents/Architecture/04-execution-model.md), and
+   [05-architectural-decisions.md](Documents/Architecture/05-architectural-decisions.md).
 3. Open the active plan under [plans/](plans/); read its overview and its phase
    documents.
 4. Check `git status` before editing. Do not overwrite or discard uncommitted
@@ -380,7 +384,7 @@ evidence.
 
 - Update the affected document in the same change as the code.
 - Architecture-level changes require an entry in
-  [Documents/07-decision-log.md](Documents/07-decision-log.md).
+  [Documents/Architecture/05-architectural-decisions.md](Documents/Architecture/05-architectural-decisions.md).
 - Open questions go in the active plan, not silently into code.
 - Plans live under `plans/<YYMMDD>_<short-name>/`. The plan area owns its own
   index. Do not recreate a root plan file.

@@ -15,6 +15,10 @@ These are mandatory rules, summarized here for coding context:
 - No direct stdio in framework code (CR-13).
 - Status handling follows [error-handling.md](../error-handling.md).
 - HAL design follows [hal-api-standard.md](../hal-api-standard.md).
+- OS Interface contracts follow the parallel ops/handle/dispatch anatomy with
+  the `OS_` prefix; see
+  [../../Documents/Architecture/03-os-abstraction.md](../../Documents/Architecture/03-os-abstraction.md)
+  and [naming.md](naming.md).
 
 ## State scope, linkage, and debug observability
 

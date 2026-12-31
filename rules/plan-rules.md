@@ -41,7 +41,8 @@ files. Plans may reference them; official files MUST NOT depend on a plan to be
 correct or complete.
 
 If a plan produces a durable decision, record it in
-[../Documents/07-decision-log.md](../Documents/07-decision-log.md) or the
+[../Documents/Architecture/05-architectural-decisions.md](../Documents/Architecture/05-architectural-decisions.md)
+or the
 relevant official document. Do not leave the only statement of a requirement
 inside a plan and link to it from official documentation.
 
@@ -106,7 +107,8 @@ link is a violation, even if the target exists at review time.
 
 Before deleting a task plan, move every durable decision, requirement, and
 interface outcome into the official documents or
-[../Documents/07-decision-log.md](../Documents/07-decision-log.md). Plan
+[../Documents/Architecture/05-architectural-decisions.md](../Documents/Architecture/05-architectural-decisions.md).
+Plan
 deletion must not remove the only record of a requirement.
 
 ## RP-09 — Long-term roadmaps live in official docs

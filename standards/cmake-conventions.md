@@ -246,6 +246,15 @@ Rules:
 - Test executables use the host compiler, not the cross compiler.
 - No test source is added to production targets.
 
+The four architecture test tiers are Unit (`Tests/Unit/`), Contract
+(`Tests/Contract/`), Platform (`Tests/Platform/`), and Integration
+(`Tests/Integration/<BOARD>/`); see
+[../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md#quality-gates)
+and PR-09 in [../rules/production-rules.md](../rules/production-rules.md).
+Contract test executables are added to CMake when real shared conformance
+tests land; a backend is claimed supported only after its contract suite
+passes.
+
 ## 10. ESP-IDF exception
 
 ESP32-S3 is not built by this CMake project. The framework sources are consumed
@@ -272,7 +281,48 @@ configure or wrap ESP-IDF.
   `EF_PROJECT=HOST_TEST` for host tests; each build directory holds one
   selected project configuration.
 
-## 12. Anti-patterns
+## 12. Build platform configuration and capability validation
+
+This section is a documentation requirement; CMake/IDE implementation belongs
+to M4-C and follow-up build-configuration tasks. Current `EF_PROJECT` and
+model-header handling (section 11) is unchanged.
+
+Build platform configuration uses these explicit dimensions:
+
+| Dimension           | Meaning                                                                 |
+| ------------------- | ----------------------------------------------------------------------- |
+| `PRODUCT`           | Product under `Projects/<PRODUCT>/` (model configuration, composition root, artifacts) |
+| `TARGET_MCU`        | MCU family/device, for example `STM32F446RE`                            |
+| `TARGET_BOARD`      | Board/BSP identity, for example `NUCLEO_F446RE`                         |
+| `EXECUTION_ENV`     | Execution environment/OS backend, for example `BareMetal`, `FreeRTOS`, `TizenRT` |
+| `TOOLCHAIN`         | Toolchain selection, for example `arm-none-eabi-gcc`, `armclang`, host  |
+| `FRAMEWORK_MODULES` | Explicit framework module set compiled into the target                  |
+
+Rules (D-043, PR-07,
+[../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md)
+sections 2.4 and 4.4,
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+section 4):
+
+- Configuration MUST select the concrete Hardware HAL backend, OS backend, and
+  framework modules explicitly through these named dimensions, not through
+  incidental compiler macros or environment `#ifdef`s (BR-05, CR-20).
+- Configure/build MUST validate supported combinations and the product's
+  required capability set early, failing with a clear diagnostic at
+  configure/build time instead of producing a runtime surprise. For example, a
+  TizenRT target must match an approved board/port; ESP32-S3 TizenRT is
+  rejected unless explicitly validated.
+- Validation MUST consume the single build-visible capability header/mask that
+  also derives the runtime `OS_Capabilities_t` descriptor (D-040); no
+  hand-maintained duplicate build-time capability list is allowed.
+- Each maintained product/target MUST document its dimension values and
+  required capability set.
+- Product model configuration remains the D-016/AR-17 contract. Platform, HAL
+  backend, BSP, and MCU driver targets MUST NOT include project model headers
+  or receive the project configuration include path.
+- Framework logic MUST NOT use `#ifdef` on MCU, RTOS, or execution environment.
+
+## 13. Anti-patterns
 
 | Anti-pattern                                     | Why                                                         |
 | ------------------------------------------------ | ----------------------------------------------------------- |
@@ -288,8 +338,10 @@ configure or wrap ESP-IDF.
 | Duplicating source lists in IDE and CMake        | Drift; one copy is always stale                             |
 | Global project-config include path               | Leaks project configuration to platform/BSP targets         |
 | Multiple `Projects/<PRODUCT>/Src` directories on one include path | Ambiguous selection; wrong model config may compile |
+| Incidental compiler macros or `#ifdef STM32`/`#ifdef FREERTOS` selecting framework behavior | Framework must stay environment-independent; configuration is explicit (BR-05, D-043) |
+| Hand-maintained duplicate build-time capability list | Drifts from the runtime descriptor; consume the single build-visible capability source (D-040, D-043) |
 
-## 13. Review checklist
+## 14. Review checklist
 
 - [ ] New files are in the correct layer target.
 - [ ] Target include visibility matches the dependency matrix.
@@ -303,3 +355,7 @@ configure or wrap ESP-IDF.
 - [ ] IDE projects list the same shared source files.
 - [ ] One `EF_PROJECT` config directory is scoped to model-config consumers;
       platform/BSP do not receive it; `EF_EXPECTED_PROJECT_ID` matches.
+- [ ] Build platform configuration dimensions and required capability set are
+      explicit and validated early against the single build-visible capability
+      source (section 12).
+- [ ] Contract tests gate backend-support claims (PR-09).

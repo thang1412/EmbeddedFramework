@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 roadmap/architecture alignment in review; implementation pending maintainer approval
+- **Status:** Active — P0 roadmap/architecture alignment and independent review in progress; implementation pending approval
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -32,9 +32,10 @@ Success means:
   deadline semantics, task/ISR access rules, and explicit parameter/status
   behavior.
 - The STM32F446RE platform backend implements the contract with a documented,
-  reserved timer resource and no conflict with the SysTick startup/integration
-  test helpers; a host fake and deterministic host tests verify the contract
-  and backend-local pure logic.
+  reserved timer resource, read-back clock/TIMPRE validation, and an explicit
+  D-028 coexistence rule for the SysTick startup/integration-test helpers; a
+  host fake and deterministic host tests verify the contract and backend-local
+  pure logic.
 - Existing GPIO/baseline behavior, maintained CubeIDE/Keil builds, host tests,
   static checks, and firmware checksum evidence remain valid; final checksums
   are recorded for the changed source set.
@@ -48,14 +49,18 @@ In scope:
 - Stable roadmap/architecture alignment for:
   - hardware platform versus execution environment (D-037);
   - M5-A platform timebase and M5-B/C/D communication modules (D-038);
-  - M7-A cooperative runtime services and M7-B managers (D-038);
+  - M6 watchdog/reset-cause foundation and TIM5 resource reservation;
+  - M7-A cooperative runtime services (with owned watchdog/reset-cause and
+    recorded Manager time/sync seam) and M7-B managers (D-038);
   - M9-A second MCU port, M9-B execution-environment/OS abstraction, and
     M9-C TizenRT compatibility evaluation (D-037, OD-13);
-  - M10 update/recovery hardening requirements and OD-14.
+  - M10 update/recovery hardening requirements, OD-14 primitive ownership, and
+    the proposed D-039 timebase/timeout/D-028 clarification.
 - Portable HAL timebase contract, host fake, host unit tests, and STM32F446RE
-  HAL backend.
-- Timebase resource ownership, timer/clock calculation, ISR/task contract,
-  wrap/deadline semantics, and host/target verification.
+  HAL backend using TIM5 free-running 1 MHz with overflow extension.
+- Timebase resource ownership, dynamic clock/TIMPRE read-back validation,
+  context/active-instance/ISR ownership, rollback contract, wrap/deadline
+  semantics, and host/target verification.
 - Required source-list/build-wrapper updates, documentation, decision-log
   entries, BR-19 baseline/final build evidence, host tests, static checks, and
   checksum trailers.
@@ -124,14 +129,32 @@ Explicitly deferred / out of scope:
     SysTick and are used by existing integration tests; D-028 makes them a
     caller-owned delay/startup facility, not a general timebase. A production
     timebase must not silently conflict with them.
-  - Candidate timers: TIM6/TIM7 are basic 16-bit timers on APB1 with IRQ
-    vectors `TIM6_DAC_IRQHandler` (IRQ 54, shares the vector with DAC
-    underrun) and `TIM7_IRQHandler` (IRQ 55), and have no capture/PWM channels;
-    1 MHz counter (PSC=83) plus ARR=999 yields a 1 kHz update interrupt.
-    TIM2/TIM5 are 32-bit general-purpose timers (D-031) usable as free-running
-    microsecond counters or 1 kHz timers (for example PSC=0, ARR=83999) but
-    consume capture/PWM resources. P0 selects one, documents reservation and
-    clock math, and checks `TIM_Init`/IRQ/startup behavior in the driver.
+  - Timer prescaler `PSC` is 16-bit on every STM32F446 timer (0..0xFFFF);
+    `TIM_Init` accepts 32-bit ARR/CNT only on TIM2/TIM5 (D-031). A direct
+    1 kHz TIM2/TIM5 counter from 84 MHz is impossible (`PSC=83999` overflows
+    the field; max prescaler gives ~1281.74 Hz). TIM6/TIM7 are basic 16-bit
+    timers on APB1 (`TIM6_DAC_IRQHandler` IRQ 54 shared with DAC underrun,
+    `TIM7_IRQHandler` IRQ 55 dedicated) with no capture/PWM channels; a 1 ms
+    update ISR loses time when interrupts are masked across update events.
+  - Recommended free-running design: TIM5 32-bit timer, APB1 timer clock
+    derived from read-back PCLK1/APB1 prescaler/RCC_DCKCFGR.TIMPRE (baseline
+    84 MHz, `TIMPRE=0`), `PSC=83` for 1 MHz and `ARR=0xFFFFFFFF`; `CNT` counts
+    microseconds (wrap ~71.58 min), an overflow ISR extends it to 64-bit
+    microseconds, and `get_ms` returns `(uint32_t)(us / 1000)` modulo 2^32 ms.
+    `TIM5_IRQHandler` has a dedicated vector and TIM2 remains available for M6
+    TIM HAL/PWM/capture; TIM5 is reserved for the timebase.
+  - Clock/TIMPRE rules (verify exact RM0390 section/page in P0 and record in
+    D-039): `TIMPRE=0` gives PCLK when APB prescaler=1, otherwise 2×PCLK;
+    `TIMPRE=1` gives HCLK for APB prescaler 1/2/4, otherwise 4×PCLK. `init`
+    validates the running clock/TIMPRE and derives the prescaler instead of
+    assuming 84 MHz; unsupported clocks return a documented error without
+    starting the timer.
+  - Backend ownership: caller-owned `STM32F4_Timebase_Context_t` static in the
+    composition root plus one documented backend active-context pointer for
+    the fixed vector (`sActiveContext`, CR-03/D-027), protected by critical
+    section; failed init rolls back and clears it; `get_ms` snapshots
+    overflow/counter under the critical section and services a pending update
+    flag to stay coherent across the counter read.
   - `TIM_Init` enables the timer clock, stops and clears the timer, programs
     PSC/ARR, generates an update event, and leaves the counter disabled; P0
     must confirm startup/enable/interrupt sequencing and re-init behavior.
@@ -167,16 +190,19 @@ Explicitly deferred / out of scope:
   - [x] Create the task branch and commit this plan first.
   - [x] Update official roadmap/architecture/decision-log/layout/README docs
     with D-037/D-038, OD-13/OD-14, M5-A, M7-A/B, M9-A/B/C, and M10 update/recovery
-    scope; run `python Tools/check_docs.py` (63 Markdown files, 296 links,
+    scope; run `python Tools/check_docs.py` (63 Markdown files, 295 links,
     0 broken, 0 plan-policy violations).
-  - [ ] Review [RESEARCH.md](RESEARCH.md) and obtain maintainer approval for
-    D-037/D-038, the M5-A scope, and recommended decisions D1..D8 (or record
-    amendments): HAL contract placement/shape, units/wrap/timeout convention,
-    TIM7 reservation, Manager access, and OS/TizenRT scope.
-  - [ ] Record the approved timebase contract/timer/backend decisions in
-    `Documents/07-decision-log.md` (D-039 or equivalent) and update any official
-    HAL/error/architecture/standard wording that changes (including timeout
-    semantics and Common time helpers if approved).
+  - [ ] Resolve independent review findings and obtain approval for D-037/D-038,
+    the M5-A scope, and recommended decisions D1..D9 (or record amendments):
+    HAL contract placement/shape, units/wrap/timeout convention, TIM5
+    free-running reservation, clock/TIMPRE validation, context/ISR ownership,
+    Manager access, OS/TizenRT scope, and D-028 clarification.
+  - [ ] Record the approved decisions in `Documents/07-decision-log.md`:
+    promote D-037/D-038 from Proposed to Accepted, add D-039 for the concrete
+    timebase/timer/timeout/ownership contract and D-028 clarification, and
+    update official HAL/error/architecture/rule/standard wording that changes
+    (including timeout semantics, Common time helpers, AR-02 RTOS/SDK headers,
+    M6 watchdog/reset-cause, M7-A seam, and OD-14 primitive ownership).
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.
@@ -184,7 +210,7 @@ Explicitly deferred / out of scope:
   updated official documents and decision entries; timebase design decision;
   baseline record.
 - **Evidence/verification:** `git diff --check`; `python Tools/check_docs.py`
-  (63 Markdown files, 296 links, 0 broken/plan-policy violations); recorded
+  (63 Markdown files, 295 links, 0 broken/plan-policy violations); recorded
   baseline build logs/checksums; maintainer approval note in this plan.
 - **Exit criteria:** roadmap/architecture changes are consistent and link-clean;
   timebase contract and timer ownership are approved; baseline is recorded; no
@@ -234,18 +260,22 @@ Explicitly deferred / out of scope:
   debug probe available; baseline already recorded.
 - **Work breakdown:**
   - [ ] Add the STM32F4 HAL backend under
-    `Platform/STM32/STM32F4/STM32F446RE/HAL/` exporting the approved ops table;
-    use the platform clock/TIM driver boundaries and document timer
-    reservation, initialization preconditions, re-init behavior, and
-    task/ISR access rules.
-  - [ ] Add platform-local host tests for pure conversion/deadline helpers
-    where feasible; do not create the production CMake platform target early
+    `Platform/STM32/STM32F4/STM32F446RE/HAL/` exporting the approved ops table
+    and caller-owned context type; use TIM5 free-running 1 MHz with overflow
+    extension, read-back clock/TIMPRE validation, documented active-context
+    ISR pointer, rollback, re-init/before-init error behavior, timer
+    reservation, initialization preconditions, and task/ISR access rules.
+  - [ ] Add platform-local host tests for pure clock-derived prescaler and
+    overflow/counter-to-millisecond conversion helpers (including synthetic
+    wrap boundaries); do not create the production CMake platform target early
     (M4-C remains later).
   - [ ] Add or extend a target integration test under
     `Tests/Integration/NUCLEO_F446RE/` using the approved active-source
-    mechanism; verify monotonic progression, wrap-safe timeout/deadline
-    behavior, initialization failure paths where safely testable, and
-    coexistence with existing clock/GPIO/SysTick test behavior.
+    mechanism; verify monotonic progression, timeout behavior, measured
+    accuracy/tolerance (with SysTick_DelayMs as independent reference under the
+    clarified D-028 rule), initialization failure/rollback paths where safely
+    testable, and coexistence with existing clock/GPIO/SysTick behavior; do not
+    wait 49.7 days on target for wrap coverage.
   - [ ] Update maintained CubeIDE/Keil source lists only as required; run
     clean two-run builds per maintained toolchain and capture logs,
     `CHECKSUM MATCH (content)`, and checksum trailers per D-015/BR-18 if code
@@ -327,15 +357,18 @@ Acceptance criteria:
    it has explicit units, wrap/deadline semantics, task/ISR and blocking
    contracts, validation/status behavior, and host tests/fake.
 3. STM32F446RE backend implements the approved contract with a documented
-   reserved timer resource; clock/resource calculations are cited; no
+   reserved TIM5 resource, read-back clock/TIMPRE validation, context/ISR
+   ownership and rollback contract; clock/resource calculations are cited; no
    framework platform/vendor include leak.
-4. Host tests/static checks pass; target verification on NUCLEO-F446RE proves
-   monotonic behavior and approved timeout/deadline semantics.
+4. Host tests/static checks pass (including synthetic wrap cases); target
+   verification on NUCLEO-F446RE proves monotonic behavior, measured accuracy
+   tolerance, and approved timeout/deadline semantics.
 5. Maintained CubeIDE and Keil clean builds have 0 errors/0 warnings, equal
    two-run checksums (`CHECKSUM MATCH (content)`), and accurate D-015/BR-18
    checksum trailers if code/build configuration changed.
 6. Existing GPIO/baseline host tests and target behavior do not regress; no
-   vendor files touched; no dynamic allocation or hidden mutable globals added.
+   vendor files touched; no dynamic allocation or undocumented mutable globals
+   added (documented CR-03/D-027 singleton/ISR state is explicitly allowed).
 7. Review and audit PASS; only this plan is deleted before merge; no tag,
    push, force-push, or branch deletion occurs without maintainer authorization.
 
@@ -344,9 +377,11 @@ What must not happen:
 - Implementing M5-B/C/D communication HALs, M7 runtime services/watchdog, M10
   OTA/bootloader, or M9 OS abstraction/TizenRT in this task.
 - Adding RTOS/SDK/vendor headers, platform calls, or hardware types to
-  `Framework/`; hiding configuration or timer state in backend globals.
+  `Framework/`; hiding configuration or timer state in undocumented backend
+  globals (documented CR-03/D-027 singleton/ISR state is allowed).
 - Changing the SysTick helper contract, clock baseline, or existing GPIO
-  behavior to make the new timebase easier to implement.
+  behavior to make the new timebase easier to implement; D-028 coexistence is
+  clarified explicitly in D-039 before any concurrent test is implemented.
 - Copying reference-project constants/schedules/state machines or adding
   unused abstractions.
 - Adding CI-only switches, weakening warning profiles, committing build output,
@@ -381,17 +416,21 @@ What must not happen:
 - **Architecture approval risk:** D-037/D-038, M5-A split, and M9/M10 scope
   changes are roadmap-level decisions; obtain maintainer approval before P1/P2
   edits and update the plan/docs if wording changes.
-- **Timer-resource conflict risk:** choosing TIM2/TIM5 or another resource can
-  collide with future TIM HAL or RTOS tick; P0 must document ownership,
-  initialization, and migration path; reserve it in the platform README and
-  design notes.
-- **Clock/timer math risk:** 168 MHz SYSCLK with APB1 /4 and timer clock
-  derivation must be cited against RM0390; wrong prescaler/period math causes
+- **Timer-resource conflict risk:** reserving TIM5 removes one 32-bit
+  general-purpose timer from M6/product use; document ownership, TIM HAL
+  reservation, and migration path in platform docs; TIM2 remains available.
+- **Clock/timer math risk:** PCLK1/APB1 prescaler/RCC_DCKCFGR.TIMPRE
+  derivation must be cited against RM0390; backend validates actual clock and
+  returns an error for unsupported clocks; wrong prescaler/timer math causes
   silently wrong time; host-test pure math and measure on target.
-- **Interrupt/tick overhead risk:** a 1 ms interrupt or critical-section read
-  affects latency and ISR-safe APIs; P0 must choose free-running counter versus
-  interrupt tick and document priority/overhead; do not reintroduce SysTick
-  helper conflicts.
+- **Overflow/read-boundary risk:** 32-bit 1 MHz counter wraps every ~71.58 min
+  and a read crossing overflow must remain coherent; use the critical-section
+  pending-flag snapshot protocol and host-test synthetic overflow/conversion
+  cases; document debugger halt and interrupt-masking behavior.
+- **Interrupt/tick overhead risk:** overflow ISR is rare; `get_ms` briefly
+  masks interrupts and performs a 64-bit division/fallback; benchmark/review
+  ISR-safe read cost and document priority; do not reintroduce SysTick helper
+  conflicts.
 - **Wrap/timeout semantics risk:** timer/ms counters wrap; define wrap-safe
   deadline behavior and `0`/`UINT32_MAX` semantics explicitly; cover boundary
   cases in host tests.

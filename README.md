@@ -153,7 +153,7 @@ Suggested reading order for a new contributor:
 | M3    | GPIO vertical slice: HAL + backend + BSP + devices   |
 | M4    | Host test harness + build-transition preparation     |
 | M5    | Platform timebase + USART, SPI, I2C                  |
-| M6    | TIM, DMA, ADC, CRC/PWR                               |
+| M6    | TIM, DMA, ADC, CRC/PWR, watchdog/reset-cause         |
 | M7    | Manager layer (runtime services + managers)          |
 | M8    | Application layer and integration tests              |
 | M9    | Second MCU port + execution-environment portability  |

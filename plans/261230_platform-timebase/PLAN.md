@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 roadmap/architecture alignment and independent review in progress; implementation pending approval
+- **Status:** Active — P0 independent review APPROVED WITH CONDITIONS; pending explicit maintainer acceptance/promotion of D-037/D-038/D-039 and BR-19 baseline before implementation
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -94,7 +94,7 @@ Explicitly deferred / out of scope:
     [rules/build-rules.md](../../rules/build-rules.md),
     [standards/c-coding-standard.md](../../standards/c-coding-standard.md).
   - Decision log: D-016, D-018, D-019, D-023, D-024, D-025, D-028, D-030,
-    D-035, D-037, D-038.
+    D-035, proposed D-037/D-038/D-039.
 - Research inputs:
   - Cooperative runtime reference patterns: single main loop with bounded event
     queue, ISR-produced deferred events, run-to-completion periodic timer jobs
@@ -463,8 +463,51 @@ What must not happen:
 
 - Date: 2026-12-30
 - Auditor: pending
-- Review type: pending
-- Rule/test evidence: pending
-- Repository verification evidence: pending
+- Review type: independent senior architecture review complete — APPROVED WITH
+  CONDITIONS (see section 11); maintainer acceptance pending
+- Rule/test evidence: pending implementation
+- Repository verification evidence: pending implementation
 - Commit/tag state: plan commit follows; implementation/cleanup/merge pending
 - Result: **PENDING**
+
+## 11. Review record
+
+### Independent Review Record
+
+- Date: 2026-12-31
+- Reviewer: independent senior embedded firmware architecture manager
+  (read-only review)
+- Scope: `feature/platform-timebase` commits `b9a7463..f3813c9`
+  (`master...HEAD`), `plans/261230_platform-timebase`,
+  architecture/roadmap/decision-log/rules/standards, and cited local
+  STM32F446RE clock/TIM/startup/host-test evidence.
+- Verification: `git diff`/`status`; `python Tools/check_docs.py` (63 Markdown
+  files, 295 relative links, 0 broken, 0 plan-policy violations);
+  `git diff --check` clean; local TIM5 vector/PSC/RCC/TIMPRE evidence verified;
+  no production code, builds, flashes, or target timing tests were run in the
+  read-only review.
+- Decision verdicts: D1–D9 APPROVE; D-037 APPROVE; D-038 APPROVE; D-039
+  APPROVE WITH CONDITIONS.
+- Verdict: **APPROVED WITH CONDITIONS**.
+- Previous findings resolved: B1 TIM5 free-running 1 MHz + overflow design
+  (16-bit PSC constraint verified); B2 proposed D-028 clarification; B3
+  D-037/D-038/D-039 marked Proposed; B4 caller-owned context + documented
+  `sActiveContext` ISR state and rollback; B5 dynamic clock/TIMPRE validation;
+  B6 M6 watchdog/reset-cause ownership, M7-A seam, OD-14 primitive ownership.
+- Conditions:
+  1. Maintainer explicitly accepts D-037/D-038/D-039, promotes them to
+     Accepted, records approval, and updates D-028 wording plus HAL/error
+     standards before P1/P2 implementation or merge.
+  2. P0 records exact RM0390 section/page citations for TIMPRE/timer clock rules
+     and confirms dynamic PSC calculation rejects unsupported/invalid clocks.
+  3. P2 proves coherent overflow/CNT snapshot handling (pending UIF service,
+     recheck/retry, no double count), active-context publication versus
+     NVIC/UIE/CEN enable ordering, rollback behavior, host synthetic wrap
+     cases, and measured `get_ms` latency/accuracy; no 49.7-day target wait.
+  4. Update `README.md` M6 summary to include watchdog/reset-cause before merge
+     (completed after review); keep BR-19 baseline, checksum, and target
+     evidence requirements.
+- Remaining blocking findings at planning/decision level: none. Implementation
+  evidence remains pending.
+- Status: conditions 1 is pending explicit maintainer acceptance; D-037,
+  D-038, and D-039 remain marked Proposed until that acceptance is recorded.

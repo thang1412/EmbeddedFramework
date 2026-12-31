@@ -32,31 +32,40 @@ board is **NUCLEO-F446RE**.
 +------------------------------------------------------------+
 | Device           Dev_*      LED, button, sensor, display    |
 +------------------------------------------------------------+
-| HAL Interface    HAL_*      MCU-agnostic contracts          |
+| HAL Interface    HAL_*      MCU-agnostic hardware contracts |
+| OS Interface     (prefix TBD) execution-service contracts   |
 +----------------+----------------+--------------------------+
 | STM32F4        | STM32G4        | ESP32-S3                 |
 | HAL backend    | HAL backend    | HAL backend              |
 | + MCU driver   | + MCU driver   | + ESP-IDF glue           |
 +----------------+----------------+--------------------------+
+| Bare-metal OS backend | FreeRTOS OS backend | TizenRT OS backend |
++----------------+----------------+--------------------------+
         ^ board wiring and configuration: BSP/
         ^ entry point and build configuration: Projects/
 ```
 
-Dependency direction is strictly one-way:
+Hardware HAL Interface and OS Interface are independent ports. Dependency
+direction is strictly one-way:
 
 | Layer                   | May depend on                     |
 | ----------------------- | --------------------------------- |
-| Application             | Manager, Device API               |
-| Manager                 | Device API, Common                |
-| Device                  | HAL Interface, Common             |
+| Application             | Manager, Device API, OS Interface |
+| Manager                 | Device API, OS Interface, Common  |
+| Device                  | HAL Interface, OS Interface, Common |
 | HAL Interface           | Common                            |
+| OS Interface            | Common                            |
+| OS backend adapter      | OS Interface, Common              |
 | MCU HAL implementation  | HAL Interface, MCU Driver         |
 | MCU Driver              | CMSIS, MCU registers              |
 | BSP                     | MCU HAL, board configuration      |
 
 The reverse direction is forbidden. `app.c` must never include
-`stm32f446xx_gpio_driver.h`, and framework headers must never expose STM32
-types or register addresses.
+`stm32f446xx_gpio_driver.h`, a FreeRTOS/TizenRT header, or a vendor SDK
+header, and framework headers must never expose MCU types, register addresses,
+or RTOS APIs. Exact OS Interface module names, prefixes, and capability rules
+are finalized by the architecture baseline milestone; existing naming
+conventions (`HAL_*`, `FW_*`, `FW_STATUS_NOT_SUPPORTED`) remain in force.
 
 ## Repository layout
 

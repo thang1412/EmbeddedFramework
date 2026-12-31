@@ -46,12 +46,17 @@ English. Conversation may be Vietnamese; durable repo content is English
 ## 3. Non-negotiable architecture
 
 - Dependencies flow one way: Application → Manager → Device → HAL Interface →
-  Common. Platform HAL depends on the HAL Interface and MCU Driver. BSP depends
-  on the MCU HAL and board configuration. Projects compose.
-- No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
-  vendor headers.
-- No MCU-specific type, register, pin enum, IRQ number, or vendor status may
-  appear in a framework public header.
+  Common. Application, Manager, and Device may also depend on OS Interface
+  contracts (execution services), which depend only on Common and are parallel
+  to Hardware HAL Interface, not between Device and HAL. Platform HAL depends
+  on the HAL Interface and MCU Driver; Platform OS adapters depend on OS
+  Interface and Common. BSP depends on the MCU HAL and board configuration.
+  Projects compose.
+- No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF,
+  vendor headers, or RTOS/execution-environment SDK headers (for example
+  FreeRTOS, TizenRT).
+- No MCU-specific type, register, pin enum, IRQ number, vendor status, or
+  RTOS/vendor API type may appear in a framework public header.
 - Only the composition root (`Projects/<PRODUCT>/Src/main.c`) binds a concrete
   backend to a HAL handle. Devices receive handles and resources as parameters.
 - BSP contains board wiring/configuration only. Projects contain composition and

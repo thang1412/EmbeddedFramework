@@ -86,8 +86,9 @@ with a comment.
 ## CR-12 — No busy-wait delays in framework code
 
 Framework and device code MUST NOT contain empty loops or vendor delay
-functions. Use the HAL timebase contract for delays and timeouts. Platform code
-may use a documented low-level delay only during early clock initialization.
+functions. Use the OS Interface Time contract for delays and timeouts (its
+platform/OS backend owns the hardware timebase/tick). Platform code may use a
+documented low-level delay only during early clock initialization.
 
 ## CR-13 — No direct stdio in framework code
 

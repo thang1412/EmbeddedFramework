@@ -6,11 +6,16 @@ for rationale and examples.
 
 ## AR-01 — Dependencies flow one way
 
-Application → Manager → Device → HAL Interface → Common. Platform HAL depends
-on HAL Interface and the MCU Driver. BSP depends on the MCU HAL and board
-configuration. Projects compose any layer as the composition root.
+Application → Manager → Device → HAL Interface → Common. Application, Manager,
+and Device may also depend on OS Interface contracts (execution services),
+which depend only on Common and are parallel to Hardware HAL Interface, not
+between Device and HAL. Platform HAL depends on HAL Interface and the MCU
+Driver; Platform OS adapters depend on OS Interface and Common. BSP depends on
+the MCU HAL and board configuration. Projects compose any layer as the
+composition root.
 
-The reverse direction is forbidden. No cyclic dependencies between modules.
+The reverse direction is forbidden. No cyclic dependencies between modules;
+Hardware HAL and OS Interface must not depend on each other.
 
 **Exception (D-016):** framework layers may include the selected project's
 `model_defines.h` and `model_features.h` configuration headers only, as defined

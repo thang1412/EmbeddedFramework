@@ -28,7 +28,9 @@ Everything else follows from that property.
 | Testability                | Function-pointer HAL contracts can be replaced by host fakes                 |
 | Incremental migration      | Existing STM32F446RE drivers are imported, then refactored module by module  |
 | Predictable resource usage | C11, static allocation by default, no hidden initialization or threads       |
-| Execution-environment independence | No RTOS/SDK symbols in framework; hardware HAL and optional OS abstraction stay separate; TizenRT is an environment, not a HAL backend |
+| OS independence            | Hardware HAL and OS Interface are independent ports; bare-metal and RTOS backends are selected at composition; no RTOS/SDK symbols in framework |
+| Capability-driven behavior | Backends declare capabilities; unsupported operations return `FW_STATUS_NOT_SUPPORTED`; build validates supported combinations |
+| Production contracts       | Every public API documents behavior, error, ownership, lifecycle, task/ISR context, blocking/thread safety, and timeout rules |
 | Long-term maintainability  | One-way dependencies, small public APIs, documented decisions                |
 
 Non-goals for the initial phase:
@@ -46,10 +48,11 @@ The repository produces reusable **framework** code and concrete **products**.
 Product (Projects/NUCLEO_F446RE)
    |
    +-- Application  (product behavior)
-   +-- Manager      (coordination services)
+   +-- Manager      (coordination and runtime policy)
    +-- Device       (reusable component drivers)
+   +-- OS Interface (execution services: task/executor, time, sync, event, queue, timer)
    +-- BSP          (board wiring for NUCLEO-F446RE)
-   +-- Platform     (STM32F4 HAL backend + drivers)
+   +-- Platform     (STM32F4 HAL backend + drivers, bare-metal/RTOS OS backend)
    |
    +-- Build files (CubeIDE / Keil / CMake)
 ```
@@ -61,16 +64,18 @@ BSP, a different set of devices, and a different application.
 
 | Layer                      | Location                     | Responsibility                                                                 | Must not contain                            |
 | -------------------------- | ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
-| Application                | `Framework/{Inc,Src}/app/`   | Product behavior, state machines, policy, user-visible logic                   | Hardware access, register access, vendor types |
-| Manager                    | `Framework/{Inc,Src}/mng/`   | System lifecycle, communication protocols, device management, coordination     | Register access, direct platform calls      |
-| Device                     | `Framework/{Inc,Src}/dev/`   | Reusable component logic (LED, button, sensor, display) over HAL contracts     | MCU headers, BSP headers, product policy    |
-| HAL Interface              | `Framework/Inc/hal/`         | MCU-agnostic contracts: types, ops tables, handles, dispatch helpers           | Implementations, MCU assumptions, register access |
+| Application                | `Framework/{Inc,Src}/app/`   | Product behavior, state machines, policy, user-visible logic                   | Hardware access, register access, vendor/RTOS types |
+| Manager                    | `Framework/{Inc,Src}/mng/`   | System lifecycle, communication protocols, device management, runtime policy   | Register access, direct platform/RTOS calls |
+| Device                     | `Framework/{Inc,Src}/dev/`   | Reusable component logic (LED, button, sensor, display) over HAL/OS contracts  | MCU headers, BSP headers, product policy    |
+| HAL Interface              | `Framework/Inc/hal/`         | MCU-agnostic hardware contracts: types, ops tables, handles, dispatch helpers  | Implementations, MCU assumptions, register access |
+| OS Interface               | `Framework/Inc/os/`          | Execution-service contracts: Task/Executor, Time, Sync, Event, Queue, Timer, Critical Section, capability | RTOS/vendor SDK APIs, hardware register access |
 | MCU HAL implementation     | `Platform/**/HAL/`           | Implement HAL ops for one MCU family, translate HAL calls to the MCU driver    | Application/device logic                    |
+| OS backend adapter         | `Platform/OS/<ENV>/`         | Implement OS Interface contracts for bare-metal/FreeRTOS/TizenRT/other environments | Device/Manager/Application logic       |
 | MCU Driver                 | `Platform/**/Driver/`        | Register-level peripheral drivers, CMSIS integration                           | Framework types beyond the HAL boundary     |
 | Startup / System           | `Platform/**/{Startup,System}/` | Reset handler, vector table, system clock and board startup                 | Product behavior                            |
 | BSP                        | `BSP/<BOARD>/`               | Board pin map, board resource assignment, board initialization                 | Product logic, application state machines   |
-| Project / composition root | `Projects/<PRODUCT>/Src/`    | `main.c`, backend binding, device wiring, build configuration, model headers   | Framework logic, reusable drivers           |
-| Tests                      | `Tests/`                     | Host unit tests with fake HAL, target integration tests                        | Production logic                            |
+| Project / composition root | `Projects/<PRODUCT>/Src/`    | `main.c`, hardware/OS backend binding, device wiring, build configuration, model headers | Framework logic, reusable drivers |
+| Tests                      | `Tests/`                     | Unit, contract/conformance, host platform, and target integration tests        | Production logic                            |
 | Tools                      | `Tools/`                     | Host-side scripts (dependency checks, flashing helpers, CI utilities)          | Firmware code                               |
 
 Layer rules in one sentence:
@@ -83,12 +88,17 @@ Layer rules in one sentence:
 - **BSP** knows *which pins and resources the board uses*.
 - **Projects** know *which pieces this product combines*.
 
-Execution environments (bare-metal superloop, ESP-IDF/FreeRTOS, TizenRT, or
-another RTOS/SDK combination) are not layers in the Application → Manager →
-Device → HAL Interface → Common chain. They are selected by Platform/Projects
-alongside the MCU platform and never change framework contracts. Hardware HAL
-and any future OS abstraction are separate contract families; an RTOS is not
-an MCU HAL backend (D-037).
+Execution services are exposed through the **OS Interface** port, parallel to
+the Hardware HAL Interface port rather than between Device and HAL. Application,
+Manager, and Device use Hardware HAL for peripheral access and OS Interface for
+execution services; both ports depend only on Common. Bare-metal is an official
+OS backend (cooperative superloop/executor with explicit capability semantics),
+alongside future FreeRTOS/TizenRT/other `Platform/OS/<ENV>/` adapters; an RTOS
+is not an MCU HAL backend (D-037). When a vendor SDK requires hardware and OS
+integration together, isolated `Platform/Integrations/<SDK>/` glue may depend
+on both; this exception does not leak SDK APIs into `Framework/`. OS Interface
+contract details and the target layout are formalized by the architecture
+baseline milestone before implementation.
 
 `Platform/**/HAL/` is framework-owned adaptation code. It implements the
 contracts in `Framework/Inc/hal/` on top of the MCU driver; it is not the
@@ -102,10 +112,12 @@ Allowed dependencies:
 
 | Layer                  | May depend on                    |
 | ---------------------- | -------------------------------- |
-| Application            | Manager, Device API, Common*     |
-| Manager                | Device API, Common               |
-| Device                 | HAL Interface, Common            |
+| Application            | Manager, Device API, OS Interface, Common* |
+| Manager                | Device API, OS Interface, Common |
+| Device                 | HAL Interface, OS Interface, Common |
 | HAL Interface          | Common                           |
+| OS Interface           | Common                           |
+| OS backend adapter     | OS Interface, Common             |
 | MCU HAL implementation | HAL Interface, MCU Driver        |
 | MCU Driver             | CMSIS, MCU registers             |
 | BSP                    | MCU HAL, board configuration     |
@@ -117,10 +129,13 @@ layer needs.
 
 The reverse direction is forbidden:
 
-- Framework must not include `Platform/` or vendor headers.
+- Framework must not include `Platform/`, vendor headers, or RTOS/SDK headers.
+- Hardware HAL Interface must not depend on OS Interface, and OS Interface
+  must not depend on Hardware HAL; platform composition may bind both.
 - Device must not include BSP headers; board details are passed in as
   parameters by the composition root.
-- Application must not call platform backend functions or touch registers.
+- Application must not call platform backend functions, RTOS APIs, or touch
+  registers.
 - Platform must not call Device, Manager, or Application code.
 
 **Project configuration exception (D-016 / AR-17).** Framework code may include
@@ -192,23 +207,28 @@ RTOS-friendly:
 - Shared mutable data is protected by a documented critical section or atomic
   access. `volatile` is used for hardware/ISR-visible flags, not as a
   general-purpose synchronization tool.
-- Device logic receives time through explicit parameters (D-023); a HAL
-  timebase contract can be introduced when multiple consumers need it. Vendor
-  tick symbols never appear in framework code.
+- Application/Manager/Device obtain time and execution services through the OS
+  Interface (Time, Task/Executor, Sync, Event, Queue, Timer, Critical Section);
+  the hardware timebase and RTOS tick mapping stay behind OS backend/platform
+  implementations. Device polling helpers may still receive explicit
+  timestamps (D-023); vendor tick symbols never appear in framework code.
 - Dynamic allocation is forbidden by default; see
   [../rules/coding-rules.md](../rules/coding-rules.md).
 
-OD-05 is resolved by D-024: the current model is a bare-metal superloop with
-RTOS-friendly interfaces. A future RTOS port must be an implementation detail
-of the platform/manager layers, not a change to every device.
+OD-05 is resolved by D-024 for the current bare-metal baseline: the baseline OS
+backend implements the bare-metal cooperative superloop with RTOS-friendly
+contracts. RTOS execution environments implement the same OS Interface
+contracts behind `Platform/OS/<ENV>/` and never change Application/Manager/
+Device code.
 
-Cooperative runtime services (bounded event queue, periodic scheduler/time
-service on the platform timebase, deferred ISR dispatch, and watchdog
-supervision) are planned as Manager-layer services in M7-A (D-038). They
-preserve the single-threaded run-to-completion model, avoid dynamic
-allocation, and use explicit task/ISR contracts; they do not introduce an RTOS
-dependency. OS abstraction contracts are separate and deferred to M9-B
-(D-037).
+Generic execution mechanisms (event queue, cooperative executor/scheduler,
+software timer, critical section) belong to OS Interface backends (D-037).
+Manager M7-A owns policy and coordination above those primitives (system
+lifecycle/safe-state, watchdog supervision on M6 contracts, deferred-work and
+job-orchestration policy) and does not duplicate generic mechanisms (D-038).
+OS Interface contract scope, prefix, capability mechanism, and execution-model
+documents are finalized by the architecture baseline milestone before OS
+Interface/M7/M9 implementation.
 
 ## 8. Portability and reuse
 
@@ -217,8 +237,10 @@ dependency. OS abstraction contracts are separate and deferred to M9-B
 | Application            | Shared      | Shared  | Shared   | No hardware knowledge                                   |
 | Manager                | Shared      | Shared  | Shared   | May gain platform capabilities through Common contracts |
 | Device                 | Shared*     | Shared* | Shared*  | Shared when hardware semantics and protocol match       |
-| HAL Interface          | Shared      | Shared  | Shared   | The contract is the portability boundary                |
+| HAL Interface          | Shared      | Shared  | Shared   | Hardware portability boundary                            |
+| OS Interface           | Shared      | Shared  | Shared   | Execution-environment portability boundary               |
 | HAL implementation     | Own         | Own     | Own      | One backend per MCU family                              |
+| OS backend adapter     | Bare-metal / RTOS environments | Bare-metal / RTOS | Bare-metal / ESP-IDF | One adapter per execution environment, independent of MCU |
 | MCU Driver             | Own         | Own     | Own      | Register-level and vendor-specific                      |
 | Startup / System       | Own         | Own     | Own      | Reset, vectors, startup clocks                          |
 | BSP                    | Own         | Own     | Own      | Board wiring differs even on the same MCU               |
@@ -231,11 +253,13 @@ Portability is evaluated on two independent axes (D-037): hardware platform
 (MCU/SoC, platform HAL/drivers, startup/linker, BSP) and execution environment
 (bare-metal superloop, ESP-IDF/FreeRTOS, TizenRT, or another RTOS/SDK). TizenRT
 is an execution environment/platform SDK selection, not an MCU HAL backend;
-environment integration stays outside `Framework/` and is selected by the
-project. The bare-metal superloop remains the baseline; any OS abstraction
-contracts for task/synchronization/queue/timer primitives are introduced only
-when a concrete second environment requires them (M9-B) and remain separate
-from hardware HAL contracts.
+environment integration stays outside `Framework/` under `Platform/OS/` (or
+`Platform/Integrations/` for SDK-coupled glue) and is selected by the project.
+OS Interface is a first-class port with bare-metal as an official backend;
+contracts are introduced for concrete consumers and abstract behavior rather
+than vendor APIs. OS Interface, M7-A, and M9-B implementation wait for the
+architecture baseline decision on contract scope/prefix/capability and
+execution-model documents.
 
 The same proof rule applies to platform code: same CPU core, vendor, or product
 family is not enough. Code moves to `Common/` only after it is tested and shown
@@ -273,17 +297,18 @@ board names; platform and BSP targets do not consume the project configuration.
 
 ## 10. Testability
 
-Two test levels are part of the architecture:
+Three test levels are part of the architecture:
 
 | Level            | Runs on        | Uses                                        | Verifies                                      |
 | ---------------- | -------------- | ------------------------------------------- | --------------------------------------------- |
-| Unit             | Host           | Framework code + fake HAL ops               | Device logic, managers, protocol parsers      |
-| Integration      | Target hardware| Framework + real platform HAL + BSP         | Timing, electrical behavior, driver integration |
-| HIL (future)     | CI + hardware  | Automated flashing and test harness         | Regression on real boards                     |
+| Unit             | Host           | Framework code + fake HAL/OS ops            | Device/manager logic, parsers, error paths    |
+| Contract         | Host and each backend | Shared conformance suite + one backend | Ops/handle/status/capability semantics of every HAL and OS backend |
+| Integration/HIL  | Target hardware / CI + hardware | Framework + real platform HAL/OS backend + BSP | Timing, electrical behavior, driver/OS integration, reset/recovery |
 
 Production sources must not contain `#ifdef TEST`. Substitution happens through
-the HAL ops table and the composition root, not through conditional
-compilation.
+the HAL/OS ops tables and the composition root, not through conditional
+compilation. A backend is claimed supported only after its contract suite
+passes.
 
 ## 11. Invariants
 
@@ -304,6 +329,10 @@ These invariants are architecture acceptance criteria:
 11. Framework code contains no RTOS/SDK/execution-environment calls or headers;
     execution-environment integration stays in Platform/Projects behind an
     approved contract (D-037).
+12. Application/Manager/Device use execution services only through OS
+    Interface contracts; hardware access uses only Hardware HAL Interface
+    contracts; capability limits are explicit and return
+    `FW_STATUS_NOT_SUPPORTED` rather than being hidden by conditional compilation.
 
 ## 12. Related documents
 

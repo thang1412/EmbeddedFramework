@@ -12,11 +12,13 @@ Rows may include headers from columns marked **Allowed**. Columns marked
 
 | Layer                  | Allowed includes                                  | Forbidden includes                                  |
 | ---------------------- | ------------------------------------------------- | --------------------------------------------------- |
-| Application            | Manager API, Device API, Common                   | HAL backends, MCU drivers, CMSIS, BSP internals     |
-| Manager                | Device API, Common                                | HAL backends, MCU drivers, Application, BSP         |
-| Device                 | HAL Interface, Common                             | Manager, Application, BSP, Platform, MCU drivers    |
+| Application            | Manager API, Device API, OS Interface, Common     | HAL backends, MCU drivers, CMSIS, BSP internals, RTOS/SDK APIs |
+| Manager                | Device API, OS Interface, Common                  | HAL backends, MCU drivers, Application, BSP, RTOS/SDK APIs |
+| Device                 | HAL Interface, OS Interface, Common               | Manager, Application, BSP, Platform, MCU drivers, RTOS/SDK APIs |
 | HAL Interface          | Common                                            | Everything else                                     |
-| HAL implementation     | HAL Interface, MCU Driver, Common, its own private headers | Device, Manager, Application, BSP, Project  |
+| OS Interface           | Common                                            | Hardware HAL, Platform, vendor/RTOS APIs            |
+| HAL implementation     | HAL Interface, MCU Driver, Common, its own private headers | Device, Manager, Application, BSP, Project, OS Interface |
+| OS backend adapter     | OS Interface, Common, its own private headers     | Device, Manager, Application, BSP, RTOS/SDK APIs in public headers |
 | MCU Driver             | CMSIS, MCU registers, its own headers             | Framework layers, Device, Manager, Application      |
 | BSP                    | HAL Interface, MCU HAL implementation, board configuration | Device, Manager, Application               |
 | Project / main         | Any layer (composition root)                      | — (but keep it thin)                                |
@@ -49,6 +51,18 @@ It must not mention:
 If an interface needs a board-specific value, it receives it through a
 platform-neutral parameter or an opaque pin/resource identity.
 
+### 2.1a OS Interface boundary
+
+`Framework/Inc/os/` defines execution-service contracts (Task/Executor, Time,
+Sync, Event, Queue, Timer, Critical Section, capability) and may include
+`Framework/Inc/common/` only. It must not include Hardware HAL contracts,
+platform/vendor headers, or RTOS/SDK headers. OS Interface is parallel to
+Hardware HAL, not layered between Device and HAL. Adapters live under
+`Platform/OS/<ENV>/`; isolated `Platform/Integrations/<SDK>/` glue may depend
+on both hardware and OS SDKs when a vendor SDK requires coupling. Exact
+contract modules, prefixes, and capability representation are fixed by the
+architecture baseline milestone.
+
 ### 2.2 Device boundary
 
 A device may include:
@@ -71,9 +85,12 @@ stores it and passes it back to the HAL. It never interprets it.
 
 ### 2.3 Manager boundary
 
-A manager coordinates device and common APIs. It must not include HAL backends,
-platform drivers, or BSP headers. If a manager needs a hardware capability, the
-capability must be exposed through a device API or a Common contract.
+A manager coordinates device, OS Interface, and Common contracts. It must not
+include HAL backends, platform drivers, BSP headers, or RTOS/SDK headers. If a
+manager needs a hardware capability, the capability must be exposed through a
+device API or a Common contract; execution services come through OS Interface
+contracts. Manager runtime policy must not duplicate generic event queue,
+scheduler, timer, or critical-section mechanisms implemented by OS backends.
 
 ### 2.4 Platform boundary
 
@@ -152,8 +169,10 @@ Rules:
 | Framework public headers   | `Framework/Inc/<layer>/`                      | Included by upper layers and platform code     |
 | Framework private headers   | `Framework/Src/<layer>/` beside the `.c` file | Module-private; never included outside the module |
 | HAL interface headers      | `Framework/Inc/hal/`                          | Public contract                               |
+| OS interface headers       | `Framework/Inc/os/`                           | Public contract                               |
 | Platform driver headers    | `Platform/**/Driver/Inc/`                     | Platform-private; never included by Framework  |
 | Platform HAL headers       | `Platform/**/HAL/`                            | BSP, composition root, platform; never Framework upper layers |
+| Platform OS adapter headers | `Platform/OS/<ENV>/`                         | Composition root and OS backend; never Framework upper layers |
 | BSP headers                | `BSP/<BOARD>/`                                | Composition root and BSP only                 |
 
 Every public header is self-contained: it compiles on its own, includes what it
@@ -197,7 +216,8 @@ never receive it.
 
 ### 5.2 CI checks (planned)
 
-- Forbidden-include scan over `Framework/`: `stm32`, `cmsis`, `esp_`, `driver/`.
+- Forbidden-include scan over `Framework/`: `stm32`, `cmsis`, `esp_`, `driver/`,
+  RTOS/SDK headers (for example `freertos`, `tizenrt`).
 - Include-graph extraction and layer-cycle detection.
 - Build matrix: host tests (GCC), cross build (GCC Arm), optional ARMClang.
 - Public header self-containment check: compile each public header alone.

@@ -46,8 +46,8 @@ question becomes a decision entry once it is accepted.
 | D-035 | M4-A host CMake build, target model, and host CI gate                     | Accepted | 2026-12-20 |
 | D-036 | SHA-256 Git repositories require SHA-256 init before GitHub checkout      | Accepted | 2026-12-30 |
 | D-037 | MCU platform and execution environment are separate portability axes      | Proposed | 2026-12-30 |
-| D-038 | Cooperative runtime services and update/recovery hardening                 | Proposed | 2026-12-30 |
-| D-039 | Platform monotonic timebase, timeout convention, and SysTick coexistence   | Proposed | 2026-12-31 |
+| D-038 | OS Interface boundary, runtime services, and update/recovery hardening     | Proposed | 2026-12-30 |
+| D-039 | Platform timebase backend, timeout convention, and OS-interface boundary   | Proposed | 2026-12-31 |
 
 ## D-001 — Layered, portable architecture
 
@@ -1065,83 +1065,120 @@ SHA-256 configuration when editing CI.
 **Status:** Proposed — pending explicit approval; do not merge while official
 files present proposed decisions as accepted.
 
-**Context.** The framework targets STM32F446RE, STM32G4, and ESP32-S3, and may
-later run under different execution environments such as bare-metal superloops,
-ESP-IDF/FreeRTOS, or TizenRT. Treating an RTOS or vendor SDK as another MCU HAL
-backend would leak environment-specific task, synchronization, and build
-concepts into hardware contracts; adding an OS abstraction before a concrete
-second environment exists would create an unused layer. Upstream TizenRT
+**Context.** EmbeddedFramework targets a production Portable Embedded Software
+Platform: application logic is hardware-independent and OS-independent, while
+platform-specific implementation stays outside `Framework/`. Portability has two
+independent axes: hardware platform (MCU/SoC, platform drivers, HAL backend,
+startup/system/linker, BSP) and execution environment (bare-metal superloop,
+vendor SDK/RTOS combination such as ESP-IDF/FreeRTOS, TizenRT, or another
+RTOS). Treating an RTOS or vendor SDK as another MCU HAL backend would leak
+execution-environment concepts into hardware contracts; deferring OS
+abstraction entirely leaves Application/Manager/Device without a portable
+execution-service contract once RTOS support is required. Upstream TizenRT
 support lists ESP32-DevKitC, ESP-WROVER-KIT, STM32F407-DISC1,
 STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets
 (verified 2026-12-30); no official ESP32-S3 target is listed.
 
 **Decision.**
 
-- Portability is tracked on two independent axes: hardware platform (MCU/SoC,
-  platform drivers, HAL backend, startup/system/linker, BSP) and execution
-  environment (bare-metal superloop, vendor SDK/RTOS combination such as
-  ESP-IDF/FreeRTOS, TizenRT, or another RTOS).
-- Framework code remains independent of both axes. No RTOS, vendor SDK, or
-  execution-environment header or API may appear in `Framework/`.
-- TizenRT, ESP-IDF/FreeRTOS, and future RTOS/SDK environments are integrated
-  outside `Framework/` through platform/project composition. TizenRT is never
-  modelled as an MCU HAL backend.
-- The baseline remains the bare-metal superloop (D-024). OS abstraction
-  contracts for tasks, synchronization, queues, and timers are introduced only
-  when a concrete second execution environment requires them (M9-B); they are
-  separate from hardware HAL contracts and follow the same ops/handle/testing
-  discipline.
-- TizenRT compatibility is evaluated as a separate execution-environment stage
+- The architecture is guided by five principles: hardware independence,
+  OS independence, explicit composition, capability-driven behavior, and
+  production contracts (behavior, error, ownership, lifecycle, concurrency,
+  blocking, and timeout rules documented and tested for every public API).
+- Framework defines two independent port families: Hardware HAL Interface for
+  peripheral hardware access and OS Interface for execution services
+  (Task/Executor, Time, Sync, Event, Queue, Timer, Critical Section, and
+  capability declaration). OS Interface is not a layer between Device and
+  HAL; Application/Manager/Device may depend on OS Interface contracts as
+  approved by the architecture baseline and dependency matrix. Both ports
+  depend only on Common; hardware and OS backends implement them independently.
+- Framework code never includes `Platform/`, CMSIS, STM32, ESP-IDF, vendor SDK
+  headers, or RTOS/execution-environment SDK headers (for example FreeRTOS,
+  TizenRT). Hardware backends live under `Platform/<VENDOR>/<FAMILY>/<MCU>/`;
+  OS adapters live under `Platform/OS/<Environment>/`. When a vendor SDK
+  requires hardware and OS integration together, an isolated
+  `Platform/Integrations/<SDK>/` adapter may depend on both; architectural
+  independence does not require that every vendor SDK source compile unchanged
+  across environments.
+- Bare-metal is an official OS backend with explicit capability declarations
+  and semantics: cooperative superloop/executor where supported; operations
+  that are unsupported return `FW_STATUS_NOT_SUPPORTED`; RTOS task semantics
+  are never silently imitated. RTOS backends (FreeRTOS, TizenRT, or another
+  environment) implement the same OS Interface behavior contracts.
+- OS Interface abstracts behavior required by framework consumers, not the
+  vendor API surface. Contracts are introduced only for concrete consumers,
+  use static allocation by default, and follow the family ops/handle/testing
+  discipline. OS Interface is a first-class architecture port; its contracts,
+  naming/prefix, module set, capability mechanism, and target layout are
+  formalized by the separate architecture baseline milestone before OS
+  Interface/M7/M9 implementation.
+- TizenRT remains a separate execution-environment compatibility evaluation
   (M9-C) on an upstream-supported board/emulator or maintainer-approved port;
   scope and board support are fixed by OD-13, and ESP32-S3 support is not
-  assumed.
+  assumed. TizenRT vendor code is provenance-managed separately and is never
+  copied into `Framework/`.
 
 **Consequences.**
 
-- Roadmap M9 is split into second-MCU port, execution-environment abstraction,
+- Application/Manager/Device logic can run on bare-metal or an RTOS without
+  source changes; hardware and execution-environment changes stay in
+  Platform/BSP/Project composition.
+- Roadmap M9 is split into second-MCU port, OS-backend portability/conformance,
   and TizenRT compatibility evaluation; porting reports separate
   hardware-platform, execution-environment, and framework-interface changes.
 - A new MCU port still changes only `Platform/`, `BSP/`, and `Projects/`; an
-  OS/environment port must not force changes to Application/Manager/Device APIs
+  OS/environment port must not force Application/Manager/Device API changes
   beyond accepted architecture feedback.
-- No OS abstraction layer or RTOS/SDK integration directory is created until
-  OD-13 and a task plan approve its contract and location.
+- Dependency rules, repository layout (`Framework/Inc/os/`,
+  `Platform/OS/...`), build configuration/capability validation, contract
+  testing, and the five Architecture documents are updated by the separate
+  architecture baseline milestone; no speculative OS wrapper or RTOS/SDK
+  integration directory is created before that baseline approves it.
 
-## D-038 — Cooperative runtime services and update/recovery hardening
+## D-038 — OS Interface boundary, cooperative runtime services, and update/recovery hardening
 
 **Status:** Proposed — pending explicit approval; do not merge while official
 files present proposed decisions as accepted.
 
 **Context.** Product reference firmware shows a cooperative single-loop
-runtime with a bounded event queue, ISR-produced deferred events, time-sliced
-periodic timer jobs, a watchdog refresh gated on main-loop and timer liveness,
-a software stall deadline that deliberately resets through the watchdog, and
-resumable verified update/activation state machines. The roadmap previously
-left M5 without a platform timebase despite D-028 requiring one before
-`timeout_ms` HAL contracts, left M7 manager scope vague, and M10 focused on
-build/checksum mechanics and bootloader image merging without update/recovery
-behavior. Project-specific constants, slot tables, and product state machines
-must not be copied into the framework.
+runtime with bounded event handling, ISR-produced deferred work, periodic
+timer jobs, watchdog refresh gated on liveness, a software stall deadline that
+resets through the watchdog, and resumable verified update/activation state
+machines. EmbeddedFramework now treats OS Interface as a first-class port
+(D-037), so generic execution mechanisms belong to OS backends rather than to
+Manager code; M5 needed a platform timebase before `timeout_ms` HAL contracts;
+M7 manager scope was vague; and M10 focused on build/checksum mechanics without
+update/recovery behavior. Project-specific constants, slot tables, and product
+state machines must not be copied into the framework.
 
 **Decision.**
 
-- M5 is split: M5-A introduces the platform monotonic timebase contract, host
-  fake/tests, STM32F446RE backend, reserved timer ownership, and target
-  verification before M5-B/C/D USART/SPI/I2C; M5-B/C/D use its `timeout_ms`
-  semantics.
-- M7 is split: M7-A provides cooperative runtime services (bounded static event
-  queue with ISR-safe post and single main-context consume; cooperative
-  periodic scheduler/time service on the M5-A timebase; deferred ISR dispatch;
-  watchdog supervision built on the M6 watchdog and reset-cause contracts, with
-  hardware refresh gated on liveness where supported and explicit software
-  stall/safe-state/reset policy and documented `NOT_SUPPORTED` degradation),
-  and M7-B provides system/communication/device managers. Runtime services
-  remain Manager-layer, statically allocated, platform-blind, deterministic
-  under host fake time/devices, and RTOS-free; APIs document task/ISR context,
-  blocking behavior, and fault policy. The M7-A task plan must record its
-  concrete Manager time-source and platform-blind ISR-synchronization seam
-  (injected time source/timestamp and callback or lock-free protocol, or a
-  narrow approved matrix change) before implementation.
+- M5 is split: M5-A delivers the platform hardware timebase backend and its
+  integration behind the OS Interface Time contract and bare-metal backend
+  (D-039: STM32F446RE TIM5 free-running 1 MHz + overflow design; the public OS
+  Interface Time contract shape, prefix, and location are finalized by the
+  architecture baseline before P1); M5-B/C/D USART/SPI/I2C use the shared
+  `timeout_ms` convention through OS Interface/Common contracts.
+- M6 includes the watchdog and reset-cause foundation after CRC/PWR, with
+  explicit `NOT_SUPPORTED` behavior where hardware lacks a feature; M6 remains
+  the timing/analog/peripheral milestone.
+- OS Interface owns execution mechanisms: Time/delay, Critical Section,
+  Task/Executor (bare-metal may support a cooperative executor or report
+  `NOT_SUPPORTED` for independent tasks), Sync (mutex/semaphore), Event,
+  Queue, software Timer, and capability declaration. Adapters live under
+  `Platform/OS/<Environment>/` and are verified by shared contract/conformance
+  tests.
+- M7 is split: M7-A Manager runtime services provide policy and coordination
+  above OS Interface and M6 contracts: system lifecycle/safe-state, watchdog
+  supervision (refresh gated on liveness, software stall/safe-state/reset
+  policy, documented `NOT_SUPPORTED` degradation), and deferred-work / sequence
+  / periodic-job orchestration policy built on OS Interface queues, timers,
+  events, and critical sections. Manager code does not include HAL backends,
+  MCU drivers/registers, or RTOS/SDK headers, does not duplicate a generic
+  event queue or cooperative scheduler, and records its concrete time/sync seam
+  in the M7-A task plan after the architecture baseline approves the Manager
+  dependency on OS Interface. M7-B provides system/communication/device
+  managers.
 - M10 adds update/recovery design requirements: verify image integrity before
   activation, persistent checkpoint/resume where background/resumable update
   is supported, fail-safe activation or documented foreground bootloader
@@ -1152,76 +1189,97 @@ must not be copied into the framework.
   and watchdog/reset-cause; flash/NVM ownership is assigned to M6 or a
   pre-M10 task); flash capabilities (for example dual-image support) are never
   assumed.
-- Reference patterns are design inputs only; exact contracts, capacities,
-  timer resources, slot/scheduling policies, and flash/update state machines
-  require task-plan decisions and maintainer approval.
+- The separate architecture baseline milestone formalizes the five principles,
+  target layers/repository layout, OS Interface architecture, execution model,
+  ADR/decision crosswalk, and production/test requirements before OS
+  Interface, M7-A, or M9-B implementation. Reference patterns are design inputs
+  only; exact contracts, capacities, timer resources, scheduling policies, and
+  flash/update state machines require task-plan decisions and approval.
 
 **Consequences.**
 
-- M5 depends on M4-A then M5-A; M6 includes the watchdog/reset-cause
-  foundation; M7-A depends on M5-A/M6 and its recorded time/sync seam; M10
-  depends on OD-14 and the M4-C firmware CI build.
+- Clear responsibility split: Hardware HAL = peripheral access; OS Interface =
+  execution mechanisms and backend semantics; Manager M7-A = coordination and
+  policy; Project = composition.
+- M5 depends on M4-A then M5-A; M6 includes watchdog/reset-cause; M7-A depends
+  on M5-A, M6, and the approved OS Interface contracts/architecture baseline;
+  M9-B validates non-bare-metal OS backends; M10 depends on OD-14 and the
+  M4-C firmware CI build.
 - D-028 is unblocked once M5-A lands; its timer ownership decision is recorded
   in D-039 and preserved by M6 TIM HAL.
-- The framework still requires no RTOS and no dynamic allocation by default;
-  watchdog/update mechanisms remain explicit contracts rather than hidden
+- The framework requires no RTOS and no dynamic allocation by default; OS,
+  watchdog, and update mechanisms remain explicit contracts rather than hidden
   behavior.
 
-## D-039 — Platform monotonic timebase, timeout convention, and SysTick coexistence
+## D-039 — Platform timebase backend, timeout convention, and OS-interface boundary
 
 **Status:** Proposed — pending explicit approval; do not implement or merge
 while official files present this decision as accepted.
 
 **Context.** D-028 requires a platform monotonic timebase before HAL
-`timeout_ms` contracts and reserves the SysTick helpers for caller-owned
-delay/startup use. M5-A needs the concrete contract, timer resource, ownership,
-and timeout convention before USART/SPI/I2C HAL work. On STM32F446RE, prescaler
-`PSC` is 16-bit on every timer (a direct 1 kHz TIM2/TIM5 counter from 84 MHz is
-impossible), while a 1 ms update ISR loses elapsed time when interrupt-masked
-update events coalesce (for example during flash erase/program).
+`timeout_ms` contracts and reserves SysTick helpers for caller-owned
+delay/startup use. D-037 makes OS Interface Time the upper-layer execution-time
+contract while keeping hardware timebase implementation in the platform layer.
+On STM32F446RE, prescaler `PSC` is 16-bit on every timer (a direct 1 kHz
+TIM2/TIM5 counter from 84 MHz is impossible), while a 1 ms update ISR loses
+elapsed time when interrupt-masked update events coalesce (for example during
+flash erase/program).
 
 **Decision.**
 
-- The portable contract lives in `Framework/Inc/hal/hal_timebase.h` as
-  `HAL_Timebase_Ops_t`/`HAL_Timebase_Handle_t` with `init(void *context)` and
-  `get_ms(void *context, uint32_t *now_ms)`, standard handle-first dispatch and
-  context-first ops, `FW_Status_t` returns, `INVALID_PARAM` for invalid
-  handle/ops/output, `NOT_SUPPORTED` for NULL ops, output written only on
-  success, `BUSY` on active re-init, and `ERROR` for before-init/get-before-init
-  or unsupported clock state. `init` is task-context once after clock
-  initialization; `get_ms` is task/ISR-safe, non-blocking, read-reentrant, and
-  returns milliseconds since successful init, monotonic modulo 2^32 ms.
+- OS Interface Time is the public time/delay contract for Application, Manager,
+  and Device; upper layers do not call a hardware timebase handle directly.
+  The hardware timebase is a platform detail consumed by the bare-metal OS
+  backend or platform services; `HAL_Timebase` may remain a low-level
+  platform/HAL contract behind that backend or be private to the platform, as
+  fixed by the architecture baseline. The public OS Interface Time header,
+  prefix, and module layout are finalized before P1; the time semantics below
+  are fixed now.
+- Time semantics: 32-bit milliseconds, origin 0 at successful initialization,
+  monotonic modulo 2^32 ms (~49.7 days); standard handle/ops/dispatch and
+  `FW_Status_t` validation (output written only on success; `INVALID_PARAM` for
+  invalid handle/ops/output, `NOT_SUPPORTED` for missing op, `BUSY` on active
+  re-init, `ERROR` before init or unsupported clock). Initialization is
+  task-context once after clock initialization; time read is task/ISR-safe,
+  non-blocking, read-reentrant, and briefly masks interrupts.
 - Add `Framework/Inc/common/common_time.h` with `FW_WAIT_FOREVER` (`UINT32_MAX`)
   and wrap-safe `FW_TimeElapsedMs` / `FW_TimeReached` helpers. Framework-wide
   `timeout_ms` convention: `0` = attempt/check once without waiting,
   `UINT32_MAX` = wait indefinitely, finite values `< UINT32_MAX` use
   unsigned-modulo elapsed comparison; update the HAL API and error-handling
   standards accordingly.
-- Reserve **TIM5** on STM32F446RE as a 32-bit free-running 1 MHz timer:
-  derive the prescaler from read-back PCLK1/APB1 prescaler/DCKCFGR.TIMPRE
-  (baseline 84 MHz -> `PSC=83`; reject unsupported clocks), `ARR=0xFFFFFFFF`,
-  update interrupt on 32-bit counter overflow (~71.58 min) extends a 32-bit
-  overflow word to 64-bit microseconds; `get_ms` returns
-  `(uint32_t)(time_us / 1000U)`. The context is caller-owned static storage in
-  the composition root plus one documented backend active-context pointer for
-  the fixed vector (`sActiveContext`, CR-03/D-027), protected by critical
-  section; failed init rolls back and clears it; `get_ms` snapshots overflow
-  and counter coherently under the critical section. M6 TIM HAL reserves TIM5;
+- Reserve **TIM5** on STM32F446RE as the hardware timebase: 32-bit free-running
+  1 MHz (`PSC` derived dynamically from read-back PCLK1/APB1 prescaler/DCKCFGR.
+  TIMPRE; baseline 84 MHz -> `PSC=83`; reject unsupported clocks),
+  `ARR=0xFFFFFFFF`, update interrupt on 32-bit counter overflow (~71.58 min)
+  extending a 32-bit overflow word to 64-bit microseconds; public milliseconds
+  are `(uint32_t)(time_us / 1000U)`. The context is caller-owned static storage
+  in the composition root plus one documented backend active-context pointer
+  for the fixed vector (`sActiveContext`, CR-03/D-027), protected by critical
+  section; failed init rolls back and clears it; reads snapshot overflow and
+  counter coherently under the critical section. M6 TIM HAL reserves TIM5;
   TIM2/TIM6/TIM7 remain available subject to their allocation rules.
 - Clarify D-028: SysTick helpers remain exclusive to SysTick and must not run
-  concurrently with an RTOS tick or a HAL timebase that owns SysTick. A HAL
-  timebase on a separate timer (TIM5) may coexist with SysTick helpers when
-  documented, so target tests may use `SysTick_DelayMs` as an independent
-  reference and existing integration tests remain valid.
+  concurrently with an RTOS tick or a timebase implementation that owns
+  SysTick. A hardware timebase on a separate timer (TIM5) may coexist with
+  SysTick helpers when documented, so target tests may use `SysTick_DelayMs` as
+  an independent reference and existing integration tests remain valid.
 - Update `rules/architecture-rules.md` AR-02 to name RTOS/execution-environment
-  SDK headers explicitly as forbidden in `Framework/`, and record the concrete
-  timebase/timer/SysTick decision in the M5-A implementation record.
+  SDK headers explicitly as forbidden in `Framework/`; the architecture
+  baseline updates AR-01/dependency rules for OS Interface and the target
+  layout. Record the concrete timebase/timer/SysTick decision in the M5-A
+  implementation record.
 
 **Consequences.**
 
-- M5-B/C/D HAL contracts can use `timeout_ms` with one tested deadline/timebase
-  convention; no per-millisecond ISR time loss on STM32F446RE.
+- M5-B/C/D HAL contracts use one tested `timeout_ms`/deadline convention;
+  Application/Manager/Device use OS Interface Time rather than hardware
+  timebase handles.
+- FreeRTOS/TizenRT OS backends may supply Time from native ticks/time; the
+  STM32F446RE TIM5 backend serves the bare-metal OS path and platform services.
 - M6 TIM HAL must reserve TIM5; platform docs and tests document the singleton
-  active context and clock/TIMPRE validation.
+  active context, clock/TIMPRE validation, and no per-millisecond ISR time
+  loss on STM32F446RE.
 - D-028's SysTick exclusivity is narrowed to SysTick ownership/RTOS tick; the
-  acceptance of D-039 updates D-028 wording accordingly.
+  acceptance of D-039 updates D-028 wording accordingly; M5-A plan/research
+  align its public contract with the architecture baseline before P1.

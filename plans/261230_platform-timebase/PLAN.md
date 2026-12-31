@@ -194,8 +194,8 @@ Explicitly deferred / out of scope:
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; BR-19 baseline recorded | In progress |
-| P1 | OS Interface Time contract, host fake, and unit tests | Header/fake/tests complete; host CTest and static checks pass | Planned |
+| P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; M4-D architecture baseline gate approved; BR-19 baseline recorded | In progress |
+| P1 | OS Interface Time contract, host fake, and unit tests | M4-D gate + decisions approved; header/fake/tests complete; host CTest and static checks pass | Planned |
 | P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | Planned |
 | P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Planned |
 
@@ -219,12 +219,14 @@ Explicitly deferred / out of scope:
     placement/shape, units/wrap/timeout convention, TIM5 hardware backend,
     clock/TIMPRE validation, context/ISR ownership, Manager access via OS
     Interface, OS/TizenRT scope, and D-028 clarification.
-  - [ ] Coordinate with the separate architecture baseline milestone to fix
-    OS Interface Time header/prefix/module layout, capability mechanism,
-    dependency-matrix changes, target repository layout, and Architecture docs
-    before P1/M7/M9 implementation; record the resulting decision in
-    `Documents/07-decision-log.md` (promote D-037/D-038/D-039 from Proposed to
-    Accepted, revise D-028 wording, update HAL/error standards and AR-02).
+  - [ ] Coordinate with the separate M4-D architecture baseline milestone
+    (roadmap gate) to fix OS Interface Time header/prefix/module layout,
+    capability mechanism, dependency-matrix changes, bare-metal Time seam,
+    Manager watchdog/reset-cause path, target repository layout, and
+    Architecture docs before P1/M7/M9 implementation; record the resulting
+    decision in `Documents/07-decision-log.md` (promote D-037/D-038/D-039 from
+    Proposed to Accepted, revise D-028 wording, update HAL/error standards and
+    AR-02).
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.
@@ -236,15 +238,19 @@ Explicitly deferred / out of scope:
   baseline build logs/checksums; maintainer approval note in this plan.
 - **Exit criteria:** roadmap/architecture changes are consistent and link-clean;
   timebase contract and timer ownership are approved; baseline is recorded; no
-  production code has been edited before approval.
+  production code has been edited before approval; P1 entry requires the
+  separate M4-D architecture baseline gate to have passed and D-037/D-038/D-039
+  to be Accepted.
 - **Status:** In progress.
 
 ### Phase P1 — OS Interface Time contract, host fake, and unit tests
 
 - **Objective:** implement the approved portable timebase contract and test
   seam without touching platform registers.
-- **Entry criteria:** P0 exit criteria met; contract/timer decisions approved;
-  BR-19 baseline complete.
+- **Entry criteria:** P0 exit criteria met; M4-D architecture baseline gate
+  PASS/approved (OS Interface Time header/prefix/module, bare-metal Time seam,
+  dependency matrix/layout); D-037/D-038/D-039 Accepted; contract/timer
+  decisions approved; BR-19 baseline complete.
 - **Work breakdown:**
   - [ ] Add the architecture-baseline-approved OS Interface Time contract
     under `Framework/Inc/os/` using Common types only and the D-025/D-002
@@ -476,8 +482,8 @@ What must not happen:
   files; no existing vendor file or architecture layer is changed. Build output
   remains ignored.
 - **Dependencies:** `master` `0d85740`; maintainer approval of roadmap/timebase
-  decisions; NUCLEO-F446RE hardware and maintained CubeIDE/Keil toolchains;
-  host CMake/Ninja/GCC/Python.
+  decisions; separate M4-D architecture baseline gate; NUCLEO-F446RE hardware
+  and maintained CubeIDE/Keil toolchains; host CMake/Ninja/GCC/Python.
 
 ## 9. Plan maintenance and lifecycle
 
@@ -504,48 +510,52 @@ What must not happen:
 
 ## 11. Review record
 
-### Independent Review Record
+### Independent Review Record (OS Interface revision)
 
 - Date: 2026-12-31
 - Reviewer: independent senior embedded firmware architecture manager
   (read-only review)
-- Scope: `feature/platform-timebase` commits `b9a7463..f3813c9`
-  (`master...HEAD`), `plans/261230_platform-timebase`,
-  architecture/roadmap/decision-log/rules/standards, and cited local
-  STM32F446RE clock/TIM/startup/host-test evidence.
+- Scope: `feature/platform-timebase` commits through `a0cb455` and `1354d96`
+  (`master...HEAD`), revised D-037/D-038/D-039, `Documents/01-05/07/08`,
+  `rules/architecture-rules.md`, `rules/coding-rules.md`, `AGENTS.md`,
+  `README.md`, and `plans/261230_platform-timebase`. No production code changed.
 - Verification: `git diff`/`status`; `python Tools/check_docs.py` (63 Markdown
   files, 295 relative links, 0 broken, 0 plan-policy violations);
-  `git diff --check` clean; local TIM5 vector/PSC/RCC/TIMPRE evidence verified;
-  no production code, builds, flashes, or target timing tests were run in the
-  read-only review.
-- Decision verdicts: D1–D9 APPROVE; D-037 APPROVE; D-038 APPROVE; D-039
-  APPROVE WITH CONDITIONS.
-- Verdict: **APPROVED WITH CONDITIONS**.
-- Previous findings resolved: B1 TIM5 free-running 1 MHz + overflow design
-  (16-bit PSC constraint verified); B2 proposed D-028 clarification; B3
-  D-037/D-038/D-039 marked Proposed; B4 caller-owned context + documented
-  `sActiveContext` ISR state and rollback; B5 dynamic clock/TIMPRE validation;
-  B6 M6 watchdog/reset-cause ownership, M7-A seam, OD-14 primitive ownership.
-- Conditions:
-  1. Maintainer explicitly accepts D-037/D-038/D-039, promotes them to
-     Accepted, records approval, and updates D-028 wording plus HAL/error
-     standards before P1/P2 implementation or merge.
-  2. P0 records exact RM0390 section/page citations for TIMPRE/timer clock rules
-     and confirms dynamic PSC calculation rejects unsupported/invalid clocks.
-  3. P2 proves coherent overflow/CNT snapshot handling (pending UIF service,
-     recheck/retry, no double count), active-context publication versus
-     NVIC/UIE/CEN enable ordering, rollback behavior, host synthetic wrap
-     cases, and measured `get_ms` latency/accuracy; no 49.7-day target wait.
-  4. Update `README.md` M6 summary to include watchdog/reset-cause before merge
-     (completed after review); keep BR-19 baseline, checksum, and target
-     evidence requirements.
-- Remaining blocking findings at planning/decision level: none. Implementation
-  evidence remains pending.
-- Status: conditions 1 is pending explicit maintainer acceptance; D-037,
-  D-038, and D-039 remain marked Proposed until that acceptance is recorded.
-- Post-review revision: D-037/D-038/D-039 were subsequently revised to align
-  with the production OS Interface direction (OS Interface first-class port,
-  bare-metal official backend, Manager policy vs OS Interface mechanisms, and
-  M5-A OS Interface Time/public vs platform hardware backend boundary). This
-  revision requires architecture-baseline confirmation and re-review before
-  approval.
+  `git diff --check` clean; prior local TIM5/PSC/clock/TIMPRE evidence remains
+  valid; no builds, flashes, or target timing tests were run in this read-only
+  review.
+- Decision verdicts: D1 APPROVE WITH CONDITIONS; D2–D6 APPROVE; D7 APPROVE
+  WITH CONDITIONS; D8 APPROVE; D9 APPROVE WITH CONDITIONS; D037 APPROVE WITH
+  CONDITIONS; D038 APPROVE WITH CONDITIONS; D039 APPROVE WITH CONDITIONS.
+- Verdict: **APPROVED WITH CONDITIONS — architecture-baseline gated**.
+- Context: this supersedes the earlier approval record for the pre-OS-Interface
+  revision. The TIM5 hardware design and prior B1–B6 resolutions remain
+  approved; no remaining defect was found in the TIM5/timebase design.
+- Conditions / architecture-baseline gating findings:
+  1. Add the required architecture baseline milestone/gate (M4-D) with scope,
+     dependencies, and exit criteria to `Documents/08-roadmap.md`; make M5-A
+     P1, M7-A, and M9-B depend on it; update OD-13 and plan P0/P1 gates.
+  2. Architecture baseline resolves the bare-metal OS Time vs Hardware
+     timebase seam and updates `Documents/01`/`02` dependency, portability,
+     layout, header-visibility, and type-ownership rules (including OS backend
+     private SDK headers vs public headers).
+  3. M7-A/M6 define a legal Manager path to watchdog/reset-cause (Device API,
+     Common contract, or approved narrow injected service); Manager never
+     includes HAL Interface/backends/drivers. Baseline defines OS mechanism vs
+     Manager policy boundary and M7-A records its time/sync seam.
+  4. Record D-037's supersession/evolution of D-024's RTOS-port wording in the
+     decision log/ADR crosswalk; keep D-037/D-038/D-039 Proposed until explicit
+     maintainer acceptance, then promote and apply D-028 wording and HAL/error
+     standard updates before P1/P2 or merge.
+  5. Update OS handle invariants/composition flow (Documents/01 invariant 3 and
+     section 6, AGENTS.md section 3, README diagram/layout) so OS handles and
+     backends are explicitly bound at composition.
+  6. Retain prior P0/P2 conditions: exact RM0390 section/page citations;
+     coherent TIM5 overflow/CNT snapshot, active-context/NVIC ordering,
+     rollback, synthetic wrap tests, measured latency/accuracy, and BR-19
+     baseline/checksum evidence.
+- Status: condition 1 roadmap M4-D, condition 4 D-024 evolution record, and
+  condition 5 OS handle/composition wording were applied after this review;
+  conditions 2/3 and remaining architecture-baseline documents are the M4-D
+  task; D-037/D-038/D-039 remain Proposed pending explicit maintainer
+  acceptance.

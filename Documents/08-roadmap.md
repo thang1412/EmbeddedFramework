@@ -33,12 +33,12 @@ at formal close.
 | M1  | STM32F446RE driver intake and baseline                        | M0 audit pass     |
 | M2  | Common foundation and RCC clock baseline                      | M1                |
 | M3  | GPIO vertical slice                                           | M2-A and M2-B     |
-| M4  | Host test harness and build-transition preparation            | M3                |
-| M5  | Platform timebase and communication modules (USART, SPI, I2C) | M4-A              |
+| M4  | Host harness, build-transition preparation, and production architecture baseline | M3        |
+| M5  | Platform timebase and communication modules (USART, SPI, I2C) | M4-A, M4-D        |
 | M6  | Timing, analog, watchdog, and reset-cause modules             | M5                |
-| M7  | Manager layer, including cooperative runtime services         | M3–M6             |
+| M7  | Manager layer, including cooperative runtime services         | M3–M6, M4-D       |
 | M8  | Application layer and integration tests                       | M7                |
-| M9  | Second MCU port and execution-environment portability         | M8, OD-08, OD-13  |
+| M9  | Second MCU port and execution-environment portability         | M8, OD-08, OD-13, M4-D |
 | M10 | CI/CD, checksums, bootloader/OTA, and documentation hardening | M4-C, M8, OD-14   |
 
 Status is tracked in the active task plan. This table defines order and
@@ -250,6 +250,41 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
 - No parity is required before this stage.
 - Once maintained, divergence between maintained environments is a defect.
 
+**M4-D — Production architecture baseline (documentation/decision gate):**
+
+- Formalize the production Portable Embedded Software Platform baseline before
+  OS Interface/M7-A/M9-B implementation: five principles (hardware
+  independence, OS independence, explicit composition, capability-driven
+  behavior, production contracts), two independent ports (Hardware HAL and OS
+  Interface), bare-metal as an official OS backend, target repository layout,
+  capability declaration, and Manager/Device/Application composition seams.
+- Produce the canonical `Documents/Architecture/` set:
+  `01-system-architecture.md`, `02-hardware-abstraction.md`,
+  `03-os-abstraction.md`, `04-execution-model.md`, and
+  `05-architectural-decisions.md`; migrate/redirect the existing architecture
+  and decision documents with no duplicate source of truth.
+- Resolve the legal bare-metal OS Time vs hardware timebase composition seam,
+  Manager access to watchdog/reset-cause through Device API/Common contract or
+  approved injected service (no HAL Interface/backend/driver includes), OS
+  handle binding/composition flow, D-024/D-023 decision crosswalk, OS Interface
+  prefix/module/capability representation, OS backend public vs private SDK
+  header rules, and `Platform/Integrations/<SDK>/` layout.
+- Record the 12-ADR/decision crosswalk, map production requirements PR-01..PR-12
+  to mandatory rules, define Unit/Contract/Integration conformance-test strategy
+  (`Tests/Contract/` target), and define build configuration/capability
+  validation requirements.
+
+**Exit criteria for M4-D:**
+
+- The five Architecture documents are linked, reviewed, and free of duplicate or
+  contradictory official statements; `Tools/check_docs.py` passes.
+- Dependency matrix, layout, type ownership, OS handle invariants, composition
+  flow, and production/test rules are updated and consistent with D-037/D-038/
+  D-039.
+- All architecture-baseline gating findings from independent review are closed
+  or explicitly deferred to an owned later milestone; M5-A P1, M7-A, and M9-B
+  may enter implementation only after this gate passes.
+
 **Exit criteria for M4-A:**
 
 - Host tests run from a clean checkout via CTest.
@@ -332,10 +367,12 @@ above Device, using OS Interface primitives rather than duplicating them.
   events, and critical sections; deterministic behavior without preemption
   assumptions or RTOS vendor calls.
 - Watchdog supervision policy built on the M6 watchdog and reset-cause
-  contracts (hardware refresh gated on main-loop and tick liveness where
+  contracts exposed through a Device API or Common contract (or an approved
+  narrow injected service); Manager never includes HAL Interface/backends or
+  MCU drivers. Hardware refresh is gated on main-loop and tick liveness where
   supported; software stall deadline and explicit safe-state/reset path; no
   silent reset loops; explicit degraded behavior where the target reports
-  `NOT_SUPPORTED`).
+  `NOT_SUPPORTED`.
 - Host tests with fake OS Interface primitives and fake devices covering
   overflow, ordering, static capacity, timeout/wrap boundaries, and fault
   paths.
@@ -513,7 +550,7 @@ not belong to a task plan.
 | OD-10 | ARMClang parity in CI                            | GCC required; ARMClang optional, documented gaps         | M4-C      |
 | OD-11 | Checksum algorithm and HEX normalization         | SHA-256 working candidate; define canonicalization       | M10       |
 | OD-12 | Bootloader merge tool and flash offsets          | `srec_cat` or `Tools/` script; single source of offsets  | M10       |
-| OD-13 | OS Interface contract details and TizenRT target environment/board | OS Interface is first-class (D-037); exact prefix/module/capability details finalized by the architecture baseline; TizenRT evaluated on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support | Architecture baseline, M9-B, M9-C |
+| OD-13 | OS Interface contract details and TizenRT target environment/board | OS Interface is first-class (D-037); exact prefix/module/capability details finalized by M4-D architecture baseline; TizenRT evaluated on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support | M4-D, M9-B, M9-C |
 | OD-14 | Update/OTA activation strategy per MCU           | Verify-before-activate, fail-safe fallback, checkpoint/resume where supported; choose background dual-image vs foreground bootloader per flash capability; assign flash/NVM, integrity/CRC, reset-cause ownership before M10 exit | M10       |
 
 OD-01 was resolved by D-021, OD-02 by D-018, OD-03 by D-022, OD-04 by D-019

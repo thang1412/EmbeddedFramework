@@ -1110,8 +1110,14 @@ STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets
   use static allocation by default, and follow the family ops/handle/testing
   discipline. OS Interface is a first-class architecture port; its contracts,
   naming/prefix, module set, capability mechanism, and target layout are
-  formalized by the separate architecture baseline milestone before OS
+  formalized by the separate architecture baseline milestone (M4-D) before OS
   Interface/M7/M9 implementation.
+- This decision evolves and supersedes the D-024 wording that a future RTOS
+  port is only an implementation detail of platform/manager layers: OS
+  Interface is now a first-class port with bare-metal as an official backend.
+  The bare-metal cooperative superloop remains the baseline, and the explicit
+  timestamp parameter option for devices (D-023) remains valid alongside OS
+  Interface Time. The M4-D ADR/decision crosswalk records this mapping.
 - TizenRT remains a separate execution-environment compatibility evaluation
   (M9-C) on an upstream-supported board/emulator or maintainer-approved port;
   scope and board support are fixed by OD-13, and ESP32-S3 support is not
@@ -1173,10 +1179,12 @@ state machines must not be copied into the framework.
   supervision (refresh gated on liveness, software stall/safe-state/reset
   policy, documented `NOT_SUPPORTED` degradation), and deferred-work / sequence
   / periodic-job orchestration policy built on OS Interface queues, timers,
-  events, and critical sections. Manager code does not include HAL backends,
-  MCU drivers/registers, or RTOS/SDK headers, does not duplicate a generic
-  event queue or cooperative scheduler, and records its concrete time/sync seam
-  in the M7-A task plan after the architecture baseline approves the Manager
+  events, and critical sections. M6 exposes watchdog/reset-cause through a
+  Device API or Common contract (or an approved narrow injected service);
+  Manager code does not include HAL Interface, HAL backends, MCU
+  drivers/registers, or RTOS/SDK headers, does not duplicate a generic event
+  queue or cooperative scheduler, and records its concrete time/sync seam in
+  the M7-A task plan after the architecture baseline approves the Manager
   dependency on OS Interface. M7-B provides system/communication/device
   managers.
 - M10 adds update/recovery design requirements: verify image integrity before

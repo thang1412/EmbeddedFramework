@@ -31,18 +31,16 @@ board is **NUCLEO-F446RE**.
 | Manager          Mng_*      system / communication / device |
 +------------------------------------------------------------+
 | Device           Dev_*      LED, button, sensor, display    |
-+------------------------------------------------------------+
-| HAL Interface    HAL_*      MCU-agnostic hardware contracts |
-| OS Interface     (prefix TBD) execution-service contracts   |
-+----------------+----------------+--------------------------+
-| STM32F4        | STM32G4        | ESP32-S3                 |
-| HAL backend    | HAL backend    | HAL backend              |
-| + MCU driver   | + MCU driver   | + ESP-IDF glue           |
-+----------------+----------------+--------------------------+
-| Bare-metal OS backend | FreeRTOS OS backend | TizenRT OS backend |
-+----------------+----------------+--------------------------+
++------------------------------+-----------------------------+
+| Hardware HAL Interface       | OS Interface                |
+| HAL_* peripheral contracts   | execution-service contracts |
++------------------------------+-----------------------------+
+| MCU platform backends        | OS backend adapters         |
+| STM32F4 / STM32G4 / ESP32-S3 | Bare-metal / FreeRTOS /     |
+| + MCU drivers / vendor SDK   | TizenRT / other environments|
++------------------------------+-----------------------------+
         ^ board wiring and configuration: BSP/
-        ^ entry point and build configuration: Projects/
+        ^ entry point, binding, and build configuration: Projects/
 ```
 
 Hardware HAL Interface and OS Interface are independent ports. Dependency

@@ -163,31 +163,37 @@ Startup / vector table            Platform/**/Startup/
 main()                            Projects/<PRODUCT>/Src/main.c
   |
   +-> 1. Platform_Init()          clocks and low-level platform setup
-  +-> 2. Bind HAL handles         ops = &STM32F4_<Periph>_Ops, context = ...
-  +-> 3. HAL_<Periph>_Init()      initialize each bound handle
-  +-> 4. BSP_Init()               board pin map / board-level setup
-  +-> 5. Device init              Dev_<X>_Init(&dev, handle, BSP pin)
-  +-> 6. Manager init             Mng_<X>_Init(...)
-  +-> 7. App init                 App_Init(...)
+  +-> 2. OS_Init()                prepare OS backend/kernel; scheduler not started yet
+  +-> 3. Bind HAL and OS handles  ops = &<Backend>_Ops, context = ...
+  +-> 4. Init bound handles       HAL_<Periph>_Init(), OS time/task/sync init
+  +-> 5. BSP_Init()               board pin map / board-level setup
+  +-> 6. Device init              Dev_<X>_Init(&dev, hal_handle, os_handle, BSP pin)
+  +-> 7. Manager init             Mng_<X>_Init(...)
+  +-> 8. App init                 App_Init(...)
+  +-> 9. OS_Start / superloop     start scheduler or enter cooperative main loop
   |
   v
-Superloop
+Main/Task execution
   +-> App_Process()
   +-> Mng_Process()
-  +-> device processing (polling or event-driven)
+  +-> device processing (polling, event-driven, or OS task/executor)
 ```
 
 Responsibilities at composition time:
 
-- **Project** creates handles, binds backend ops, orders initialization, and
-  wires devices to board resources.
+- **Project** creates HAL and OS handles, binds backend ops, orders
+  initialization, starts the execution environment, and wires devices to board
+  and execution resources.
 - **BSP** supplies board constants (pin identities, clock references, board
   capabilities) and board-level initialization helpers. It does not create
   product state.
-- **Device** receives its HAL handle and pin identity through `*_Init`. It never
-  constructs a backend handle and never reaches for a global.
-- **Manager** and **Application** receive already-initialized dependencies. They
-  never bind a backend.
+- **Device** receives its HAL and OS handles and pin/execution resources through
+  `*_Init`. It never constructs a backend handle and never reaches for a
+  global.
+- **Manager** and **Application** receive already-initialized HAL/OS-dependent
+  dependencies. They never bind a backend directly.
+- The exact bare-metal OS Time/backend composition seam and OS Interface
+  prefix/header layout are finalized by the M4-D architecture baseline.
 
 Initialization is explicit and ordered. There is no constructor magic, no lazy
 singleton, and no hidden global state.
@@ -317,7 +323,8 @@ These invariants are architecture acceptance criteria:
 1. No file under `Framework/` includes a platform, CMSIS, or vendor header.
 2. No public framework header exposes an MCU-specific type, register address,
    or vendor constant.
-3. Only the composition root binds a concrete backend to a HAL handle.
+3. Only the composition root binds a concrete backend to a Hardware HAL or OS
+   Interface handle; both port families are bound and initialized explicitly.
 4. Device code receives dependencies explicitly; it does not use singletons.
 5. No hidden initialization and no dynamic allocation by default.
 6. Every fallible public API returns a status; errors are not swallowed.

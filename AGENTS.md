@@ -58,7 +58,8 @@ English. Conversation may be Vietnamese; durable repo content is English
 - No MCU-specific type, register, pin enum, IRQ number, vendor status, or
   RTOS/vendor API type may appear in a framework public header.
 - Only the composition root (`Projects/<PRODUCT>/Src/main.c`) binds a concrete
-  backend to a HAL handle. Devices receive handles and resources as parameters.
+  backend to a Hardware HAL or OS Interface handle. Devices receive handles and
+  resources as parameters.
 - BSP contains board wiring/configuration only. Projects contain composition and
   build files only.
 - Register access is confined to `Platform/**/Driver/` and `Platform/**/HAL/`.

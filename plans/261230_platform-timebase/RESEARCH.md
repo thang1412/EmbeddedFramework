@@ -1,9 +1,9 @@
 # M5-A Decision Research — Platform Timebase
 
 - **Date:** 2026-12-31
-- **Status:** Research input for P0; recommendations are proposals pending approval.
+- **Status:** Research input for P0; aligned with the proposed OS Interface direction (D-037/D-038/D-039); recommendations pending architecture-baseline confirmation and approval.
 - **Parent plan:** [PLAN.md](PLAN.md)
-- **Scope:** M5-A platform monotonic timebase contract, timeout convention, STM32F446RE timer ownership, and the related roadmap/execution-environment decisions.
+- **Scope:** M5-A platform timebase backend, OS Interface Time boundary, timeout convention, STM32F446RE timer ownership, and the related roadmap/execution-environment decisions.
 
 This note records the option analysis behind the P0 decisions. No production source
 has been changed; accepted decisions are promoted to the decision log and official
@@ -13,15 +13,15 @@ documents during implementation.
 
 | ID | Decision | Recommended choice | Alternatives considered |
 | -- | -------- | ------------------ | ----------------------- |
-| D1 | Where the timebase contract lives | `Framework/Inc/hal/hal_timebase.h` with `HAL_Timebase_*` types and an ops table/handle | Common `FW_Timebase_*` contract; Device wrapper; new OS-abstraction family |
-| D2 | Contract operations | `init(void *context)` and `get_ms(void *context, uint32_t *now_ms)`; `FW_Status_t` returns; handle-first dispatch, context-first ops | Infallible `uint32_t` getter; raw tick/us ops; configurable struct; callback |
+| D1 | Where the public time contract lives | OS Interface Time contract under `Framework/Inc/os/` (proposed `OS_Time_*`/agreed prefix; exact header/module/prefix finalized by the architecture baseline) with ops/handle/dispatch and host fake; hardware timebase stays a platform detail behind the bare-metal OS backend | `HAL_Timebase` as a public upper-layer contract; Common contract; Device wrapper; direct RTOS/vendor API exposure |
+| D2 | Contract operations | `init(void *context)` and `get_ms(void *context, uint32_t *now_ms)` semantics (final names follow OS Interface contract) with `FW_Status_t` returns, handle-first dispatch, context-first ops | Infallible `uint32_t` getter; raw tick/us ops; configurable struct; callback |
 | D3 | Time unit, origin, wrap | 1 ms `uint32_t` milliseconds; origin 0 at successful `init`; monotonic modulo 2^32 ms (~49.7 days); unsigned-subtraction deadline helpers | 32-bit microsecond public value (~71.6 min wrap); 64-bit public API; raw timer counts |
-| D4 | STM32F446RE timer resource | TIM5 32-bit free-running timer at 1 MHz (`PSC=83`, `ARR=0xFFFFFFFF`) with a rare overflow extension to 64-bit microseconds; no per-millisecond ISR | TIM6/TIM7 1 ms update ISR (loses time during interrupt masking); TIM2/TIM5 direct 1 kHz counter (impossible: PSC is 16-bit); SysTick |
-| D5 | Initialization, ownership, concurrency | Caller-owned backend context stored statically in the composition root; singleton active-context pointer for the fixed ISR; init once after clock init; read-back clock/TIMPRE validation; `get_ms` task/ISR-safe with critical-section snapshot; failed init rolls back | SysTick; multi-instance timebase; unsynchronized shared state; clock assumption without validation |
+| D4 | STM32F446RE hardware timer | TIM5 32-bit free-running timer at 1 MHz (`PSC=83`, `ARR=0xFFFFFFFF`) with a rare overflow extension to 64-bit microseconds; no per-millisecond ISR | TIM6/TIM7 1 ms update ISR (loses time during interrupt masking); TIM2/TIM5 direct 1 kHz counter (impossible: PSC is 16-bit); SysTick |
+| D5 | Initialization, ownership, concurrency | Caller-owned platform context stored statically in the composition root; singleton active-context pointer for the fixed TIM5 vector; init once after clock init; read-back clock/TIMPRE validation; coherent critical-section snapshot; failed init rolls back; bare-metal OS backend exposes it through OS Interface Time | SysTick; multi-instance timebase; unsynchronized shared state; clock assumption without validation |
 | D6 | `timeout_ms` convention | `0` = attempt/check once with no waiting; `UINT32_MAX` via `FW_WAIT_FOREVER` = wait indefinitely; finite timeout uses wrap-safe elapsed check | `0` = forever; per-HAL private constants; signed deadline arithmetic |
-| D7 | Manager-layer access path | Keep the HAL interface; do not change the Manager include matrix in M5-A; M7-A must record an injected time source/timestamp and platform-blind synchronization seam or obtain a narrow approved decision | Manager including `HAL_` now; adding an OS abstraction layer now |
-| D8 | OS abstraction and TizenRT scope | Keep D-037/D-038 direction: OS abstraction only for a concrete second execution environment; TizenRT evaluation is a separate, time-boxed M9-C activity on QEMU/upstream-supported board | Adding OS wrappers now; treating TizenRT as an ESP32 HAL backend; assuming ESP32-S3 support |
-| D9 | Decision-log promotion (proposed D-039) | Record the approved timebase contract/timer/timeout/ownership rules and clarify D-028: SysTick helpers remain exclusive to SysTick and may coexist with a HAL timebase on a separate timer (TIM5) | Leaving D-028 ambiguous; changing target tests to avoid a safe reference |
+| D7 | Manager-layer access path | Application/Manager/Device use OS Interface contracts for execution services, not hardware timebase handles; architecture baseline approves the dependency matrix and exact OS Interface prefix/modules; M7-A records its concrete time/sync seam using OS Interface primitives | Manager including `HAL_` or platform headers; direct RTOS API calls; duplicate Manager scheduler/queue |
+| D8 | OS Interface and TizenRT scope | OS Interface is a first-class port with bare-metal as an official OS backend (D-037); RTOS backends implement the same contracts and are validated via contract/conformance tests in M9-B; TizenRT remains a time-boxed M9-C evaluation on QEMU/upstream-supported board | Deferring OS Interface entirely; treating TizenRT as an ESP32 HAL backend; assuming ESP32-S3 support; exposing RTOS APIs as framework API |
+| D9 | Decision-log promotion (proposed D-039) | Record the approved timebase/timeout/hardware-backend/OS-interface-boundary rules and clarify D-028; architecture baseline finalizes OS Interface Time header/prefix/layout and updates standards/dependency rules before P1 | Leaving D-028 or Time placement ambiguous; implementing a public `HAL_Timebase` contract into upper layers |
 
 ## 2. Local evidence and clock math
 
@@ -65,64 +65,75 @@ documents during implementation.
   them. D-028 states that these helpers are caller-owned, not a general system
   timebase, and must not run concurrently with an RTOS tick or a timebase that
   owns SysTick. They do not touch TIM5.
-- `HAL_Timebase` follows the existing `HAL_GPIO` contract style in
-  `Framework/Inc/hal/hal_gpio.h` and the HAL API standard (handle validation,
-  NULL op -> `FW_STATUS_NOT_SUPPORTED`, backend context first, host fake).
+- OS Interface contracts and the platform hardware timebase backend follow the
+  existing `HAL_GPIO` contract style in `Framework/Inc/hal/hal_gpio.h` and the
+  HAL API standard (handle validation, NULL op ->
+  `FW_STATUS_NOT_SUPPORTED`, backend context first, host fake), even though OS
+  Interface is a separate port family from Hardware HAL.
 
 ## 3. Detailed rationale
 
-### D1 — Contract location
+### D1 — Contract location and OS Interface boundary
 
-**Recommended:** `Framework/Inc/hal/hal_timebase.h` with `HAL_Timebase_Ops_t`,
-`HAL_Timebase_Handle_t`, and inline dispatch helpers.
+**Recommended:** the public execution-time contract belongs to the OS Interface
+(`Framework/Inc/os/` proposed, for example a `time/` module with an `OS_Time_*`
+or other architecture-baseline-approved prefix). The exact header, prefix,
+module layout, and capability representation are finalized by the separate
+architecture baseline milestone before P1; the contract keeps the standard
+ops-table/handle/dispatch and host-fake discipline.
 
-- Matches D-002/D-023/D-028, which already describe a HAL timebase contract
-  and a platform backend.
-- Keeps the standard HAL anatomy (const ops table, `{ ops, context }` handle,
-  fake in `Tests/Unit/`) and lets a future RTOS/environment backend implement
-  the same contract in M9-B without changing callers.
-- Device and platform layers may include HAL Interface contracts under the
-  existing dependency matrix; the composition root binds the handle.
-- M5-A does not require a Manager dependency on HAL Interface. M7-A must record
-  its concrete time-source and ISR-synchronization seam before implementation
-  (D7).
+- Aligns with D-037: Hardware HAL and OS Interface are independent ports;
+  Application/Manager/Device use OS Interface Time, not a hardware timebase
+  handle directly.
+- The STM32F446RE hardware timebase (TIM5 free-running design below) is a
+  platform detail behind the bare-metal OS backend/platform time service.
+  `HAL_Timebase` may remain a low-level platform/HAL contract consumed by the
+  bare-metal backend/platform code or be private behind it; it must not become
+  the public upper-layer time API.
+- Bare-metal OS backend maps the hardware timebase to the OS Interface Time
+  semantics; FreeRTOS/TizenRT backends can map native ticks/time to the same
+  contract in later milestones.
+- The architecture baseline approves the dependency-matrix update allowing
+  Manager/Device/Application to depend on OS Interface contracts and records the
+  five principles, target layout, and production/test requirements.
 
 **Rejected for now:**
 
-- Common `FW_Timebase`: would blur the HAL Interface boundary and contradict
-  D-002; Common should stay a dependency-free foundation.
-- Device wrapper: adds a fake device around a platform service before any
-  device needs it.
-- New OS-abstraction contract family: D-037 defers it until a concrete second
-  execution environment exists.
+- Public `HAL_Timebase` in `Framework/Inc/hal/` as the API upper layers call:
+  would create two time concepts and bypass OS Interface abstraction.
+- Common `FW_Timebase` contract: Common stays a dependency-free foundation.
+- Device wrapper: adds a fake device around a platform/execution service before
+  a concrete device needs it.
+- Direct RTOS/vendor time APIs: forbidden in `Framework/`; must be behind OS
+  Interface backend adapters.
 
-### D2 — Ops and dispatch shape
+### D2 — Contract operations and dispatch shape
 
-**Recommended:**
+**Recommended:** keep the same operation semantics in the architecture-baseline
+approved OS Interface Time contract; final type/function names follow its
+prefix/module decision.
 
 ```c
 typedef struct
 {
     FW_Status_t (*init)(void *context);
     FW_Status_t (*get_ms)(void *context, uint32_t *now_ms);
-} HAL_Timebase_Ops_t;
+} OS_Time_Ops_t; /* Name pending architecture-baseline approval. */
 ```
 
-- `init` is explicit and fallible; it validates/initializes the singleton
-  hardware timebase. `get_ms` returns status plus an output timestamp; output
-  is written only on success.
+- `init` is explicit and fallible; the OS backend initializes/binds its time
+  service (the hardware backend starts TIM5 for bare-metal). `get_ms` returns
+  status plus an output timestamp; output is written only on success.
 - Dispatch validates `handle`, `handle->ops`, and `now_ms` (NULL ->
   `FW_STATUS_INVALID_PARAM`); a NULL op returns `FW_STATUS_NOT_SUPPORTED`.
-- `init` is task-context only, called once at startup after clock
+- `init` is task-context only, called once at startup after platform/OS
   initialization. A second init while active returns `FW_STATUS_BUSY`; failed
   initialization rolls back to the documented uninitialized/safe state.
 - `get_ms` is task- and ISR-safe, non-blocking, and read-reentrant. Calling it
   before successful initialization or after a failed init returns
   `FW_STATUS_ERROR` and does not modify the output.
-- Defer `get_us`/raw ticks until a concrete consumer requires them; the ops
-  table can append entries later (HAL design section 12). A single `get_ms`
-  operation is enough for `timeout_ms`, timers, and the M7-A millisecond
-  scheduler.
+- Defer `get_us`/raw ticks until a concrete consumer requires them; a single
+  millisecond read operation is enough for `timeout_ms` and runtime policy.
 
 ### D3/D6 — Units, wrap, and timeout convention
 
@@ -131,10 +142,10 @@ typedef struct
 - Use 1 ms units. Every HAL `timeout_ms` consumer needs milliseconds;
   microsecond timing stays with a low-level timing/peripheral contract when a
   concrete use case arrives.
-- `HAL_Timebase_GetMs` returns milliseconds since successful initialization
-  (origin 0). It is monotonic modulo 2^32 ms and wraps `0xFFFFFFFF -> 0` after
-  49.71 days; it is not an epoch. Callers compare deltas with unsigned
-  arithmetic.
+- The public OS Interface time read returns milliseconds since successful
+  initialization (origin 0). It is monotonic modulo 2^32 ms and wraps
+  `0xFFFFFFFF -> 0` after 49.71 days; it is not an epoch. Callers compare
+  deltas with unsigned arithmetic.
 - Add Common helpers in `Framework/Inc/common/common_time.h` (recommended
   extension to the M5-A plan, pending approval):
 
@@ -177,10 +188,13 @@ typedef struct
 - Host tests cover 0, 1, finite boundary, `FW_WAIT_FOREVER`, and synthetic wrap
   across `0xFFFFFFFF -> 0`; a normal target run does not wait 49.7 days.
 
-### D4/D5 — STM32F446RE timer, ownership, and backend contract
+### D4/D5 — STM32F446RE hardware timer, ownership, and backend contract
 
-**Recommended:** reserve **TIM5** as a 32-bit free-running 1 MHz timebase with
-a rare overflow extension; no per-millisecond interrupt.
+**Recommended:** reserve **TIM5** as the STM32F446RE 32-bit free-running 1 MHz
+hardware timebase behind the bare-metal OS backend, with a rare overflow
+extension and no per-millisecond interrupt. The public contract is OS Interface
+Time (D-037/D-039); the hardware backend location/header is finalized by the
+architecture baseline but remains platform-specific.
 
 Configuration and arithmetic:
 
@@ -199,7 +213,7 @@ Configuration and arithmetic:
   update interrupt on overflow. At 1 MHz the 32-bit `CNT` wraps every
   4294.967296 s (~71.58 min); the update interrupt increments a 32-bit
   overflow word so the full time is `((uint64_t)overflow_count << 32) | CNT`
-  microseconds. `HAL_Timebase_GetMs` returns
+  microseconds. The public OS Interface time read returns
   `(uint32_t)(time_us / 1000U)`, which increments once per millisecond and
   wraps modulo 2^32 ms. The overflow interrupt is rare (once per ~71.58 min),
   and the hardware counter continues measuring elapsed time while the CPU is
@@ -230,12 +244,13 @@ Why the alternatives are rejected:
 
 Context, active-instance, and concurrency ownership:
 
-- The platform header
-  `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_timebase.h` defines
-  `STM32F4_Timebase_Context_t` (caller-owned storage, statically allocated by
-  the composition root, matching the GPIO context pattern) and exports
-  `STM32F4_Timebase_Ops`. Context contains the initialization state and the
-  32-bit overflow count; implementation details stay platform-private.
+- The platform hardware backend defines a caller-owned context type (proposed
+  `STM32F4_Timebase_Context_t`, final location/name aligned with the
+  architecture baseline; storage remains caller-owned static in the composition
+  root matching the GPIO context pattern) and exports its backend ops for the
+  bare-metal OS Time adapter/platform service. Context contains the
+  initialization state and the 32-bit overflow count; implementation details
+  stay platform-private.
 - The fixed vector `TIM5_IRQHandler` cannot receive a handle parameter. The
   backend keeps one documented file-scope singleton active-context pointer
   (`sActiveContext`, `s` + `PascalCase` per D-034) registered by `init` under
@@ -277,13 +292,26 @@ Context, active-instance, and concurrency ownership:
   TIM2, TIM6, TIM7, and the capture/PWM timers remain available subject to
   their own allocations.
 
-### D7/D8 — Manager access, OS abstraction, and TizenRT
+### D7/D8 — OS Interface scope, Manager access, and TizenRT
 
-- Keep D-037/D-038 direction. M5-A does not add a speculative OS abstraction
-  layer or a new Manager dependency. M7-A must record its concrete Manager
-  time-source/synchronization seam (injected time source/timestamp and a
-  platform-blind ISR synchronization mechanism or a narrow approved matrix
-  change) before implementation.
+- OS Interface is a first-class framework port (D-037) with bare-metal as an
+  official OS backend; Application/Manager/Device use OS Interface contracts
+  for execution services and never call RTOS/vendor APIs or hardware timebase
+  handles directly. The architecture baseline fixes OS Interface module scope,
+  prefix, capability representation, dependency-matrix changes, and target
+  layout before OS Interface/M7/M9 implementation; contracts are added only for
+  concrete consumers and abstract behavior, not RTOS vendor API surface.
+- M7-A Manager runtime services own policy/coordination (lifecycle/safe-state,
+  watchdog supervision, deferred-work/sequence/job policy) above OS Interface
+  primitives; they do not duplicate generic event queue, scheduler, timer, or
+  critical-section implementations. M7-A records its concrete time/sync seam
+  using approved OS Interface contracts before implementation.
+- Bare-metal OS backend supports cooperative main-loop/executor semantics and
+  declares capabilities; unsupported operations return
+  `FW_STATUS_NOT_SUPPORTED` rather than imitating RTOS behavior. FreeRTOS and
+  TizenRT adapters under `Platform/OS/<ENV>/` implement the same contracts and
+  are validated by shared contract/conformance tests in M9-B; M9-B is backend
+  portability, not the first definition of OS Interface.
 - TizenRT remains an execution environment/platform SDK, not an MCU HAL
   backend. Upstream support verified for D-037 lists ESP32-DevKitC,
   ESP-WROVER-KIT, STM32F407-DISC1, STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK,
@@ -293,60 +321,88 @@ Context, active-instance, and concurrency ownership:
   OD-13 accepts a target; it must state what is being proven for the execution
   environment versus hardware platform.
 
-### D9 — Proposed decision-log promotion and D-028 clarification
+### D9 — Proposed decision-log promotion, architecture baseline, and D-028 clarification
 
 When approved, promote the concrete choices to `Documents/07-decision-log.md`
 as D-039 (or equivalent) and update the affected standards:
 
-- HAL timebase contract location/API; 1 ms modulo-2^32 semantics and
-  `FW_WAIT_FOREVER` timeout convention; TIM5 free-running 1 MHz + overflow
-  extension and its context/active-instance ownership; dynamic clock/TIMPRE
-  read-back validation; M6 TIM HAL reservation of TIM5.
+- OS Interface Time public contract boundary (architecture baseline fixes
+  header/prefix/module/capability details before P1); hardware timebase backend
+  is TIM5 free-running 1 MHz + overflow extension behind the bare-metal OS
+  backend; platform/hardware context ownership, clock/TIMPRE read-back
+  validation, and M6 TIM HAL reservation of TIM5.
+- 1 ms modulo-2^32 semantics and `FW_WAIT_FOREVER` timeout convention plus
+  `Framework/Inc/common/common_time.h` helpers.
 - Clarify D-028: the SysTick helpers remain exclusive to SysTick and must not
-  run concurrently with an RTOS tick or a HAL timebase that uses SysTick; a
-  HAL timebase on a separate timer (TIM5) may coexist with SysTick helpers
-  when documented, so tests may use `SysTick_DelayMs` as an independent
-  wall-clock reference and existing integration tests remain valid.
+  run concurrently with an RTOS tick or a timebase implementation that uses
+  SysTick; a hardware timebase on a separate timer (TIM5) may coexist with
+  SysTick helpers when documented, so tests may use `SysTick_DelayMs` as an
+  independent wall-clock reference and existing integration tests remain
+  valid.
 - Update `standards/hal-api-standard.md` and `standards/error-handling.md`:
   replace the example name `HAL_WAIT_FOREVER` with `FW_WAIT_FOREVER`, state
   `0`/`UINT32_MAX` semantics, modulo wrap, and finite timeout bound.
 - Update `rules/architecture-rules.md` AR-02 to name RTOS/execution-environment
   SDK headers explicitly (for example FreeRTOS, TizenRT) as forbidden in
-  `Framework/`.
+  `Framework/`; the separate architecture baseline updates AR-01/dependency
+  rules and produces the five Architecture documents (01-system-architecture,
+  02-hardware-abstraction, 03-os-abstraction, 04-execution-model,
+  05-architectural-decisions), five principles, ADR/decision crosswalk,
+  production requirements, and Unit/Contract/Integration test strategy.
+- OS Interface/M7-A/M9-B implementation waits for the architecture baseline
+  decisions on OS Interface prefix/module/capability and dependency matrix;
+  the TIM5 hardware backend design and timeout convention remain valid inputs
+  to that baseline.
 
-## 4. Roadmap ownership follow-ups required by review
+## 4. Roadmap ownership follow-ups required by review and OS Interface direction
 
+- **Architecture baseline milestone:** a separate task creates
+  `Documents/Architecture/{01-system-architecture,02-hardware-abstraction,
+  03-os-abstraction,04-execution-model,05-architectural-decisions}.md`, the
+  five guiding principles, 12-ADR decision crosswalk, production
+  requirements PR-01..PR-12, Unit/Contract/Integration test strategy, and
+  OS Interface/Manager dependency matrix before OS Interface/M7-A/M9-B
+  implementation. It also resolves doc migration from existing
+  `Documents/01/02/03/07` files without duplicate sources of truth.
 - **Watchdog/reset-cause:** M7-A watchdog supervision depends on an owned
   watchdog HAL and reset-cause contract/backend. Add a watchdog and
   reset-cause foundation stage to M6 (after CRC/PWR) with explicit
   `NOT_SUPPORTED` behavior where hardware lacks a feature; M7-A must consume
   that contract, not platform code or registers.
-- **M7-A Manager seam:** require the M7-A task plan to record the concrete
-  Manager time-source and ISR-synchronization seam before implementation (see
-  D7).
+- **OS Interface vs Manager:** OS Interface owns generic execution mechanisms
+  (event queue, cooperative executor/scheduler, timer, critical section);
+  M7-A owns policy/coordination and records its concrete OS Interface time/sync
+  seam before implementation. Do not duplicate mechanisms in Manager.
 - **OD-14 update primitives:** OD-14 must assign ownership of flash/NVM
   driver/HAL, integrity/CRC, and reset-cause primitives before M10 exit
   criteria are considered stable; M6 provides CRC/PWR and watchdog/reset-cause,
   flash/NVM ownership is assigned under OD-14 to M6 or a pre-M10 task.
-- **Decision status:** D-037/D-038 remain Proposed until explicit maintainer
-  approval is recorded; do not merge the branch while official files present
-  them as accepted without that approval.
+- **Decision status:** D-037/D-038/D-039 remain Proposed until explicit
+  maintainer approval is recorded; do not merge the branch while official
+  files present them as accepted without that approval.
 
 ## 5. Approval checklist before implementation
 
-- [ ] Approve D1/D2: `HAL_Timebase_*` contract in `Framework/Inc/hal/` with
-  `init`/`get_ms` shape and status/context semantics.
+- [ ] Approve D1/D2: public OS Interface Time contract under
+  `Framework/Inc/os/` (header/prefix/module finalized by architecture
+  baseline) with `init`/`get_ms` semantics, standard ops/handle/dispatch,
+  status/context behavior, and host fake; hardware timebase stays a platform
+  detail behind the bare-metal OS backend.
 - [ ] Approve D3/D6: 1 ms monotonic modulo-2^32 `uint32_t`, unsigned wrap
   helpers, `FW_WAIT_FOREVER`, and `0` = non-blocking timeout convention;
   approve adding `Framework/Inc/common/common_time.h` and updating HAL/error
   standards.
-- [ ] Approve D4/D5: reserve TIM5 as a 32-bit free-running 1 MHz timer with
-  overflow extension, dynamic clock/TIMPRE validation, caller-owned context +
-  documented active-context ISR pointer, rollback contract, and M6 TIM HAL
-  reservation rule.
-- [ ] Approve D7/D8: defer Manager direct HAL access to M7-A design with a
-  recorded seam; keep OS abstraction/TizenRT timing as D-037/D-038.
+- [ ] Approve D4/D5: reserve TIM5 as a 32-bit free-running 1 MHz hardware
+  backend with overflow extension, dynamic clock/TIMPRE validation,
+  caller-owned context + documented active-context ISR pointer, rollback
+  contract, and M6 TIM HAL reservation rule.
+- [ ] Approve D7/D8: OS Interface first-class port, bare-metal official OS
+  backend, M7-A uses OS Interface primitives without duplicate mechanisms,
+  architecture baseline updates dependency matrix/layout/contract tests;
+  M9-B validates RTOS backends; TizenRT evaluation scope unchanged.
 - [ ] Approve D9/D-039 promotion and D-028 clarification, plus the B6 roadmap
   ownership additions (M6 watchdog/reset-cause, OD-14 flash/NVM ownership).
-- [ ] Implementation agent runs the BR-19 CubeIDE/Keil baseline before editing
-  `Framework/`, `Platform/`, or `Projects/`.
+- [ ] Create/approve the separate architecture baseline milestone before OS
+  Interface/M7-A/M9-B implementation and before finalizing OS Interface Time
+  header/prefix/layout; implementation agent runs the BR-19 CubeIDE/Keil
+  baseline before editing `Framework/`, `Platform/`, or `Projects/`.

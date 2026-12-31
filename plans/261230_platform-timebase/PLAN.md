@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 independent review APPROVED WITH CONDITIONS; pending explicit maintainer acceptance/promotion of D-037/D-038/D-039 and BR-19 baseline before implementation
+- **Status:** Active — D-037/D-038/D-039 revised for OS Interface direction; pending architecture baseline, re-review, and explicit maintainer acceptance before implementation
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -22,20 +22,23 @@ architecture direction needed by later runtime, portability, and update work.
 Success means:
 
 - The stable roadmap and architecture documents describe the two independent
-  portability axes (hardware platform and execution environment), the
-  cooperative runtime services added to M7, the M5-A timebase prerequisite, the
-  M9 execution-environment/TizenRT scope, and the M10 update/recovery
-  requirements; the corresponding decisions and open decisions are recorded.
-- A portable HAL timebase contract (proposed `Framework/Inc/hal/hal_timebase.h`)
-  provides an explicit monotonic millisecond (or approved unit) time query with
-  the standard ops-table/handle/dispatch anatomy, documented units, wrap and
+  portability axes (hardware platform and execution environment), the OS
+  Interface port with bare-metal as an official backend, the runtime services
+  and Manager policy boundary in M7, the M5-A timebase prerequisite, the M9
+  OS-backend/TizenRT scope, and the M10 update/recovery requirements; the
+  corresponding decisions and open decisions are recorded.
+- A portable OS Interface Time contract (location/prefix/module finalized by
+  the separate architecture baseline milestone; proposed under
+  `Framework/Inc/os/`) provides an explicit monotonic millisecond time query
+  with standard ops-table/handle/dispatch anatomy, documented units, wrap and
   deadline semantics, task/ISR access rules, and explicit parameter/status
-  behavior.
-- The STM32F446RE platform backend implements the contract with a documented,
-  reserved timer resource, read-back clock/TIMPRE validation, and an explicit
-  D-028 coexistence rule for the SysTick startup/integration-test helpers; a
-  host fake and deterministic host tests verify the contract and backend-local
-  pure logic.
+  behavior. Application/Manager/Device use OS Interface Time, not a hardware
+  timebase handle directly.
+- The STM32F446RE hardware timebase backend implements the documented reserved
+  TIM5 free-running design behind the bare-metal OS backend, with read-back
+  clock/TIMPRE validation and an explicit D-028 coexistence rule for SysTick
+  startup/integration-test helpers; a host fake/tests verify the public time
+  contract and backend-local pure logic.
 - Existing GPIO/baseline behavior, maintained CubeIDE/Keil builds, host tests,
   static checks, and firmware checksum evidence remain valid; final checksums
   are recorded for the changed source set.
@@ -47,17 +50,22 @@ Success means:
 In scope:
 
 - Stable roadmap/architecture alignment for:
-  - hardware platform versus execution environment (D-037);
-  - M5-A platform timebase and M5-B/C/D communication modules (D-038);
+  - hardware platform versus execution environment with OS Interface as a
+    first-class port and bare-metal as an official OS backend (D-037);
+  - M5-A OS Interface Time/platform hardware timebase backend and finalize
+    M5-B/C/D communication modules (D-038, D-039);
   - M6 watchdog/reset-cause foundation and TIM5 resource reservation;
-  - M7-A cooperative runtime services (with owned watchdog/reset-cause and
-    recorded Manager time/sync seam) and M7-B managers (D-038);
-  - M9-A second MCU port, M9-B execution-environment/OS abstraction, and
-    M9-C TizenRT compatibility evaluation (D-037, OD-13);
+  - OS Interface execution mechanisms (Time, Critical Section, Task/Executor,
+    Sync, Event, Queue, Timer, capability) and M7-A Manager policy/coordination
+    using them, plus M7-B managers (D-038);
+  - M9-A second MCU port, M9-B OS-backend portability/conformance, and M9-C
+    TizenRT compatibility evaluation (D-037, OD-13);
   - M10 update/recovery hardening requirements, OD-14 primitive ownership, and
-    the proposed D-039 timebase/timeout/D-028 clarification.
-- Portable HAL timebase contract, host fake, host unit tests, and STM32F446RE
-  HAL backend using TIM5 free-running 1 MHz with overflow extension.
+    the proposed D-039 timebase/timeout/OS-boundary/D-028 clarification.
+- Public OS Interface Time contract (final header/prefix/layout by architecture
+  baseline), host fake, host unit tests, Common timeout helpers, and
+  STM32F446RE hardware timebase backend using TIM5 free-running 1 MHz with
+  overflow extension behind the bare-metal OS backend.
 - Timebase resource ownership, dynamic clock/TIMPRE read-back validation,
   context/active-instance/ISR ownership, rollback contract, wrap/deadline
   semantics, and host/target verification.
@@ -72,8 +80,9 @@ Explicitly deferred / out of scope:
   dispatch, watchdog supervision/reset policy, and manager services (M7-A/B).
 - Bootloader, foreground/background OTA, checkpoint/resume, bank swap, or
   multi-target update implementation (M10 and OD-14).
-- OS abstraction contracts, RTOS/SDK adapters, ESP-IDF/FreeRTOS work, and any
-  TizenRT port (M9-A/B/C and OD-13).
+- Full OS Interface module set beyond Time (Task/Executor, Sync, Event, Queue,
+  Timer, Critical Section implementation), RTOS/SDK adapters, ESP-IDF/FreeRTOS
+  work, and any TizenRT port (architecture baseline, M7, M9, and OD-13).
 - Logging, shell, dynamic allocation, release-profile/LTO work, and CMake STM32
   cross targets (M4-B/M4-C).
 - Copying product-specific reference constants, fixed 100-slot schedules,
@@ -104,14 +113,23 @@ Explicitly deferred / out of scope:
     fail-safe activation. These patterns are generalized into M7-A/M10 scope;
     exact APIs and constants require their own task plans.
   - OS/environment portability reference: separate MCU/SoC platform from
-    execution environment; keep OS abstraction contracts separate from hardware
-    HAL; add OS abstraction only for a concrete second execution environment;
-    treat TizenRT as an execution environment/platform SDK, not an ESP32 HAL
-    backend. Upstream TizenRT support was verified on 2026-12-30: the Samsung
-    TizenRT repository lists ESP32-DevKitC, ESP-WROVER-KIT, STM32F407-DISC1,
-    STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets; no
-    official ESP32-S3 target was listed, so ESP32-S3 support must not be
-    assumed.
+    execution environment; Hardware HAL Interface and OS Interface are
+    independent framework ports; bare-metal is an official OS backend with
+    explicit capability semantics; OS Interface abstracts execution behavior,
+    not vendor RTOS APIs; five guiding principles (hardware independence, OS
+    independence, explicit composition, capability-driven, production
+    contracts); TizenRT is an execution environment/platform SDK, not an ESP32
+    HAL backend. Upstream TizenRT support was verified on 2026-12-30: the
+    Samsung TizenRT repository lists ESP32-DevKitC, ESP-WROVER-KIT,
+    STM32F407-DISC1, STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and
+    QEMU targets; no official ESP32-S3 target was listed, so ESP32-S3 support
+    must not be assumed.
+  - Separate architecture baseline milestone: creates
+    `Documents/Architecture/{01-system-architecture,02-hardware-abstraction,
+    03-os-abstraction,04-execution-model,05-architectural-decisions}.md`,
+    five principles, 12-ADR/decision crosswalk, production requirements, and
+    Unit/Contract/Integration test strategy; finalizes OS Interface
+    prefix/module/capability and dependency matrix before P1/M7/M9.
 - Existing implementation inputs:
   - `Framework/Inc/hal/hal_gpio.h` and Common headers for contract/style
     patterns; `Framework/Inc/common/common_status.h`.
@@ -136,13 +154,16 @@ Explicitly deferred / out of scope:
     timers on APB1 (`TIM6_DAC_IRQHandler` IRQ 54 shared with DAC underrun,
     `TIM7_IRQHandler` IRQ 55 dedicated) with no capture/PWM channels; a 1 ms
     update ISR loses time when interrupts are masked across update events.
-  - Recommended free-running design: TIM5 32-bit timer, APB1 timer clock
+  - Recommended hardware backend design: TIM5 32-bit timer, APB1 timer clock
     derived from read-back PCLK1/APB1 prescaler/RCC_DCKCFGR.TIMPRE (baseline
     84 MHz, `TIMPRE=0`), `PSC=83` for 1 MHz and `ARR=0xFFFFFFFF`; `CNT` counts
     microseconds (wrap ~71.58 min), an overflow ISR extends it to 64-bit
-    microseconds, and `get_ms` returns `(uint32_t)(us / 1000)` modulo 2^32 ms.
-    `TIM5_IRQHandler` has a dedicated vector and TIM2 remains available for M6
-    TIM HAL/PWM/capture; TIM5 is reserved for the timebase.
+    microseconds, and the time read returns `(uint32_t)(us / 1000)` modulo
+    2^32 ms. `TIM5_IRQHandler` has a dedicated vector and TIM2 remains available
+    for M6 TIM HAL/PWM/capture; TIM5 is reserved for the hardware timebase.
+    Public time API is OS Interface Time with final header/prefix/layout
+    finalized by the architecture baseline; hardware timebase stays behind the
+    bare-metal OS backend/platform service.
   - Clock/TIMPRE rules (verify exact RM0390 section/page in P0 and record in
     D-039): `TIMPRE=0` gives PCLK when APB prescaler=1, otherwise 2×PCLK;
     `TIMPRE=1` gives HCLK for APB prescaler 1/2/4, otherwise 4×PCLK. `init`
@@ -174,7 +195,7 @@ Explicitly deferred / out of scope:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; BR-19 baseline recorded | In progress |
-| P1 | Portable HAL timebase contract, host fake, and unit tests | Header/fake/tests complete; host CTest and static checks pass | Planned |
+| P1 | OS Interface Time contract, host fake, and unit tests | Header/fake/tests complete; host CTest and static checks pass | Planned |
 | P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | Planned |
 | P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Planned |
 
@@ -192,17 +213,18 @@ Explicitly deferred / out of scope:
     with D-037/D-038, OD-13/OD-14, M5-A, M7-A/B, M9-A/B/C, and M10 update/recovery
     scope; run `python Tools/check_docs.py` (63 Markdown files, 295 links,
     0 broken, 0 plan-policy violations).
-  - [ ] Resolve independent review findings and obtain approval for D-037/D-038,
-    the M5-A scope, and recommended decisions D1..D9 (or record amendments):
-    HAL contract placement/shape, units/wrap/timeout convention, TIM5
-    free-running reservation, clock/TIMPRE validation, context/ISR ownership,
-    Manager access, OS/TizenRT scope, and D-028 clarification.
-  - [ ] Record the approved decisions in `Documents/07-decision-log.md`:
-    promote D-037/D-038 from Proposed to Accepted, add D-039 for the concrete
-    timebase/timer/timeout/ownership contract and D-028 clarification, and
-    update official HAL/error/architecture/rule/standard wording that changes
-    (including timeout semantics, Common time helpers, AR-02 RTOS/SDK headers,
-    M6 watchdog/reset-cause, M7-A seam, and OD-14 primitive ownership).
+  - [ ] Resolve independent review findings after the OS Interface revision and
+    obtain approval for D-037/D-038/D-039, the M5-A scope, and recommended
+    decisions D1..D9 (or record amendments): OS Interface Time contract
+    placement/shape, units/wrap/timeout convention, TIM5 hardware backend,
+    clock/TIMPRE validation, context/ISR ownership, Manager access via OS
+    Interface, OS/TizenRT scope, and D-028 clarification.
+  - [ ] Coordinate with the separate architecture baseline milestone to fix
+    OS Interface Time header/prefix/module layout, capability mechanism,
+    dependency-matrix changes, target repository layout, and Architecture docs
+    before P1/M7/M9 implementation; record the resulting decision in
+    `Documents/07-decision-log.md` (promote D-037/D-038/D-039 from Proposed to
+    Accepted, revise D-028 wording, update HAL/error standards and AR-02).
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.
@@ -217,25 +239,25 @@ Explicitly deferred / out of scope:
   production code has been edited before approval.
 - **Status:** In progress.
 
-### Phase P1 — HAL timebase contract, host fake, and unit tests
+### Phase P1 — OS Interface Time contract, host fake, and unit tests
 
 - **Objective:** implement the approved portable timebase contract and test
   seam without touching platform registers.
 - **Entry criteria:** P0 exit criteria met; contract/timer decisions approved;
   BR-19 baseline complete.
 - **Work breakdown:**
-  - [ ] Add the approved contract under `Framework/Inc/hal/` (recommended
-    `hal_timebase.h`) using Common types only and the D-025/D-002
-    ops-table/handle/dispatch pattern as appropriate; document task/ISR
-    context, blocking behavior, units, wrap/deadline semantics, and validation
-    outcomes.
+  - [ ] Add the architecture-baseline-approved OS Interface Time contract
+    under `Framework/Inc/os/` using Common types only and the D-025/D-002
+    ops-table/handle/dispatch pattern; document task/ISR context, blocking
+    behavior, units, wrap/deadline semantics, and validation outcomes. Do not
+    expose a hardware timebase handle directly to upper layers.
   - [ ] If D3/D6 are approved, add `Framework/Inc/common/common_time.h` with
     `FW_WAIT_FOREVER` and wrap-safe elapsed/reached helpers, plus host tests;
     update the HAL API and error-handling standards to state the framework-wide
     `timeout_ms` convention (`0` non-blocking, `UINT32_MAX` wait forever).
-  - [ ] Add a host fake timebase under `Tests/Unit/` with deterministic time
-    control and injectable failure behavior; no target headers, no sleeps, no
-    allocation.
+  - [ ] Add a host fake time implementation under `Tests/Unit/` with
+    deterministic time control and injectable failure behavior; no target
+    headers, no sleeps, no allocation.
   - [ ] Add unit tests covering invalid handle/ops/output, NULL ops entry,
     status propagation, monotonic progression/wrap behavior, and any approved
     deadline helper; use explicit CMake target/source registration and the
@@ -259,12 +281,13 @@ Explicitly deferred / out of scope:
 - **Entry criteria:** P1 exit criteria met; timer decision approved; board and
   debug probe available; baseline already recorded.
 - **Work breakdown:**
-  - [ ] Add the STM32F4 HAL backend under
-    `Platform/STM32/STM32F4/STM32F446RE/HAL/` exporting the approved ops table
-    and caller-owned context type; use TIM5 free-running 1 MHz with overflow
-    extension, read-back clock/TIMPRE validation, documented active-context
-    ISR pointer, rollback, re-init/before-init error behavior, timer
-    reservation, initialization preconditions, and task/ISR access rules.
+  - [ ] Add the STM32F446RE hardware timebase backend (exact platform file
+    location finalized by the architecture baseline) and integrate it behind
+    the approved OS Interface Time contract/bare-metal OS backend with
+    caller-owned context; use TIM5 free-running 1 MHz with overflow extension,
+    read-back clock/TIMPRE validation, documented active-context ISR pointer,
+    rollback, re-init/before-init error behavior, timer reservation,
+    initialization preconditions, and task/ISR access rules.
   - [ ] Add platform-local host tests for pure clock-derived prescaler and
     overflow/counter-to-millisecond conversion helpers (including synthetic
     wrap boundaries); do not create the production CMake platform target early
@@ -353,13 +376,17 @@ Acceptance criteria:
 
 1. Official roadmap/architecture docs are internally consistent, link-clean,
    and reviewed; D-037/D-038 and open decisions OD-13/OD-14 are recorded.
-2. The timebase contract uses the standard HAL anatomy and Common types only;
-   it has explicit units, wrap/deadline semantics, task/ISR and blocking
-   contracts, validation/status behavior, and host tests/fake.
-3. STM32F446RE backend implements the approved contract with a documented
-   reserved TIM5 resource, read-back clock/TIMPRE validation, context/ISR
-   ownership and rollback contract; clock/resource calculations are cited; no
-   framework platform/vendor include leak.
+2. The public OS Interface Time contract (architecture-baseline-approved
+   header/prefix/layout) uses the standard ops/handle anatomy and Common types
+   only; it has explicit units, wrap/deadline semantics, task/ISR and blocking
+   contracts, validation/status behavior, and host tests/fake. Upper layers do
+   not call a hardware timebase handle directly.
+3. STM32F446RE hardware timebase backend implements the approved TIM5
+   free-running design and is integrated behind OS Interface Time/bare-metal
+   OS backend with a documented reserved TIM5 resource, read-back
+   clock/TIMPRE validation, context/ISR ownership and rollback contract;
+   clock/resource calculations are cited; no framework platform/vendor include
+   leak.
 4. Host tests/static checks pass (including synthetic wrap cases); target
    verification on NUCLEO-F446RE proves monotonic behavior, measured accuracy
    tolerance, and approved timeout/deadline semantics.
@@ -375,7 +402,7 @@ Acceptance criteria:
 What must not happen:
 
 - Implementing M5-B/C/D communication HALs, M7 runtime services/watchdog, M10
-  OTA/bootloader, or M9 OS abstraction/TizenRT in this task.
+  OTA/bootloader, or M9 OS backend/TizenRT in this task.
 - Adding RTOS/SDK/vendor headers, platform calls, or hardware types to
   `Framework/`; hiding configuration or timer state in undocumented backend
   globals (documented CR-03/D-027 singleton/ISR state is allowed).
@@ -413,9 +440,14 @@ What must not happen:
 
 ## 8. Risks, rollback, and dependencies
 
-- **Architecture approval risk:** D-037/D-038, M5-A split, and M9/M10 scope
-  changes are roadmap-level decisions; obtain maintainer approval before P1/P2
-  edits and update the plan/docs if wording changes.
+- **Architecture approval risk:** D-037/D-038/D-039, OS Interface Time
+  header/prefix/layout, M5-A split, and M9/M10 scope changes are roadmap-level
+  decisions; obtain maintainer approval and architecture baseline alignment
+  before P1/P2 edits and update the plan/docs if wording changes.
+- **OS Interface prefix/layout risk:** final OS Interface Time header/prefix/
+  module and hardware-backend file location are fixed by the architecture
+  baseline; do not hard-code `OS_Time_*`, `Framework/Inc/os/...`, or
+  `hal_timebase.h` as final before that decision.
 - **Timer-resource conflict risk:** reserving TIM5 removes one 32-bit
   general-purpose timer from M6/product use; document ownership, TIM HAL
   reservation, and migration path in platform docs; TIM2 remains available.
@@ -436,9 +468,9 @@ What must not happen:
   cases in host tests.
 - **Hardware availability risk:** board/probe may be unavailable; stop at P2
   blocker and record it rather than fabricating target evidence.
-- **Scope-creep risk:** runtime scheduler/watchdog, communication HAL, OTA, and
-  OS abstraction are reference directions only; they belong to M5-B..D, M7-A,
-  M10, and M9 tasks.
+- **Scope-creep risk:** other OS Interface modules, RTOS backends, runtime
+  scheduler/watchdog, communication HAL, and OTA are reference directions only;
+  they belong to architecture baseline, M5-B..D, M7-A, M9, and M10 tasks.
 - **Rollback:** all new framework/platform files are additive; revert the task
   branch commits (or individual commits) and restore IDE source lists/build
   files; no existing vendor file or architecture layer is changed. Build output
@@ -511,3 +543,9 @@ What must not happen:
   evidence remains pending.
 - Status: conditions 1 is pending explicit maintainer acceptance; D-037,
   D-038, and D-039 remain marked Proposed until that acceptance is recorded.
+- Post-review revision: D-037/D-038/D-039 were subsequently revised to align
+  with the production OS Interface direction (OS Interface first-class port,
+  bare-metal official backend, Manager policy vs OS Interface mechanisms, and
+  M5-A OS Interface Time/public vs platform hardware backend boundary). This
+  revision requires architecture-baseline confirmation and re-review before
+  approval.

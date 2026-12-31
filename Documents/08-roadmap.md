@@ -270,9 +270,9 @@ development continues in CubeIDE, and prepare the later Keil transition. M4 is
   prefix/module/capability representation, OS backend public vs private SDK
   header rules, and `Platform/Integrations/<SDK>/` layout.
 - Record the 12-ADR/decision crosswalk, map production requirements PR-01..PR-12
-  to mandatory rules, define Unit/Contract/Integration conformance-test strategy
-  (`Tests/Contract/` target), and define build configuration/capability
-  validation requirements.
+  to mandatory rules, define Unit/Contract/Platform/Integration
+  conformance-test strategy (`Tests/Contract/` target), and define build
+  configuration/capability validation requirements.
 
 **Exit criteria for M4-D:**
 

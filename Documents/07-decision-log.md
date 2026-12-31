@@ -45,9 +45,9 @@ question becomes a decision entry once it is accepted.
 | D-034 | Variable storage-linkage prefixes and scope policy                        | Accepted | 2026-12-20 |
 | D-035 | M4-A host CMake build, target model, and host CI gate                     | Accepted | 2026-12-20 |
 | D-036 | SHA-256 Git repositories require SHA-256 init before GitHub checkout      | Accepted | 2026-12-30 |
-| D-037 | MCU platform and execution environment are separate portability axes      | Proposed | 2026-12-30 |
-| D-038 | OS Interface boundary, runtime services, and update/recovery hardening     | Proposed | 2026-12-30 |
-| D-039 | Platform timebase backend, timeout convention, and OS-interface boundary   | Proposed | 2026-12-31 |
+| D-037 | MCU platform and execution environment are separate portability axes      | Accepted | 2026-12-31 |
+| D-038 | OS Interface boundary, runtime services, and update/recovery hardening     | Accepted | 2026-12-31 |
+| D-039 | Platform timebase backend, timeout convention, and OS-interface boundary   | Accepted | 2026-12-31 |
 
 ## D-001 — Layered, portable architecture
 
@@ -761,13 +761,13 @@ and forbids hiding timeouts in backend constants.
 platform monotonic timebase exists; every public wait documents its budget unit
 and returns `STATUS_TIMEOUT` when the budget expires. The SysTick helpers are a
 low-level startup/integration-test facility owned exclusively by their caller;
-they are not a timebase contract and must not run concurrently with a future
-HAL timebase or RTOS tick. HAL contracts that need `timeout_ms` are introduced
-only after the platform timebase contract exists; their backends convert the
-timeout through that timebase rather than passing a hidden driver loop count.
-A proposed clarification for a HAL timebase implemented on a separate timer
-(not SysTick) is recorded in D-039; once accepted it supersedes the broad
-concurrency sentence while keeping SysTick helpers exclusive to SysTick.
+they are not a timebase contract and must not run concurrently with an RTOS
+tick or a timebase implementation that owns SysTick. A HAL/OS timebase on a
+separate hardware timer (for example TIM5, D-039) may coexist with SysTick
+helpers when documented; the SysTick helpers remain exclusive to SysTick.
+HAL contracts that need `timeout_ms` are introduced only after the platform
+timebase/OS time contract exists; their backends convert the timeout through
+that timebase rather than passing a hidden driver loop count.
 
 **Consequences.**
 
@@ -1062,9 +1062,6 @@ SHA-256 configuration when editing CI.
 
 ## D-037 — MCU platform and execution environment are separate portability axes
 
-**Status:** Proposed — pending explicit approval; do not merge while official
-files present proposed decisions as accepted.
-
 **Context.** EmbeddedFramework targets a production Portable Embedded Software
 Platform: application logic is hardware-independent and OS-independent, while
 platform-specific implementation stays outside `Framework/`. Portability has two
@@ -1143,9 +1140,6 @@ STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets
 
 ## D-038 — OS Interface boundary, cooperative runtime services, and update/recovery hardening
 
-**Status:** Proposed — pending explicit approval; do not merge while official
-files present proposed decisions as accepted.
-
 **Context.** Product reference firmware shows a cooperative single-loop
 runtime with bounded event handling, ISR-produced deferred work, periodic
 timer jobs, watchdog refresh gated on liveness, a software stall deadline that
@@ -1221,9 +1215,6 @@ state machines must not be copied into the framework.
 
 ## D-039 — Platform timebase backend, timeout convention, and OS-interface boundary
 
-**Status:** Proposed — pending explicit approval; do not implement or merge
-while official files present this decision as accepted.
-
 **Context.** D-028 requires a platform monotonic timebase before HAL
 `timeout_ms` contracts and reserves SysTick helpers for caller-owned
 delay/startup use. D-037 makes OS Interface Time the upper-layer execution-time
@@ -1288,6 +1279,6 @@ flash erase/program).
 - M6 TIM HAL must reserve TIM5; platform docs and tests document the singleton
   active context, clock/TIMPRE validation, and no per-millisecond ISR time
   loss on STM32F446RE.
-- D-028's SysTick exclusivity is narrowed to SysTick ownership/RTOS tick; the
-  acceptance of D-039 updates D-028 wording accordingly; M5-A plan/research
-  align its public contract with the architecture baseline before P1.
+- D-028's SysTick exclusivity is narrowed to SysTick ownership/RTOS tick;
+  D-028 wording is updated accordingly. M5-A plan/research align the public
+  contract with the architecture baseline before P1.

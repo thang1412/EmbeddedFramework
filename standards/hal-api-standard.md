@@ -119,8 +119,13 @@ peripheral.
 - **Configuration** as `const HAL_<Periph>_Config_t *config`.
 - **Output parameter last.** Validate it; write it only on success unless
   documented otherwise.
-- **Timeout** as `uint32_t timeout_ms`, with documented semantics for 0 and
-  `UINT32_MAX`. Do not hide timeouts in backend constants.
+- **Timeout** as `uint32_t timeout_ms` using the framework-wide convention:
+  `0` = non-blocking attempt/check once without waiting;
+  `FW_WAIT_FOREVER` (`UINT32_MAX`) = wait indefinitely; finite values
+  `< UINT32_MAX` compare elapsed time with wrap-safe unsigned arithmetic
+  (`FW_TimeElapsedMs`/`FW_TimeReached` from `common/common_time.h`, introduced
+  with the M5-A timebase foundation). Do not hide timeouts in backend
+  constants.
 - **User context** for callbacks: `void *user_context` passed at registration,
   not stored in a global.
 - Avoid `void *` except for the backend context and callback user data.

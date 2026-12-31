@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — D-037/D-038/D-039 revised for OS Interface direction; pending architecture baseline, re-review, and explicit maintainer acceptance before implementation
+- **Status:** Active — D-037/D-038/D-039 accepted 2026-12-31; P0 awaiting M4-D architecture baseline gate and fresh BR-19 baseline before P1
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -61,7 +61,7 @@ In scope:
   - M9-A second MCU port, M9-B OS-backend portability/conformance, and M9-C
     TizenRT compatibility evaluation (D-037, OD-13);
   - M10 update/recovery hardening requirements, OD-14 primitive ownership, and
-    the proposed D-039 timebase/timeout/OS-boundary/D-028 clarification.
+    the accepted D-039 timebase/timeout/OS-boundary/D-028 clarification.
 - Public OS Interface Time contract (final header/prefix/layout by architecture
   baseline), host fake, host unit tests, Common timeout helpers, and
   STM32F446RE hardware timebase backend using TIM5 free-running 1 MHz with
@@ -103,7 +103,7 @@ Explicitly deferred / out of scope:
     [rules/build-rules.md](../../rules/build-rules.md),
     [standards/c-coding-standard.md](../../standards/c-coding-standard.md).
   - Decision log: D-016, D-018, D-019, D-023, D-024, D-025, D-028, D-030,
-    D-035, proposed D-037/D-038/D-039.
+    D-035, accepted D-037/D-038/D-039 (maintainer approved 2026-12-31).
 - Research inputs:
   - Cooperative runtime reference patterns: single main loop with bounded event
     queue, ISR-produced deferred events, run-to-completion periodic timer jobs
@@ -213,20 +213,19 @@ Explicitly deferred / out of scope:
     with D-037/D-038, OD-13/OD-14, M5-A, M7-A/B, M9-A/B/C, and M10 update/recovery
     scope; run `python Tools/check_docs.py` (63 Markdown files, 295 links,
     0 broken, 0 plan-policy violations).
-  - [ ] Resolve independent review findings after the OS Interface revision and
+  - [x] Resolve independent review findings after the OS Interface revision and
     obtain approval for D-037/D-038/D-039, the M5-A scope, and recommended
-    decisions D1..D9 (or record amendments): OS Interface Time contract
-    placement/shape, units/wrap/timeout convention, TIM5 hardware backend,
-    clock/TIMPRE validation, context/ISR ownership, Manager access via OS
-    Interface, OS/TizenRT scope, and D-028 clarification.
+    decisions D1..D9: maintainer accepted D-037/D-038/D-039 on 2026-12-31;
+    promoted to Accepted in `Documents/07-decision-log.md`; D-028 wording and
+    HAL/error timeout standards updated. M4-D architecture-baseline items
+    remain tracked in the next checklist item.
   - [ ] Coordinate with the separate M4-D architecture baseline milestone
     (roadmap gate) to fix OS Interface Time header/prefix/module layout,
     capability mechanism, dependency-matrix changes, bare-metal Time seam,
     Manager watchdog/reset-cause path, target repository layout, and
-    Architecture docs before P1/M7/M9 implementation; record the resulting
-    decision in `Documents/07-decision-log.md` (promote D-037/D-038/D-039 from
-    Proposed to Accepted, revise D-028 wording, update HAL/error standards and
-    AR-02).
+    Architecture docs before P1/M7/M9 implementation; record any resulting
+    M4-D decisions in `Documents/07-decision-log.md`; D-037/D-038/D-039 are
+    already Accepted and D-028/HAL/error standards are updated.
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.
@@ -555,7 +554,9 @@ What must not happen:
      rollback, synthetic wrap tests, measured latency/accuracy, and BR-19
      baseline/checksum evidence.
 - Status: condition 1 roadmap M4-D, condition 4 D-024 evolution record, and
-  condition 5 OS handle/composition wording were applied after this review;
-  conditions 2/3 and remaining architecture-baseline documents are the M4-D
-  task; D-037/D-038/D-039 remain Proposed pending explicit maintainer
-  acceptance.
+  condition 5 OS handle/composition wording were applied after this review.
+  On 2026-12-31 the maintainer explicitly accepted D-037/D-038/D-039; they are
+  now Accepted in the decision log, D-028 wording is updated, and the HAL API
+  and error-handling standards record the `FW_WAIT_FOREVER`/`timeout_ms`
+  convention. Conditions 2/3/6 and remaining architecture-baseline documents
+  belong to M4-D/P1/P2; P1 remains gated on M4-D and fresh BR-19 baseline.

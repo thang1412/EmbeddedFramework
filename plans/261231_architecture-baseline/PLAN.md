@@ -2,9 +2,9 @@
 
 - **Plan ID:** `261231_architecture-baseline`
 - **Task:** Establish the production Portable Embedded Software Platform architecture baseline and canonical `Documents/Architecture/` documentation set, closing the OS Interface revision gating conditions without changing production code.
-- **Status:** Active — P0 research and decision alignment
+- **Status:** Active — P0 research and decision alignment; D-037/D-038/D-039 accepted 2026-12-31 on prerequisite branch; prerequisite branch merge pending
 - **Owner:** maintainer
-- **Task branch:** `docs/architecture-baseline` (from `feature/platform-timebase` `d40e7b2`; prerequisite branch holds revised proposed D-037/D-038/D-039 and roadmap M4-D; merge/rebase onto updated `master` after prerequisite merge)
+- **Task branch:** `docs/architecture-baseline` (rebased on `feature/platform-timebase` `2f27b71`; prerequisite branch holds accepted D-037/D-038/D-039 and roadmap M4-D; merge/rebase onto updated `master` after prerequisite merge)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
 - **Started:** 2026-12-31
 - **Stable roadmap:** [../../Documents/08-roadmap.md](../../Documents/08-roadmap.md)
@@ -112,7 +112,9 @@ Explicitly deferred / out of scope:
     [Documents/05-repository-layout.md](../../Documents/05-repository-layout.md),
     [Documents/07-decision-log.md](../../Documents/07-decision-log.md),
     [standards/README.md](../../standards/README.md).
-- Prerequisite proposed decisions on `feature/platform-timebase`:
+- Prerequisite accepted decisions on `feature/platform-timebase` (maintainer
+  approved 2026-12-31; D-037/D-038/D-039 Accepted, D-028 and timeout standards
+  updated):
   - D-037 (two portability axes; OS Interface first-class port; bare-metal
     official backend; 5 principles; TizenRT evaluation scope),
   - D-038 (OS Interface mechanisms vs Manager policy; M5/M6/M7/M9/M10 scope),
@@ -137,8 +139,8 @@ Explicitly deferred / out of scope:
   - `feature/platform-timebase` plan section 11 records verdict **APPROVED WITH
     CONDITIONS — architecture-baseline gated**, findings C1–C5 and retained
     timebase hardware approval; no production code/build/target tests run.
-- Repository state: branch `docs/architecture-baseline` from
-  `feature/platform-timebase` `d40e7b2`; `master` baseline `0d85740`; no
+- Repository state: branch `docs/architecture-baseline` rebased on
+  `feature/platform-timebase` `2f27b71`; `master` baseline `0d85740`; no
   production code changes in this task. A fresh BR-19 firmware baseline is not
   required until a later code/build task.
 
@@ -160,11 +162,11 @@ Explicitly deferred / out of scope:
 - **Work breakdown:**
   - [x] Create branch and commit this plan first.
   - [ ] Confirm mainline branch base once `feature/platform-timebase` is
-    approved/merged; record any rebase/merge prerequisite.
-  - [ ] Obtain explicit maintainer acceptance of D-037/D-038/D-039 (promote
-    Proposed -> Accepted, update D-028 wording and HAL/error standards) or
-    record a documented dependency on the prerequisite task; do not silently
-    treat proposed decisions as accepted.
+    merged; record any rebase/merge prerequisite.
+  - [x] Obtain explicit maintainer acceptance of D-037/D-038/D-039: accepted
+    2026-12-31 on `feature/platform-timebase`; promoted Proposed -> Accepted,
+    D-028 wording and HAL/error timeout standards updated; this branch rebased
+    on `2f27b71`.
   - [ ] Decide the bare-metal OS Time vs hardware timebase composition seam
     (C2): compare (a) platform-owned hardware timebase implements OS Interface
     Time ops directly as the bare-metal backend, (b) generic bare-metal OS
@@ -351,8 +353,8 @@ What must not happen:
 
 - Implementing OS Interface code/adapters, runtime/watchdog/OTA, communication
   HAL, build targets, or tests in this task.
-- Treating proposed D-037/D-038/D-039 or new decisions as accepted without
-  maintainer approval.
+- Treating any new M4-D decisions as accepted without maintainer approval
+  (D-037/D-038/D-039 are already Accepted on the prerequisite branch).
 - Creating a second parallel decision log or duplicating requirements across
   multiple official documents in contradictory wording.
 - Renaming existing public APIs/prefixes (`HAL_*`, `FW_*`,
@@ -378,11 +380,12 @@ What must not happen:
 
 ## 8. Risks, rollback, and dependencies
 
-- **Prerequisite approval risk:** D-037/D-038/D-039 remain Proposed on
-  `feature/platform-timebase`; cannot treat them as accepted or start M4-D
-  implementation without maintainer acceptance. Obtain approval first.
-- **Branch stacking risk:** branch starts from `feature/platform-timebase`
-  `d40e7b2` because roadmap M4-D/revised decisions are not yet on `master`;
+- **Prerequisite branch risk:** D-037/D-038/D-039 are Accepted on
+  `feature/platform-timebase` `2f27b71`, but that branch is not yet merged to
+  `master`; do not start M4-D doc migration against `master` until the
+  prerequisite is merged or rebase/merge is recorded.
+- **Branch stacking risk:** branch is based on `feature/platform-timebase`
+  `2f27b71` because roadmap M4-D/revised decisions are not yet on `master`;
   record the dependency and rebase/merge after the prerequisite merges.
 - **Decision-scope risk:** choosing OS Interface prefix/seam/Manager path is
   architecture-level; keep options and rationale in P0, get maintainer
@@ -397,8 +400,8 @@ What must not happen:
   implementation tasks, M7, M9, M10.
 - **Rollback:** documentation-only commits can be reverted per commit; no
   production code or vendor files affected; no build artifacts created.
-- **Dependencies:** maintainer approval of D-037/D-038/D-039 and new
-  architecture decisions; prerequisite `feature/platform-timebase` branch
+- **Dependencies:** D-037/D-038/D-039 accepted; maintainer approval of new
+  M4-D architecture decisions; prerequisite `feature/platform-timebase` branch
   merge; existing static checkers and docs tooling.
 
 ## 9. Plan maintenance and lifecycle

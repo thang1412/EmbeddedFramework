@@ -45,8 +45,9 @@ question becomes a decision entry once it is accepted.
 | D-034 | Variable storage-linkage prefixes and scope policy                        | Accepted | 2026-12-20 |
 | D-035 | M4-A host CMake build, target model, and host CI gate                     | Accepted | 2026-12-20 |
 | D-036 | SHA-256 Git repositories require SHA-256 init before GitHub checkout      | Accepted | 2026-12-30 |
-| D-037 | MCU platform and execution environment are separate portability axes      | Accepted | 2026-12-30 |
-| D-038 | Cooperative runtime services and update/recovery hardening                 | Accepted | 2026-12-30 |
+| D-037 | MCU platform and execution environment are separate portability axes      | Proposed | 2026-12-30 |
+| D-038 | Cooperative runtime services and update/recovery hardening                 | Proposed | 2026-12-30 |
+| D-039 | Platform monotonic timebase, timeout convention, and SysTick coexistence   | Proposed | 2026-12-31 |
 
 ## D-001 — Layered, portable architecture
 
@@ -764,6 +765,9 @@ they are not a timebase contract and must not run concurrently with a future
 HAL timebase or RTOS tick. HAL contracts that need `timeout_ms` are introduced
 only after the platform timebase contract exists; their backends convert the
 timeout through that timebase rather than passing a hidden driver loop count.
+A proposed clarification for a HAL timebase implemented on a separate timer
+(not SysTick) is recorded in D-039; once accepted it supersedes the broad
+concurrency sentence while keeping SysTick helpers exclusive to SysTick.
 
 **Consequences.**
 
@@ -1058,6 +1062,9 @@ SHA-256 configuration when editing CI.
 
 ## D-037 — MCU platform and execution environment are separate portability axes
 
+**Status:** Proposed — pending explicit approval; do not merge while official
+files present proposed decisions as accepted.
+
 **Context.** The framework targets STM32F446RE, STM32G4, and ESP32-S3, and may
 later run under different execution environments such as bare-metal superloops,
 ESP-IDF/FreeRTOS, or TizenRT. Treating an RTOS or vendor SDK as another MCU HAL
@@ -1102,6 +1109,9 @@ STM32F429I-DISCO, STM32L4R9AI-DISCO, ARTIK, i.MX RT, and QEMU targets
 
 ## D-038 — Cooperative runtime services and update/recovery hardening
 
+**Status:** Proposed — pending explicit approval; do not merge while official
+files present proposed decisions as accepted.
+
 **Context.** Product reference firmware shows a cooperative single-loop
 runtime with a bounded event queue, ISR-produced deferred events, time-sliced
 periodic timer jobs, a watchdog refresh gated on main-loop and timer liveness,
@@ -1122,29 +1132,96 @@ must not be copied into the framework.
 - M7 is split: M7-A provides cooperative runtime services (bounded static event
   queue with ISR-safe post and single main-context consume; cooperative
   periodic scheduler/time service on the M5-A timebase; deferred ISR dispatch;
-  watchdog supervision with hardware refresh gated on liveness where supported
-  and explicit software stall/safe-state/reset policy), and M7-B provides
-  system/communication/device managers. Runtime services remain Manager-layer,
-  statically allocated, platform-blind, deterministic under host fake
-  time/devices, and RTOS-free; APIs document task/ISR context, blocking
-  behavior, and fault policy.
+  watchdog supervision built on the M6 watchdog and reset-cause contracts, with
+  hardware refresh gated on liveness where supported and explicit software
+  stall/safe-state/reset policy and documented `NOT_SUPPORTED` degradation),
+  and M7-B provides system/communication/device managers. Runtime services
+  remain Manager-layer, statically allocated, platform-blind, deterministic
+  under host fake time/devices, and RTOS-free; APIs document task/ISR context,
+  blocking behavior, and fault policy. The M7-A task plan must record its
+  concrete Manager time-source and platform-blind ISR-synchronization seam
+  (injected time source/timestamp and callback or lock-free protocol, or a
+  narrow approved matrix change) before implementation.
 - M10 adds update/recovery design requirements: verify image integrity before
   activation, persistent checkpoint/resume where background/resumable update
   is supported, fail-safe activation or documented foreground bootloader
   fallback, explicit reset-cause/watchdog transition handling, and per-target
   timeout/cancel/retry/fallback for multi-target products. Per-MCU update
-  strategy is decided under OD-14; flash capabilities (for example dual-image
-  support) are never assumed.
+  strategy is decided under OD-14; OD-14 must assign ownership of flash/NVM
+  driver/HAL, integrity/CRC, and reset-cause primitives (M6 supplies CRC/PWR
+  and watchdog/reset-cause; flash/NVM ownership is assigned to M6 or a
+  pre-M10 task); flash capabilities (for example dual-image support) are never
+  assumed.
 - Reference patterns are design inputs only; exact contracts, capacities,
   timer resources, slot/scheduling policies, and flash/update state machines
   require task-plan decisions and maintainer approval.
 
 **Consequences.**
 
-- M5 depends on M4-A then M5-A; M7-A depends on M5-A and M3–M6; M10 depends on
-  OD-14 and the M4-C firmware CI build.
+- M5 depends on M4-A then M5-A; M6 includes the watchdog/reset-cause
+  foundation; M7-A depends on M5-A/M6 and its recorded time/sync seam; M10
+  depends on OD-14 and the M4-C firmware CI build.
 - D-028 is unblocked once M5-A lands; its timer ownership decision is recorded
-  in the M5-A task/decision record and preserved by M6 TIM HAL.
+  in D-039 and preserved by M6 TIM HAL.
 - The framework still requires no RTOS and no dynamic allocation by default;
   watchdog/update mechanisms remain explicit contracts rather than hidden
   behavior.
+
+## D-039 — Platform monotonic timebase, timeout convention, and SysTick coexistence
+
+**Status:** Proposed — pending explicit approval; do not implement or merge
+while official files present this decision as accepted.
+
+**Context.** D-028 requires a platform monotonic timebase before HAL
+`timeout_ms` contracts and reserves the SysTick helpers for caller-owned
+delay/startup use. M5-A needs the concrete contract, timer resource, ownership,
+and timeout convention before USART/SPI/I2C HAL work. On STM32F446RE, prescaler
+`PSC` is 16-bit on every timer (a direct 1 kHz TIM2/TIM5 counter from 84 MHz is
+impossible), while a 1 ms update ISR loses elapsed time when interrupt-masked
+update events coalesce (for example during flash erase/program).
+
+**Decision.**
+
+- The portable contract lives in `Framework/Inc/hal/hal_timebase.h` as
+  `HAL_Timebase_Ops_t`/`HAL_Timebase_Handle_t` with `init(void *context)` and
+  `get_ms(void *context, uint32_t *now_ms)`, standard handle-first dispatch and
+  context-first ops, `FW_Status_t` returns, `INVALID_PARAM` for invalid
+  handle/ops/output, `NOT_SUPPORTED` for NULL ops, output written only on
+  success, `BUSY` on active re-init, and `ERROR` for before-init/get-before-init
+  or unsupported clock state. `init` is task-context once after clock
+  initialization; `get_ms` is task/ISR-safe, non-blocking, read-reentrant, and
+  returns milliseconds since successful init, monotonic modulo 2^32 ms.
+- Add `Framework/Inc/common/common_time.h` with `FW_WAIT_FOREVER` (`UINT32_MAX`)
+  and wrap-safe `FW_TimeElapsedMs` / `FW_TimeReached` helpers. Framework-wide
+  `timeout_ms` convention: `0` = attempt/check once without waiting,
+  `UINT32_MAX` = wait indefinitely, finite values `< UINT32_MAX` use
+  unsigned-modulo elapsed comparison; update the HAL API and error-handling
+  standards accordingly.
+- Reserve **TIM5** on STM32F446RE as a 32-bit free-running 1 MHz timer:
+  derive the prescaler from read-back PCLK1/APB1 prescaler/DCKCFGR.TIMPRE
+  (baseline 84 MHz -> `PSC=83`; reject unsupported clocks), `ARR=0xFFFFFFFF`,
+  update interrupt on 32-bit counter overflow (~71.58 min) extends a 32-bit
+  overflow word to 64-bit microseconds; `get_ms` returns
+  `(uint32_t)(time_us / 1000U)`. The context is caller-owned static storage in
+  the composition root plus one documented backend active-context pointer for
+  the fixed vector (`sActiveContext`, CR-03/D-027), protected by critical
+  section; failed init rolls back and clears it; `get_ms` snapshots overflow
+  and counter coherently under the critical section. M6 TIM HAL reserves TIM5;
+  TIM2/TIM6/TIM7 remain available subject to their allocation rules.
+- Clarify D-028: SysTick helpers remain exclusive to SysTick and must not run
+  concurrently with an RTOS tick or a HAL timebase that owns SysTick. A HAL
+  timebase on a separate timer (TIM5) may coexist with SysTick helpers when
+  documented, so target tests may use `SysTick_DelayMs` as an independent
+  reference and existing integration tests remain valid.
+- Update `rules/architecture-rules.md` AR-02 to name RTOS/execution-environment
+  SDK headers explicitly as forbidden in `Framework/`, and record the concrete
+  timebase/timer/SysTick decision in the M5-A implementation record.
+
+**Consequences.**
+
+- M5-B/C/D HAL contracts can use `timeout_ms` with one tested deadline/timebase
+  convention; no per-millisecond ISR time loss on STM32F446RE.
+- M6 TIM HAL must reserve TIM5; platform docs and tests document the singleton
+  active context and clock/TIMPRE validation.
+- D-028's SysTick exclusivity is narrowed to SysTick ownership/RTOS tick; the
+  acceptance of D-039 updates D-028 wording accordingly.

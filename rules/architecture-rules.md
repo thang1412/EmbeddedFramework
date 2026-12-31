@@ -21,9 +21,10 @@ in AR-17. No other header or logic under `Projects/` may be included from
 
 ## AR-02 — Framework code must not include platform or vendor headers
 
-No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
-any vendor SDK header. This includes headers included transitively from public
-framework headers.
+No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF,
+any vendor SDK header, or any RTOS/execution-environment SDK header (for
+example FreeRTOS or TizenRT). This includes headers included transitively from
+public framework headers.
 
 Project model configuration headers (`model_defines.h`, `model_features.h`) are
 portable configuration contracts, not platform or vendor headers; they are

@@ -35,7 +35,7 @@ at formal close.
 | M3  | GPIO vertical slice                                           | M2-A and M2-B     |
 | M4  | Host test harness and build-transition preparation            | M3                |
 | M5  | Platform timebase and communication modules (USART, SPI, I2C) | M4-A              |
-| M6  | Timing and analog modules (TIM, DMA, ADC, CRC/PWR)            | M5                |
+| M6  | Timing, analog, watchdog, and reset-cause modules             | M5                |
 | M7  | Manager layer, including cooperative runtime services         | M3–M6             |
 | M8  | Application layer and integration tests                       | M7                |
 | M9  | Second MCU port and execution-environment portability         | M8, OD-08, OD-13  |
@@ -291,18 +291,21 @@ update, target verification, host tests for protocol/device logic, docs, audit.
 per-module definition of done in this roadmap's quality gates, including
 error-path behavior and `timeout_ms` semantics through the M5-A timebase.
 
-## 9. M6 — Timing and analog modules
+## 9. M6 — Timing, analog, watchdog, and reset-cause modules
 
-**Order:** TIM → DMA → ADC → CRC/PWR.
+**Order:** TIM → DMA → ADC → CRC/PWR → watchdog/reset-cause.
 
 **Scope:** timebase/PWM/input capture, DMA resource ownership, ADC acquisition,
-and the remaining peripheral drivers; TIM HAL resource allocation preserves the
-timer reserved for the M5-A platform timebase or records an approved ownership
-decision.
+the remaining peripheral drivers, and the watchdog and reset-cause contracts
+and backends needed by M7-A supervision and M10 update paths; TIM HAL resource
+allocation preserves the timer reserved for the M5-A platform timebase or
+records an approved ownership decision.
 
 **Exit criteria:** each module meets the quality gates; DMA contract exposes
 only consumer needs; CRC image checksums are not confused with hardware CRC;
-the M5-A timebase resource contract remains intact.
+watchdog and reset-cause contracts provide explicit status/`NOT_SUPPORTED`
+behavior where hardware lacks a feature; the M5-A timebase resource contract
+remains intact.
 
 ## 10. M7 — Manager layer
 
@@ -316,11 +319,17 @@ runtime services above Device.
 - Cooperative scheduler/periodic-job and time service built on the M5-A
   timebase, with deterministic periodic jobs, time-sliced work, and documented
   run-to-completion/blocking behavior; no preemption and no RTOS dependency.
-- Watchdog supervision policy: hardware watchdog refresh gated on main-loop and
-  tick liveness where supported; software stall deadline and explicit
-  safe-state/reset path; no silent reset loops.
+- Watchdog supervision policy built on the M6 watchdog and reset-cause
+  contracts (hardware refresh gated on main-loop and tick liveness where
+  supported; software stall deadline and explicit safe-state/reset path; no
+  silent reset loops; explicit degraded behavior where the target reports
+  `NOT_SUPPORTED`).
 - Host tests with a fake timebase and fake devices covering wrap, overflow,
   ordering, static capacity, and fault paths.
+- The M7-A task plan must record the concrete Manager time-source and
+  platform-blind ISR-synchronization seam (injected time source/timestamp and
+  callback/lock-free mechanism, or a narrow approved matrix change) before
+  implementation; Manager code never includes platform drivers/registers.
 - Reference patterns are generalized into explicit contracts; fixed slot
   counts, product state machines, and vendor calls from reference projects are
   not copied.
@@ -332,8 +341,10 @@ runtime services above Device.
 
 **Exit criteria:** manager APIs are device-agnostic and platform-blind;
 runtime services are deterministic, statically allocated, and host-tested;
-initialization failures propagate; registration cannot silently exceed static
-capacity; task/ISR context and blocking behavior are explicit; host tests pass.
+watchdog supervision consumes an owned M6 contract; the time/sync seam is
+recorded and approved before implementation; initialization failures
+propagate; registration cannot silently exceed static capacity; task/ISR
+context and blocking behavior are explicit; host tests pass.
 
 ## 11. M8 — Application layer and integration tests
 
@@ -446,7 +457,10 @@ working candidate.
   retry, and fallback, and activate the main image last when required by the
   product layout.
 - The per-MCU update/activation strategy is recorded under OD-14 before
-  implementation; hardware flash capabilities are not assumed.
+  implementation; OD-14 assigns ownership of the required flash/NVM
+  driver/HAL, integrity/CRC, and reset-cause primitives (M6 supplies
+  CRC/PWR and watchdog/reset-cause; flash/NVM ownership is assigned to M6 or a
+  pre-M10 task); hardware flash capabilities are not assumed.
 
 **Exit criteria:** checksum mismatch fails CI; bootloader and update artifacts
 are complete and verified; update fault-injection checks (corrupt image
@@ -482,7 +496,7 @@ not belong to a task plan.
 | OD-11 | Checksum algorithm and HEX normalization         | SHA-256 working candidate; define canonicalization       | M10       |
 | OD-12 | Bootloader merge tool and flash offsets          | `srec_cat` or `Tools/` script; single source of offsets  | M10       |
 | OD-13 | OS abstraction scope and TizenRT target environment/board | Task/sync/queue/timer contracts only for a concrete second execution environment; TizenRT evaluated on an upstream-supported board/emulator or approved port; no assumed ESP32-S3 support | M9-B, M9-C |
-| OD-14 | Update/OTA activation strategy per MCU           | Verify-before-activate, fail-safe fallback, checkpoint/resume where supported; choose background dual-image vs foreground bootloader per flash capability | M10       |
+| OD-14 | Update/OTA activation strategy per MCU           | Verify-before-activate, fail-safe fallback, checkpoint/resume where supported; choose background dual-image vs foreground bootloader per flash capability; assign flash/NVM, integrity/CRC, reset-cause ownership before M10 exit | M10       |
 
 OD-01 was resolved by D-021, OD-02 by D-018, OD-03 by D-022, OD-04 by D-019
 (assertion/panic) and D-023 (M3 timebase/logging scope), and OD-05 by D-024 in

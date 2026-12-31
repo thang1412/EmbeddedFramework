@@ -73,11 +73,13 @@ all project-owned `.c`/`.h` files under `Framework/`, `Platform/`, `BSP/`,
 
 `check_c_naming.py` separately checks the naming policy in
 [../../standards/c/naming.md](../../standards/c/naming.md) and D-034. It reports
-`NAM-01` through `NAM-05`, exits non-zero on violations, and supports
+`NAM-01` through `NAM-06`, exits non-zero on violations, and supports
 `--list-rules`. Project-owned files under `Framework/`, `Platform/`, `BSP/`,
 `Projects/`, and `Tests/` are checked; vendor paths from
 `Platform/THIRD_PARTY.md` are skipped, and the memory-mapped register fields in
-`stm32f446xx.h` plus exported `*_Ops` tables keep their documented exceptions.
+`stm32f446xx.h`, exported `*_Ops` tables, and exported OS capability
+descriptors keep their documented exceptions. Public headers under
+`Framework/Inc/os/` must use `OS_`-prefixed public names.
 
 Exit code is non-zero when any violation is found. The checks implement this
 repository's C standard; the formatter is the layout source of truth.

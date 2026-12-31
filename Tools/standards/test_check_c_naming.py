@@ -132,6 +132,113 @@ void App_Led_Init(void)
                                 "static inline uint32_t HAL_GPIO_Value(void) { return 0U; }\n")
             self.assertEqual(public, [])
 
+    def test_os_layer_prefix_names_and_descriptors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            header = '''\
+#ifndef OS_TIME_H
+#define OS_TIME_H
+
+#include <stdint.h>
+
+#include "common/common_status.h"
+
+#define OS_CAPABILITY_TIME (1U << 0)
+
+typedef struct
+{
+\tuint32_t reserved;
+} OS_Capabilities_t;
+
+typedef struct
+{
+\tuint32_t reserved;
+} OS_Time_Ops_t;
+
+typedef struct
+{
+\tconst OS_Time_Ops_t *ops;
+\tvoid *context;
+} OS_Time_Handle_t;
+
+typedef enum
+{
+\tOS_TIME_MODE_TICK = 0,
+\tOS_TIME_MODE_COUNTER
+} OS_Time_Mode_t;
+
+static inline FW_Status_t OS_Time_Get(OS_Time_Handle_t *handle, uint32_t *now_ms)
+{
+\tif ((handle == NULL) || (now_ms == NULL))
+\t{
+\t\treturn (FW_Status_t)0;
+\t}
+\treturn (FW_Status_t)1;
+}
+
+#endif /* OS_TIME_H */
+'''
+            self.assertEqual(check_text(root, "Framework/Inc/os/os_time.h", header), [])
+            ops = check_text(
+                root,
+                "Platform/OS/BareMetal/Src/os_baremetal_time.c",
+                "const OS_Time_Ops_t OS_BareMetal_Time_Ops = { 0 };\n"
+                "const OS_Capabilities_t OS_BareMetal_Capabilities = { 0U };\n",
+            )
+            self.assertEqual(ops, [])
+
+    def test_os_public_header_rejects_non_prefixed_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            header = '''\
+#ifndef TIME_BAD_H
+#define TIME_BAD_H
+
+#define TIME_BAD_MACRO 1U
+
+typedef struct
+{
+\tuint32_t flags;
+} Time_Handle_t;
+
+typedef enum
+{
+\tTIME_MODE_OFF = 0
+} OS_Time_Mode_t;
+
+static inline uint32_t time_get(OS_Time_Mode_t *mode)
+{
+\treturn 0U;
+}
+
+#endif /* TIME_BAD_H */
+'''
+            errors = check_text(root, "Framework/Inc/os/os_time.h", header)
+            messages = [e[2] for e in errors if e[0] == "NAM-06"]
+            self.assertIn("OS Interface public macro must use OS_ prefix: TIME_BAD_H", messages)
+            self.assertIn("OS Interface public macro must use OS_ prefix: TIME_BAD_MACRO", messages)
+            self.assertIn("OS Interface public type must use OS_ prefix: Time_Handle_t", messages)
+            self.assertIn("OS Interface public enumerator must use OS_ prefix: TIME_MODE_OFF", messages)
+            self.assertIn("OS Interface public function must use OS_ prefix: time_get", messages)
+            self.assertIn("NAM-06", [e[0] for e in errors])
+
+    def test_os_invalid_exported_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_cases = [
+                "const OS_Time_Ops_t BareMetal_Time_Ops = { 0 };\n",
+                "const OS_Time_Ops_t OS_Time_Ops = { 0 };\n",
+                "const OS_Time_Ops_t OS_baremetal_Time_Ops = { 0 };\n",
+                "const OS_Capabilities_t OS_BareMetal_Caps = { 0U };\n",
+                "const OS_Time_Ops_t os_baremetal_time_ops = { 0 };\n",
+            ]
+            for text in bad_cases:
+                with self.subTest(text=text):
+                    errors = check_text(
+                        root, "Platform/OS/BareMetal/Src/os_baremetal_time.c", text
+                    )
+                    self.assertIn("NAM-03", [e[0] for e in errors])
+
     def test_register_map_header_is_exempt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -148,7 +255,7 @@ class CliAndScopeTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = checker.main(["--list-rules"])
         self.assertEqual(code, 0)
-        for rule in ("NAM-01", "NAM-02", "NAM-03", "NAM-04", "NAM-05"):
+        for rule in ("NAM-01", "NAM-02", "NAM-03", "NAM-04", "NAM-05", "NAM-06"):
             self.assertIn(f"{rule}:", out.getvalue())
 
     def test_cli_exit_codes_and_missing_path(self) -> None:

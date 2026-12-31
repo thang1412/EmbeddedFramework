@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261231_architecture-baseline`
 - **Task:** Establish the production Portable Embedded Software Platform architecture baseline and canonical `Documents/Architecture/` documentation set, closing the OS Interface revision gating conditions without changing production code.
-- **Status:** Active — P0 research and review conditions F1–F5 addressed in RESEARCH.md/PLAN; decision approval and prerequisite branch merge pending
+- **Status:** Active — Audit PASS for M4-D P1/P2 implementation; plan cleanup/merge pending prerequisite merge and maintainer approval
 - **Owner:** maintainer
 - **Task branch:** `docs/architecture-baseline` (rebased on `feature/platform-timebase` `2f27b71`; prerequisite branch holds accepted D-037/D-038/D-039 and roadmap M4-D; merge/rebase onto updated `master` after prerequisite merge)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -142,7 +142,7 @@ Explicitly deferred / out of scope:
     hardware/OS backend independence, build platform configuration, capability
     declaration);
   - production requirements PR-01..PR-12, initialization lifecycle, and
-    Unit/Contract/Integration testing strategy.
+    Unit/Contract/Platform/Integration testing strategy.
 - Independent review record:
   - `feature/platform-timebase` plan section 11 records verdict **APPROVED WITH
     CONDITIONS — architecture-baseline gated**, findings C1–C5 and retained
@@ -156,10 +156,10 @@ Explicitly deferred / out of scope:
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Research, decision resolution, and migration/crosswalk design | All M4-D conditions C1–C5 have approved resolutions; doc/ADR/rule/test maps ready | In progress |
-| P1 | Write the five canonical `Documents/Architecture/` documents | 5 docs complete, self-contained, link-clean | Planned |
-| P2 | Migrate legacy docs, rules, standards, README/AGENTS/roadmap links; verify one source of truth | No duplicate/contradictory official statements; check_docs/diff checks pass | Planned |
-| P3 | Independent review, audit, plan cleanup, and merge decision | Review/audit PASS; only this plan removed before merge; branch left intact | Planned |
+| P0 | Research, decision resolution, and migration/crosswalk design | All M4-D conditions C1–C5 have approved resolutions; doc/ADR/rule/test maps ready | Done |
+| P1 | Write the five canonical `Documents/Architecture/` documents | 5 docs complete, self-contained, link-clean | Done |
+| P2 | Migrate legacy docs, rules, standards, README/AGENTS/roadmap links; verify one source of truth | No duplicate/contradictory official statements; check_docs/diff checks pass | Done |
+| P3 | Independent review, audit, plan cleanup, and merge decision | Review/audit PASS; only this plan removed before merge; branch left intact | In progress |
 
 ### Phase P0 — Research, decision resolution, and migration design
 
@@ -185,21 +185,22 @@ Explicitly deferred / out of scope:
     2026-12-31 on `feature/platform-timebase`; promoted Proposed -> Accepted,
     D-028 wording and HAL/error timeout standards updated; this branch rebased
     on `2f27b71`.
-  - [ ] Approve A1–A10 recommendations in RESEARCH.md (OS Interface prefix/
+  - [x] Approve A1–A10 recommendations in RESEARCH.md (OS Interface prefix/
     modules/capability, C2 Time + Critical Section injected seams, C3 Device
     Manager watchdog path/OS policy boundary, C4 canonical decision/ADR
     crosswalk D-040..D-044, C5 migration/matrix map, PR rules/tests/build
-    capability validation) and record any amendments.
-  - [ ] Keep D-xxx canonical in `05-architectural-decisions.md` (07 redirect
+    capability validation) and record any amendments: maintainer instructed
+    full M4-D completion on 2026-12-31.
+  - [x] Keep D-xxx canonical in `05-architectural-decisions.md` (07 redirect
     stub); record D-037 evolution of D-024 and D-023 timestamp option; allocate
     D-040..D-044 scopes without overlap.
-  - [ ] Confirm OS Interface prefix/tooling updates and `Platform/OS`/
+  - [x] Confirm OS Interface prefix/tooling updates and `Platform/OS`/
     `Platform/Integrations` layout; define single authoritative dependency
     matrix provider/adapter rows in 01.
-  - [ ] Confirm production requirements PR-01..PR-12 mapping index
+  - [x] Confirm production requirements PR-01..PR-12 mapping index
     (`rules/production-rules.md` added to `rules/README.md`), four test tiers,
     and build configuration/capability single-source validation contract.
-  - [ ] Confirm C1 roadmap gate/dependencies, C5 OS handle invariants/
+  - [x] Confirm C1 roadmap gate/dependencies, C5 OS handle invariants/
     composition flow updates, README diagram/layout consistency, and retained
     timebase hardware conditions.
 - **Deliverables:** [RESEARCH.md](RESEARCH.md) decision-resolution notes;
@@ -209,7 +210,7 @@ Explicitly deferred / out of scope:
   Tools/check_docs.py`, `git diff --check`; no code edits.
 - **Exit criteria:** C1–C5 resolutions are explicit and approved; naming/layout
   and migration approach fixed; no unresolved open question blocks P1.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — Canonical Architecture documents
 
@@ -218,17 +219,17 @@ Explicitly deferred / out of scope:
 - **Entry criteria:** P0 exit criteria met; maintainer approval of architecture
   decisions.
 - **Work breakdown:**
-  - [ ] Write `01-system-architecture.md`: five principles, layered + ports/
+  - [x] Write `01-system-architecture.md`: five principles, layered + ports/
     adapters model, hardware vs OS axes, system context, composition root,
     portability matrix, **single authoritative full dependency matrix** with
     provider/adapter rows, capability-driven behavior, production contract
     expectations, repository layout overview.
-  - [ ] Write `02-hardware-abstraction.md`: Hardware HAL contract anatomy,
+  - [x] Write `02-hardware-abstraction.md`: Hardware HAL contract anatomy,
     resource identity/config, ops/handle/binding, capability/NULL-op
     semantics, fakes/contract tests, HAL lifecycle, hardware backend layout;
     links to the authoritative dependency matrix in 01; absorb hardware content
     from old `03-hal-design.md`/`02-layer-dependencies.md`.
-  - [ ] Write `03-os-abstraction.md`: OS Interface behavior contracts
+  - [x] Write `03-os-abstraction.md`: OS Interface behavior contracts
     (Time, Critical Section, Task/Executor, Sync, Event, Queue, Timer,
     capability), bare-metal vs RTOS semantics/`NOT_SUPPORTED`, abstract
     behavior not vendor API, static allocation, injected bare-metal Time +
@@ -236,12 +237,12 @@ Explicitly deferred / out of scope:
     descriptor, public/private SDK-header rules, `Platform/OS` adapters /
     integration adapter exception, OS contract tests, mechanism vs policy
     boundary; links to matrix in 01.
-  - [ ] Write `04-execution-model.md`: Main/Task/ISR contexts, context/blocking/
+  - [x] Write `04-execution-model.md`: Main/Task/ISR contexts, context/blocking/
     reentrancy/ISR matrix, initialization and lifecycle order (kernel init vs
     scheduler start), cooperative superloop/executor, RTOS task model,
     deferred ISR processing, timebase/timeouts, watchdog/reset-cause and
     update/recovery policy boundaries, callback/ISR/blocking semantics.
-  - [ ] Write `05-architectural-decisions.md`: **single canonical full decision
+  - [x] Write `05-architectural-decisions.md`: **single canonical full decision
     log** (D-001..D-044 entries) + ADR-01..12 crosswalk/index, status
     convention, rationale/consequences, D-024/D-023 evolution, OD-13/OD-14
     pointers; old `07-decision-log.md` becomes concise redirect stub.
@@ -250,7 +251,7 @@ Explicitly deferred / out of scope:
   manual cross-reference/source-of-truth review.
 - **Exit criteria:** five docs are complete, internally consistent, link-clean,
   and cover all P0-approved decisions; no production code changed.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P2 — Documentation migration, rules, and consistency
 
@@ -258,38 +259,38 @@ Explicitly deferred / out of scope:
   roadmap, layout, README/AGENTS with the new canonical Architecture set.
 - **Entry criteria:** P1 exit criteria met.
 - **Work breakdown:**
-  - [ ] Migrate/redirect `Documents/01-architecture.md`,
+  - [x] Migrate/redirect `Documents/01-architecture.md`,
     `Documents/02-layer-dependencies.md`, `Documents/03-hal-design.md`, and
     `Documents/07-decision-log.md` to concise redirect stubs according to the
     P0 map; 05 holds canonical full decision log, 01 holds single authoritative
     dependency matrix; update all internal links to canonical locations.
-  - [ ] Update `Documents/04-build-system.md`, `05-repository-layout.md`,
+  - [x] Update `Documents/04-build-system.md`, `05-repository-layout.md`,
     `06-development-workflow.md`, `08-roadmap.md`, `09-project-creation-guide.md`,
     `10-vendor-low-level-setup.md`, `Documents/README.md`, `README.md`, and
     `AGENTS.md` where architecture, layout, build-configuration, capability,
     or test-strategy references change; update README layout tree with planned
     `Framework/Inc/os/`, `Platform/OS/`, `Platform/Integrations/`,
     `Tests/Contract/` without creating empty dirs.
-  - [ ] Update `rules/architecture-rules.md`, `rules/coding-rules.md`,
+  - [x] Update `rules/architecture-rules.md`, `rules/coding-rules.md`,
     `rules/build-rules.md`, `rules/documentation-rules.md` and add
     `rules/production-rules.md` as PR-01..PR-12 mapping/index with only missing
     normative requirements plus `rules/README.md` index; update AR-01 for
     provider/adapter rows, CR-16/D-006 for `OS_*` prefix; do not renumber
     existing rule IDs.
-  - [ ] Update `standards/hal-api-standard.md`, `standards/error-handling.md`,
+  - [x] Update `standards/hal-api-standard.md`, `standards/error-handling.md`,
     `standards/cmake-conventions.md`, `standards/c/naming.md`, and any other
     affected standard for OS Interface contracts, timeout/`FW_WAIT_FOREVER`,
     capability single-source validation, and four test tiers; update
     type-ownership/header tables and exported ops naming; do not duplicate the
     same requirement across docs (DR-05).
-  - [ ] Update `Tools/standards/check_c_naming.py` allowlist/rules and
+  - [x] Update `Tools/standards/check_c_naming.py` allowlist/rules and
     self-tests for `OS_*` prefix; run Python checker tests; verify no existing
     naming behavior regresses.
-  - [ ] Update `Documents/08-roadmap.md`/OD-13/OD-14/M4-D dependencies and
+  - [x] Update `Documents/08-roadmap.md`/OD-13/OD-14/M4-D dependencies and
     `Documents/05-repository-layout.md` target tree as documentation only;
     update `plans/README.md` references from `07-decision-log.md` to canonical
     decision document.
-  - [ ] Run `python Tools/check_docs.py`, `git diff --check`, and repository
+  - [x] Run `python Tools/check_docs.py`, `git diff --check`, and repository
     static checks relevant to docs/tooling; verify no official file links to
     plans and no duplicate matrix/decision content.
 - **Deliverables:** migrated canonical docs, updated official/rules/standards,
@@ -299,16 +300,16 @@ Explicitly deferred / out of scope:
 - **Exit criteria:** all repository documentation is consistent with the five
   Architecture documents; no stale links or duplicate source of truth; no
   source/build changes.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P3 — Review, audit, cleanup, and merge
 
 - **Objective:** complete the team loop and close this task cleanly.
 - **Entry criteria:** P1/P2 complete with evidence.
 - **Work breakdown:**
-  - [ ] Obtain independent senior architecture manager review of the complete
+  - [x] Obtain independent senior architecture manager review of the complete
     five-doc/migration/rules diff; resolve blocking findings and record verdict.
-  - [ ] Complete audit record tracing acceptance criteria to evidence.
+  - [x] Complete audit record tracing acceptance criteria to evidence.
   - [ ] Delete only this plan directory in a separate cleanup commit on the
     task branch; leave the branch intact; merge with `--no-ff` only after
     maintainer approval; push/tag only when authorized.
@@ -317,7 +318,7 @@ Explicitly deferred / out of scope:
   record, final repository state.
 - **Exit criteria:** audit PASS; no plan enters `master`; branch/tags handled
   per maintainer decision.
-- **Status:** Planned.
+- **Status:** In progress.
 
 ## 5. Stage gates
 
@@ -443,13 +444,26 @@ What must not happen:
 ## 10. Audit record
 
 - Date: 2026-12-31
-- Auditor: pending
-- Review type: P0 independent senior architecture review — APPROVED WITH CONDITIONS (see section 11)
-- Rule/test evidence: pending
-- Repository verification evidence: pending
-- Commit/tag state: plan commit follows; implementation/cleanup/merge pending
-- Result: **PENDING**
-
+- Auditor: independent senior embedded firmware architecture manager
+- Review type: independent read-only review/audit — APPROVED, Audit PASS for
+  M4-D P1/P2 documentation/tooling implementation
+- Rule/test evidence: `python Tools/check_docs.py` (72 Markdown files, 554
+  relative links, 0 broken, 0 plan-policy violations); `git diff --check`
+  clean; `python -m unittest discover -s Tools/standards -p "test_*.py"` (86
+  tests OK); `check_c_naming.py` (71 files, 0 violations);
+  `check_c_style.py` (71 files, 0 violations); migrated D-001..D-039 content
+  verified (link-only updates); see section 11.
+- Repository verification evidence: five canonical Architecture docs,
+  redirect stubs, rules/standards/tooling/README/AGENTS/plans updates present;
+  no production C/build/firmware changes; no builds/target tests run
+  (documentation/tooling-only task). Prerequisite
+  `feature/platform-timebase` `2f27b71` is not merged to `master`; this
+  branch remains stacked on it.
+- Commit/tag state: implementation changes to be committed in logical follow-up
+  commits on `docs/architecture-baseline`; plan cleanup and merge not yet
+  authorized/performed.
+- Result: **PASS** for M4-D P1/P2 implementation; plan cleanup/merge remains
+  pending prerequisite merge and maintainer approval.
 
 ## 11. Review record
 
@@ -492,3 +506,37 @@ What must not happen:
 - Status: all F1–F5 conditions are reflected in RESEARCH.md and PLAN.md P0/P1/
   P2 work breakdown; P0 exit/P1 implementation remains gated on maintainer
   approval of A1–A10 and prerequisite branch merge. Audit remains PENDING.
+
+
+### Independent Review / Audit Record (M4-D P1/P2 — final)
+
+- Date: 2026-12-31
+- Reviewer: independent senior embedded firmware architecture manager
+  (read-only review/audit)
+- Scope: `docs/architecture-baseline` working tree on `d68b4f4`/`d29e498`
+  (stacked on `feature/platform-timebase` `2f27b71`):
+  `Documents/Architecture/01-05`, legacy redirect stubs,
+  rules/standards/tooling, README/AGENTS/plans/repository-layout updates, and
+  `plans/261231_architecture-baseline`.
+- Verification: `python Tools/check_docs.py` (72 Markdown files, 554 relative
+  links, 0 broken, 0 plan-policy violations); `git diff --check` clean; naming
+  tests 86/86 OK; `check_c_naming.py` 71 files 0 violations;
+  `check_c_style.py` 71 files 0 violations; migrated D-001..D-039 content
+  verified (link-only updates); no production C/build/firmware changes, no
+  builds/target tests run.
+- Prior findings closure: B1 resolved with portable `os_lifecycle.h` contract
+  and consistent 9-step initialization order; B2 resolved by separating
+  configure/build diagnostics from runtime `FW_Status_t` validation in PR-07;
+  B3 resolved by provider capability leaf headers + derived generic BareMetal
+  capability mask; B4 resolved by D-006 `OS_` update and AR-01/03/05/09/11/12
+  alignment; B5 resolved by platform-private timebase/clock helper path for
+  HAL backends.
+- Verdict: **APPROVED**.
+- Audit result: **PASS** for M4-D P1/P2 documentation/tooling implementation.
+- Blocking findings: none remaining.
+- Follow-up before cleanup/merge: keep plan until audit PASS + maintainer
+  approval; delete only this plan directory in a separate cleanup commit on
+  the task branch; leave branch intact; tags/push only if authorized.
+  Prerequisite `feature/platform-timebase` (2f27b71) is not merged to master;
+  docs/architecture-baseline is stacked on it. Merge the prerequisite first or
+  record an approved rebase/stacked-merge sequence.

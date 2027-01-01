@@ -32,13 +32,14 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   contract with pre-apply validation/rollback, clock selection among
   {100 kHz, 200 kHz, 400 kHz}, TIM5-backed `timeout_ms`, error/bus-busy/abort
   handling, and stub-driven host platform tests.
-- `BSP/NUCLEO_F446RE` exposes I2C1 (PB8 SCL / PB9 SDA, AF4) and I2C2 (PB10 SCL /
-  PB11 SDA, AF4) pin identities and instance identities.
-- A NUCLEO-F446RE integration test exercises I2C1 master against an I2C2 slave
+- `BSP/NUCLEO_F446RE` exposes I2C1 (PB8 SCL / PB9 SDA, AF4, CN10 pins 3/5) and
+  I2C3 (PA8 SCL / PC9 SDA, AF4, CN10 pins 23/1) pin identities and instance
+  identities.
+- A NUCLEO-F446RE integration test exercises I2C1 master against an I2C3 slave
   on the same board through 2 external jumper wires and 2 external 4.7 kOhm
-  pull-ups to 3.3 V (UM1724 Rev 17 Table 19/29: PB8/PB9 on CN10 pins 3/5,
-  PB10/PB11 on CN10 pins 25/18), with honest hardware evidence captured on the
-  connected board.
+  pull-ups to 3.3 V (UM1724 Rev 17 Table 19/29; I2C2 is not usable because
+  PB11 is not bonded in the STM32F446RE LQFP64 package and CN10 pin 18 is
+  NC/VCAP_1), with honest hardware evidence captured on the connected board.
 - D-047 records the accepted I2C HAL contract, scope, timeout/driver seam, BSP
   mapping, target verification wiring, and explicit deferrals.
 - Baseline (BR-19) and post-change two-run clean CubeIDE/Keil builds pass with
@@ -76,7 +77,7 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
     correctness; preserve existing blocking/IT/slave APIs.
   - STM32F4 HAL backend with explicit instance contexts, validation,
     rollback, mapped statuses, and TIM5 time source.
-  - NUCLEO-F446RE BSP I2C1/I2C2 pin/AF/instance getters; target integration
+  - NUCLEO-F446RE BSP I2C1/I2C3 pin/AF/instance getters; target integration
     test and README wiring; build wrapper updates for the new HAL source.
   - Documentation updates (D-047, driver/README and target README updates).
 - **Out of scope / explicitly deferred:**
@@ -165,8 +166,10 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 - UM1724 Rev 17 (NUCLEO-F446RE):
   - Table 19: Arduino D15=PB8 I2C1_SCL, D14=PB9 I2C1_SDA (SB51/SB56 ON and
     SB46/SB52 OFF for I2C on A4/A5; PB8/PB9 also directly on CN10 pins 3/5).
-  - Table 29: CN10 pin 3 = PB8, pin 5 = PB9, pin 25 = PB10, pin 18 = PB11;
-    I2C2 uses PB10 (SCL) / PB11 (SDA) AF4.
+  - Table 29: CN10 pin 3 = PB8, pin 5 = PB9, pin 1 = PC9, pin 23 = PA8;
+    CN10 pin 25 = PB10 and pin 18 = NC/VCAP_1. STM32F446RE LQFP64 does not
+    bond PB11 (I2C2_SDA; pin 30 is VCAP_1), so I2C2 cannot be used as a full
+    bus on this board. I2C3 uses PA8 (SCL) / PC9 (SDA) AF4 on CN10 pins 23/1.
   - No on-board I2C slave exists; external 4.7 kOhm pull-ups to 3.3 V are
     required (matching existing example wiring comments).
 - Existing host test patterns: `Tests/Unit/fake_hal_{uart,spi}.{h,c}`,
@@ -188,10 +191,12 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   after transaction start marks instance unconfigured requiring
   `HAL_I2C_Configure()` before reuse.
 - **Target bench:** NUCLEO-F446RE I2C1 master PB8/PB9 (CN10 pins 3/5) wired to
-  I2C2 slave PB10/PB11 (CN10 pins 25/18) with 2 jumpers (SCL-SCL, SDA-SDA),
-  common ground, and 2 external 4.7 kOhm pull-ups to 3.3 V; target test runs
-  the I2C2 slave with the existing driver; only one I2C pin set is active at a
-  time.
+  I2C3 slave PA8/PC9 (CN10 pins 23/1) with 2 jumpers (SCL-SCL, SDA-SDA) and 2
+  external 4.7 kOhm pull-ups to 3.3 V; target test runs the I2C3 slave with
+  the existing driver. This corrects the earlier I2C2 PB10/PB11 selection
+  after P4 hardware verification confirmed PB11 is not bonded on STM32F446RE
+  LQFP64 and CN10 pin 18 is NC/VCAP_1 (do not connect to CN10 pin 18); the
+  maintainer was informed and rewired to I2C3.
 
 ### 3.4 Environment prerequisites
 
@@ -212,7 +217,7 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 | P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | Done |
 | P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | Done |
 | P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | Done |
-| P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | In progress |
+| P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | Done |
 | P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; exact-HEAD local/remote CI green; merged | Planned |
 
 ### Phase P0 — Task setup, research, approval, baseline
@@ -400,9 +405,11 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
         rollback, timeout/reconfigure rejection/recovery, NACK/error abort,
         busy-bus, write/read/write_read counts, zero-length, and isolation;
         register in `Tests/Platform/CMakeLists.txt`.
-  - [x] Add BSP NUCLEO-F446RE I2C1 PB8/PB9 AF4 and I2C2 PB10/PB11 AF4 pin,
-        AF, and instance getters in `bsp_nucleo_f446re.{h,c}`; update header
-        comments with UM1724 CN10 pin references and pull-up/wiring note.
+  - [x] Add BSP NUCLEO-F446RE I2C1 PB8/PB9 AF4 pin/AF/instance getters in
+        `bsp_nucleo_f446re.{h,c}` (the initial I2C2 PB10/PB11 getters were
+        corrected to I2C3 PA8/PC9 in P4 after pinout verification); update
+        header comments with UM1724 CN10 pin references and pull-up/wiring
+        note.
   - [x] Add `stm32f4_hal_i2c.c` to `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx`
         and CubeIDE `.cproject` as required; do not alter product `main.c`.
   - [x] Run host CTest, style/naming checks, and two-run CubeIDE/Keil builds
@@ -419,7 +426,8 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
     7C70 hex/90C9 axf).
   - Backend commit `e89726e` (`feat(platform): add STM32F4 I2C HAL backend
     and BSP pin map`): `stm32f4_hal_i2c.h`, `stm32f4_hal_i2c.c`,
-    `test_stm32f4_hal_i2c.c`, BSP I2C1/I2C2 getters, Keil HAL source entry,
+    `test_stm32f4_hal_i2c.c`, BSP I2C1/I2C3 getters (corrected from initial
+    I2C2 PB11 selection in P4), Keil HAL source entry,
     CMake test registration. CubeIDE discovers HAL sources from the linked
     `Platform/.../HAL` source entry; no `.cproject` edit needed for the HAL
     source. `main.c` untouched.
@@ -453,44 +461,91 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 - **Entry criteria:** P3 backend/BSP builds and host tests pass; maintainer
   wiring available.
 - **Work breakdown:**
-  - [ ] Add `Tests/Integration/NUCLEO_F446RE/test_i2c.c` using BSP I2C1 PB8/PB9
-        as HAL master and a small I2C2 PB10/PB11 slave on the same board
+  - [x] Add `Tests/Integration/NUCLEO_F446RE/test_i2c.c` using BSP I2C1 PB8/PB9
+        as HAL master and a small I2C3 PA8/PC9 slave on the same board
         (existing driver slave/IRQ path) with address e.g. 0x3C; verify:
         write transaction, read transaction, repeated-start `write_read`
         register readback, NACK/nonexistent-address error mapping, a forced
         timeout/abort + `HAL_I2C_Configure` recovery, and bus-free/idle state;
         LD2 PASS/FAIL pattern (restore/use PA5 safely, no SPI conflict) and
         honest register/bus evidence.
-  - [ ] Update `Tests/Integration/NUCLEO_F446RE/README.md` with I2C wiring:
-        CN10 pin 3 (PB8 SCL) <-> pin 25 (PB10 SCL), CN10 pin 5 (PB9 SDA) <->
-        pin 18 (PB11 SDA), common GND, 2x 4.7 kOhm pull-ups to 3.3 V; note
-        only one I2C pin set active and PB8/PB9 Arduino routing solder
-        bridges where relevant.
-  - [ ] Update `.cproject`/`.uvprojx` via `Tools/build/select_active_source.py`
+  - [x] Update `Tests/Integration/NUCLEO_F446RE/README.md` with I2C wiring:
+        CN10 pin 3 (PB8 SCL) <-> pin 23 (PA8 SCL), CN10 pin 5 (PB9 SDA) <->
+        pin 1 (PC9 SDA), 2x 4.7 kOhm pull-ups to 3.3 V; note I2C2 is unusable
+        (PB11 not bonded, CN10 pin 18 NC/VCAP_1) and PB8/PB9 Arduino routing
+        solder bridges where relevant.
+  - [x] Update `.cproject`/`.uvprojx` via `Tools/build/select_active_source.py`
         or explicit wrapper edits so default main excludes `test_i2c.c` and
         tool can switch to test; verify XML validity.
-  - [ ] Run hardware target test on connected NUCLEO-F446RE once maintainer
+  - [x] Run hardware target test on connected NUCLEO-F446RE once maintainer
         confirms wiring; flash validated `.hex` with `Tools/hw/target.py
         flash ... --confirm`; capture LD2/register/timing evidence. If wiring
         or board is unavailable, record the blocker honestly and do not claim
         hardware pass; route through maintainer.
-  - [ ] Add D-047 to `Documents/Architecture/05-architectural-decisions.md`
+  - [x] Add D-047 to `Documents/Architecture/05-architectural-decisions.md`
         covering contract API, scope/deferrals, clock mapping, driver seam,
         timeout/abort/reconfigure covenant, BSP wiring, target bench, and
         consistency with D-045/D-046; update any affected architecture/README
         docs if needed; run `check_docs.py`.
-  - [ ] Run two-run CubeIDE/Keil builds on the final tree, capture checksum
+  - [x] Run two-run CubeIDE/Keil builds on the final tree, capture checksum
         trailers, update plan evidence.
 - **Deliverables:** Target test, README, D-047, wrapper updates, hardware
   evidence, final checksums.
-- **Evidence/verification:** Host CTest; target test build/flash/log/register
-  captures; LD2 observation; `checksum-compare.txt` and checksums; docs check.
+- **Evidence/verification:**
+  - P4 code/tests commit `863ce5f` (`feat(platform): add I2C target
+    integration test and BSP I2C3 mapping`).
+  - Target bench correction: the initial I2C2 PB10/PB11 bench failed on
+    hardware because PB11 is not bonded on STM32F446RE LQFP64; UM1724 Rev 17
+    Table 29 and the package pinout were rechecked and the BSP/test/README/
+    D-047 were updated to I2C3 PA8/PC9 (CN10 pin 23/1). Maintainer rewired SCL
+    CN10 pin 3 <-> pin 23 and SDA CN10 pin 5 <-> pin 1 with 2x 4.7 kOhm
+    pull-ups to 3.3 V.
+  - Target test debug findings fixed in `test_i2c.c`: preflight now configures
+    all four lines as input pull-ups and waits 2 ms before sampling idle-high;
+    the I2C3 slave callback closes write framing on master NACK/AF (STOPF is
+    not set after a NACK) and transfer checks allow one TXE prefetch byte past
+    the final NACK; NACK recovery uses a repeated-START register read of
+    pointer 0 so the expected `0x10` value is deterministic.
+  - Target test builds (active `test_i2c.c` via
+    `python Tools/build/select_active_source.py test_i2c`): CubeIDE
+    `0 errors, 0 warnings`, final artifact `NUCLEO_F446RE_26121700_7B7E.hex`
+    (`AB7B` elf); Keil `0 errors, 0 warnings`, final artifact
+    `NUCLEO_F446RE_26121700_3000.hex` (`8A0E` axf).
+  - Hardware evidence (NUCLEO-F446RE, ST-LINK `066FFF484978525067023831`,
+    FW V2J48M35, device STM32F446xx, VDD ~3.25 V):
+    - `python Tools/hw/target.py flash
+      Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_7B7E.hex
+      --confirm` -> `Download verified successfully`, `Flash result: SUCCESS`;
+      `python Tools/hw/target.py blink` -> `Observed half-period intervals
+      (ms): 468.5, 477.0, 492.0`, `Blink result: PASS` (PASS window
+      350-650 ms).
+    - `python Tools/hw/target.py flash
+      Projects/NUCLEO_F446RE/Keil/Output/NUCLEO_F446RE_26121700_3000.hex
+      --confirm` -> `Download verified successfully`, `Flash result:
+      SUCCESS`; `python Tools/hw/target.py blink` -> intervals `(ms): 546.5,
+      484.5, 469.0`, `Blink result: PASS`.
+    - Post-run read-only register capture: I2C1 CR1 `0x00000401`
+      (PE+ACK configured), SR1 `0x00000000`, SR2 `0x00000000` (idle, bus not
+      busy); I2C3 stopped/reset by test cleanup.
+  - Source selection restored: `python Tools/build/select_active_source.py
+    --main` -> active `Projects/NUCLEO_F446RE/Src/main.c`; `.cproject` keeps
+    `test_i2c.c` in the default exclusion list (like the other integration
+    tests); Keil `.uvprojx` returned to its default main-only list.
+  - `python Tools/standards/check_c_style.py --fix` and
+    `check_c_naming.py`: 115 files, 0 violations; `python
+    Tools/check_docs.py`: 68 Markdown files / 540 links, 0 broken, 0
+    plan-policy violations.
+  - Final product two-run builds (`--product NUCLEO_F446RE --toolchain all
+    --runs 2`, active `Src/main.c`): CubeIDE and Keil both `0 errors, 0
+    warnings`; run 2 `CHECKSUM MATCH (content)` in both `Output/` manifests;
+    CubeIDE `NUCLEO_F446RE_26121700_7E48.hex` / `82A2` elf; Keil
+    `NUCLEO_F446RE_26121700_0033.hex` / `6879` axf.
 - **Exit criteria:** Target test compiles, runs on hardware with documented
   PASS evidence (or explicit recorded blocker with owner/next action), docs
   check clean, maintained builds reproducible.
 - **Rollback:** Revert phase commits/target test; hardware wiring is
   maintainer-owned; no persistent board changes beyond flashed test image.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P5 — Review, audit, cleanup, pre-merge verification, merge
 
@@ -550,7 +605,7 @@ planned unless recorded by the maintainer.
 
 - **Deliverables:** `Framework/Inc/hal/hal_i2c.h`; fake/unit/contract tests;
   STM32F446RE I2C driver primitives + host tests + README; STM32F4 I2C HAL
-  backend + stub tests; NUCLEO-F446RE BSP I2C1/I2C2 mapping; target
+  backend + stub tests; NUCLEO-F446RE BSP I2C1/I2C3 mapping; target
   integration test + README; D-047; build wrapper updates; review/audit/CI/merge
   evidence; authorized tags.
 - **Acceptance criteria:**
@@ -571,9 +626,10 @@ planned unless recorded by the maintainer.
      one-byte/last-two-byte receive sequencing, marks unconfigured after
      timeout/error and supports recovery via `HAL_I2C_Configure`; stub tests
      cover mapping/rollback/timeouts/NACK/OVR/BUSY/partial counts/isolation.
-  5. BSP exposes I2C1 PB8/PB9 AF4 and I2C2 PB10/PB11 AF4 pin/instance
-     identities matching UM1724; build project lists updated so both toolchains
-     compile the new platform source.
+  5. BSP exposes I2C1 PB8/PB9 AF4 (CN10 3/5) and I2C3 PA8/PC9 AF4 (CN10 23/1)
+     pin/instance identities matching UM1724 and STM32F446RE LQFP64 bonding
+     (no unusable I2C2 PB11 mapping); build project lists updated so both
+     toolchains compile the new platform source.
   6. Target integration test builds/flashes/runs on NUCLEO-F446RE with the
      documented wiring and captures real evidence for write, read, write_read,
      NACK/error, timeout/reconfigure, and LD2 status; if hardware unavailable,
@@ -608,10 +664,12 @@ planned unless recorded by the maintainer.
     registers with `python Tools/hw/target.py ...`.
   - `git ls-files | grep -E '\.(o|elf|hex|axf|map)$'` -> empty; `git diff
     --check`.
-- **Hardware verification method:** Maintainer wires CN10 pins 3↔25 (SCL),
-  5↔18 (SDA), common GND, 2x 4.7k pull-ups to 3.3 V; flash target test; observe
-  LD2 PASS pattern and capture UART/debug/register/log evidence where
-  available; record exact commands and outputs; stop on probe/target failure.
+- **Hardware verification method:** Maintainer wires CN10 pins 3 (PB8) ↔ 23
+  (PA8) for SCL and pins 5 (PB9) ↔ 1 (PC9) for SDA, 2x 4.7k pull-ups to 3.3 V
+  (common board ground; never connect CN10 pin 18 = NC/VCAP_1 or old pin
+  25 = PB10); flash target test; observe LD2 PASS pattern and capture
+  register/read-only SWD evidence; record exact commands and outputs; stop on
+  probe/target failure.
 - **Documentation/link checks:** `python Tools/check_docs.py` after D-047/
   README/plan edits.
 - **Artifacts:** Generated `Debug/`/`Output/` remain ignored; no binaries

@@ -168,3 +168,51 @@ STM32F4_SPI_Instance_t BSP_NUCLEO_F446RE_SPI1_Instance(void)
 {
 	return STM32F4_SPI_INSTANCE_SPI1;
 }
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C1_SCL_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_I2C1_SCL_PORT,
+				 BSP_NUCLEO_F446RE_I2C1_SCL_PIN };
+	return pin;
+}
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C1_SDA_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_I2C1_SDA_PORT,
+				 BSP_NUCLEO_F446RE_I2C1_SDA_PIN };
+	return pin;
+}
+
+uint8_t BSP_NUCLEO_F446RE_I2C1_AlternateFunction(void)
+{
+	return BSP_NUCLEO_F446RE_I2C1_AF;
+}
+
+STM32F4_I2C_Instance_t BSP_NUCLEO_F446RE_I2C1_Instance(void)
+{
+	return STM32F4_I2C_INSTANCE_I2C1;
+}
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C2_SCL_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_I2C2_SCL_PORT,
+				 BSP_NUCLEO_F446RE_I2C2_SCL_PIN };
+	return pin;
+}
+
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C2_SDA_Pin(void)
+{
+	HAL_GPIO_Pin_t pin = { BSP_NUCLEO_F446RE_I2C2_SDA_PORT,
+				 BSP_NUCLEO_F446RE_I2C2_SDA_PIN };
+	return pin;
+}
+
+uint8_t BSP_NUCLEO_F446RE_I2C2_AlternateFunction(void)
+{
+	return BSP_NUCLEO_F446RE_I2C2_AF;
+}
+
+STM32F4_I2C_Instance_t BSP_NUCLEO_F446RE_I2C2_Instance(void)
+{
+	return STM32F4_I2C_INSTANCE_I2C2;
+}

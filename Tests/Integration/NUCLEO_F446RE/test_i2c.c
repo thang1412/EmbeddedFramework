@@ -297,7 +297,7 @@ static bool test_i2c_configure_lines(TestI2cContext_t *ctx)
 	HAL_GPIO_Config_t input_config =
 	{
 		.mode = HAL_GPIO_MODE_INPUT,
-		.pull = HAL_GPIO_PULL_UP,
+		.pull = HAL_GPIO_PULL_NONE,
 		.speed = HAL_GPIO_SPEED_LOW,
 		.output_type = HAL_GPIO_OUTPUT_TYPE_PUSH_PULL,
 		.alternate_function = 0U,
@@ -332,7 +332,7 @@ static bool test_i2c_configure_lines(TestI2cContext_t *ctx)
 		return false;
 	}
 
-	/* Let the internal pull-ups settle before sampling the released bus. */
+	/* Release the lines to the external pull-ups and let them settle. */
 	SysTick_DelayMs(TEST_I2C_SETTLE_MS);
 
 	if (!test_i2c_require_pin_high(&ctx->gpiob_handle,
@@ -770,7 +770,7 @@ int main(void)
 	}
 	if (!test_i2c_bind_gpio(&ctx))
 	{
-		return 0;
+		passed = false;
 	}
 	if (passed && !test_i2c_configure_lines(&ctx))
 	{

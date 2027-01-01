@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_m5b-uart`
 - **Task:** Deliver the M5-B portable UART HAL contract, STM32F446RE backend, BSP wiring, and host/target verification on top of the M5-A timebase.
-- **Status:** Review
+- **Status:** Audit
 - **Owner:** maintainer
 - **Task branch:** `feature/m5b-uart`
 - **Stable trunk:** `master` (task branch starts from `c389e6d`)
@@ -391,6 +391,14 @@ The STM32F4 implementation uses the existing USART driver.
     "Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_4070.hex"
     --confirm` -> `Flash result: SUCCESS (programmer exit code 0; verification
     requested)` / `Download verified successfully`.
+  - Independent-review fixes were re-verified on hardware: rebuilt test_uart
+    CubeIDE `NUCLEO_F446RE_26121700_7A4F.hex` / `_C6D0.elf` and Keil
+    `NUCLEO_F446RE_26121700_493E.hex` / `_24BE.axf` (0/0); flashed `7A4F.hex`
+    with verify OK; host output repeated `PROMPT_CAPTURED=NUCLEO-F446RE UART
+    HAL READY`, `ACK_CAPTURED=NUCLEO-F446RE UART HAL READY<CR><LF>GO<CR><LF>`,
+    `SENT_ASCII=NUCLEO-UART-ECHO`, `ECHO_ASCII=NUCLEO-UART-ECHO`,
+    `ECHO_HEX=4E 55 43 4C 45 4F 2D 55 41 52 54 2D 45 43 48 4F`,
+    `HOST_UART_CHECK=PASS`; `CR1=0x0000200C`, `BRR=0x0000016C` unchanged.
   - Host peer (Windows PowerShell `.NET SerialPort`, temporary script outside
     the repo) on COM3 115200 8N1: captured `PROMPT_CAPTURED=NUCLEO-F446RE UART
     HAL READY`, `ACK_CAPTURED=NUCLEO-F446RE UART HAL READY<CR><LF>GO<CR><LF>`,
@@ -404,8 +412,9 @@ The STM32F4 implementation uses the existing USART driver.
     toggles at ~0.45-0.68 s sample intervals consistent with 500 ms on/off,
     distinct from the 100 ms FAIL pattern.
   - Main target restored with `select_active_source.py --main`; final two-run
-    builds matched: CubeIDE `7E48` hex / `05CB` elf, Keil `0B45` hex / `2399`
-    axf, both `CHECKSUM MATCH (content)`, 0 errors/0 warnings.
+    builds matched: CubeIDE `7E48` hex / `05CB` elf, Keil `0B45` hex / `16AB`
+    axf (after review fixes; earlier `2399` axf before), both `CHECKSUM MATCH
+    (content)`, 0 errors/0 warnings.
   - `python Tools/check_docs.py`: 68 files, 532 links, 0 broken/plan-policy
     violations; style 95 files 0 violations; naming test OK; all Python tool
     test scripts OK (build_project, checksum_trailer, select_active_source,
@@ -423,14 +432,15 @@ The STM32F4 implementation uses the existing USART driver.
   exact HEAD, then merge with maintainer authorization.
 - **Entry criteria:** P4 complete; implementation checkboxes complete.
 - **Work breakdown:**
-  - [ ] Prefer independent reviewer; otherwise perform a separate solo
+  - [x] Prefer independent reviewer; otherwise perform a separate solo
         self-review pass and label it "solo self-review" (never independent).
         Focus: layer/dependency rules, status/timeout/partial-count semantics,
         task/ISR context, ownership/rollback, driver changes, BSP, tests,
-        docs, build wrappers.
-  - [ ] Resolve or explicitly accept review findings with maintainer; rerun
+        docs, build wrappers. Independent review completed on HEAD `8e96122`
+        with verdict APPROVE WITH FIXES; all findings resolved in `17e5844`.
+  - [x] Resolve or explicitly accept review findings with maintainer; rerun
         affected checks after fixes.
-  - [ ] Audit every acceptance criterion in section 6 with captured evidence;
+  - [x] Audit every acceptance criterion in section 6 with captured evidence;
         record `PASS`/`FAIL` and evidence pointers in this plan (before
         cleanup).
   - [ ] Promote final durable decisions/docs; delete only this task's plan
@@ -606,7 +616,7 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
 | D-045b | M5-B API surface | Synchronous `init`, `configure`, `write`, `read` with explicit `timeout_ms` and required `transferred`/`received` output; no async/IT/DMA callbacks yet | Include async callback API now |
 | D-045c | Timeout time source + driver primitives | Add platform-private active-TIM5 millisecond getter owned by provider; add minimal non-blocking driver frame/flag primitives after review; HAL backend computes wrap-safe deadlines (finite timeout requires active timebase) | Reuse driver fixed-loop blocking functions (not compliant) or couple HAL to IT ISR routing |
 | D-045d | Target verification/BSP | BSP adds USART2 VCP (PA2/PA3 AF7) and USART1 pin identities; target test uses USART2 VCP COM3 with host serial peer and LD2 PASS/FAIL | USART1 external adapter only |
-| D-045e | M5-B configuration scope | Support 8 data bits with none/even/odd parity and 1/2 stop bits (and 9-bit no-parity if backend mapping goes through driver; reject unsupported combinations explicitly); defer 0.5/1.5 stop, LIN/SmartCard/IrDA/multiprocessor/DMA/IT | Broader full-feature wrapper in M5-B |
+| D-045e | M5-B configuration scope | Support 8 data bits with none/even/odd parity and 1/2 stop bits (reject unsupported values/combinations explicitly); defer 9-bit, 0.5/1.5 stop, LIN/SmartCard/IrDA/multiprocessor/DMA/IT | Broader full-feature wrapper in M5-B |
 
 Approval of this plan's P0 decisions is required before P1 implementation.
 After approval, record the durable decision in
@@ -628,7 +638,70 @@ any affected architecture/standard docs).
 
 ## 10. Audit record
 
-- **Audit status:** PENDING
-- **Reviewer:** not yet assigned
-- **Findings:** none recorded yet
-- **Acceptance criteria evidence:** to be filled in P5
+- **Audit status:** PASS
+- **Reviewer:** independent reviewer agent (`a767dbc0b414630e1`), fresh context,
+  reviewed `master..feature/m5b-uart` at HEAD `8e96122`; verdict APPROVE WITH
+  FIXES, no functional blocker. Author is not the reviewer.
+- **Findings and disposition (all fixed in `17e5844`):**
+  1. **Important — configure failure-state contract inconsistent:** invalid
+     config left old config active while unrepresentable baud disabled the
+     peripheral; BUSY status omitted from docs. Fixed by pre-validating baud
+     representability (`USART_ComputeBRR` against read-back PCLK) before
+     hardware mutation, keeping previous config active for all pre-apply
+     failures, documenting BUSY and apply-stage rollback, and adding host
+     tests for invalid/unrepresentable/busy configure after a successful
+     configure.
+  2. **Important — `USART_TryReadFrame` overwrote `data` on error despite
+     header promise:** fixed to unpack into a local frame buffer and copy to
+     caller `data` only on success; updated driver README.
+  3. **Nit — duplicate `@retval FW_STATUS_ERROR` in `HAL_UART_Read`:** merged
+     into one accurate retval.
+  4. **Nit — `USART_GetFlagStatus` multi-flag semantics wording:** corrected
+     to state shared primitive returns FLAG_SET when any selected bit is set.
+  5. **Nit — 32-bit host wrap in huge-length host tests:** guarded with
+     `#if SIZE_MAX > 0xFFFFFFFFUL`.
+  6. **Nit — PR-09 contract-suite binding:** STM32 backend conformance uses
+     equivalent stub-driven platform tests plus target integration; durable
+     rationale recorded in D-045 consequences (shared-suite backend binding
+     deferred until host-compilable driver seams exist).
+  7. **Nit — plan hygiene:** D-045e scope wording aligned to approved 8-data-
+     bit-only scope; cleanup commit deletes this plan directory and resets
+     `plans/README.md` active-plan entry to `_none_`.
+- **Post-fix local verification:** `cmake --preset host`/build/`ctest --preset
+  host --output-on-failure` 16/16 passed; `check_c_style.py --fix` 95 files 0
+  violations; `check_docs.py` 68 files/532 links clean; naming test 14 tests
+  OK; all 9 Python tool test scripts OK; CubeIDE and Keil two-run builds 0
+  errors/0 warnings with `CHECKSUM MATCH (content)` (`7E48` hex/`05CB` elf;
+  `0B45` hex/`16AB` axf); target test built both toolchains and hardware VCP
+  handshake/echo passed again on final code (evidence in P4).
+- **Acceptance criteria evidence (section 6):**
+  1. Framework-only UART contract, Common includes, dispatch validation: P1
+     `688c120`, `test_hal_uart`/`test_hal_uart_contract` 16/16 CTest, naming
+     and include boundary checks.
+  2. Task/ISR/non-reentrant/blocking docs: `hal_uart.h` ops and dispatch
+     docs; D-045; backend busy acquire/release tests.
+  3. `timeout_ms` 0/forever/finite wrap-safe and inactive timebase error:
+     `test_stm32f4_hal_uart` timeout tests (0/partial/TC/finite/forever/
+     inactive timebase), `test_uart.c` hardware 0/20 ms checks.
+  4. Partial counts and unchanged outputs: unit/contract tests, backend stub
+     tests, host/hardware timeout evidence.
+  5. Backend validation/serialization/rollback/preconditions: `17e5844`
+     prevalidation + tests; P4 hardware CR1/BRR evidence.
+  6. Driver minimal primitives/test coverage/Docs/TIM5 coexistence: P2
+     `535b012`, `17e5844`, driver README, provider helper tests.
+  7. BSP USART2/1 pins no register access: `bsp_nucleo_f446re.{h,c}` P3,
+     target test PA2/PA3 AF7 usage.
+  8. Host CTest, style, naming, docs, Python, layer checks: all listed in
+     post-fix verification above; additional Python tool test outputs OK.
+  9. Both toolchains 0 errors/0 warnings and two-run checksum match: evidence
+     above and P3/P4 builds.
+  10. Real NUCLEO-F446RE USART2 VCP banner/echo/timeout/PASS evidence: P4
+      hardware evidence (4070 and final 7A4F flashes), host log, CR1/BRR,
+      LD2 PA5 sample pattern.
+  11. Review/audit/cleanup/pre-merge/merge: review and audit PASS recorded
+      here; cleanup commit, local + remote CI on exact cleanup HEAD, and merge
+      authorization/result recorded in the merge commit/final report because
+      this plan is deleted in the cleanup commit before the pre-merge gate.
+- **Open/blocking items:** none for implementation; plan cleanup and
+  BR-20/TL-08 exact-HEAD local + remote verification remain before merge and
+  are performed after this audit entry is committed.

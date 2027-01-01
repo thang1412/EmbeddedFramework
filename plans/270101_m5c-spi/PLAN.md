@@ -183,7 +183,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | In progress |
+| P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | Done |
 | P1 | Portable HAL SPI contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Planned |
 | P2 | SPI driver review/primitives + non-blocking init decision | Driver/provider host tests and style pass | Planned |
 | P3 | STM32F4 SPI HAL backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Planned |
@@ -201,21 +201,33 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   - [x] Create branch `feature/m5c-spi` from `master` and write this plan.
   - [x] Read rules, standards, architecture, roadmap, driver, HAL/BSP, tests.
   - [x] Record findings/constraints in section 3.
-  - [ ] Obtain maintainer approval for decisions D-046a..d (contract/API,
+  - [x] Obtain maintainer approval for decisions D-046a..d (contract/API,
         configuration scope, driver/timeout seam, BSP/target loopback).
-  - [ ] Record BR-19 unchanged baseline build result and checksums in both
+        Maintainer approved all recommended options on 2027-01-01:
+        `HAL_SPI` sync full-duplex `init/configure/transfer`; focused
+        master-only 8-bit MSB-first full-duplex with software NSS and
+        `clock_hz`; platform-private active TIM5 helper + non-blocking driver
+        primitives/non-blocking configure entry; SPI2 PB13/PB14/PB15 AF5 +
+        PB12 software CS BSP with PB14↔PB15 loopback jumper target test.
+  - [x] Record BR-19 unchanged baseline build result and checksums in both
         toolchains.
-  - [ ] Commit this plan as the first commit of the task branch.
+  - [x] Commit this plan as the first commit of the task branch (`fe44820`).
 - **Deliverables:** this plan, decision approval record, baseline logs and
   checksums.
-- **Evidence/verification:** `git status`, plan commit hash, baseline build
-  logs, `Output/checksum-compare.txt` paths, exact baseline checksum/artifact
-  names.
+- **Evidence/verification:**
+  - Plan commit: `fe44820` (`docs(plans): start M5-C SPI HAL task plan`).
+  - Baseline on clean `fe44820`: `Tools\build\build_project.bat --product
+    NUCLEO_F446RE --toolchain all --runs 1 --require-clean` with fresh
+    CubeIDE workspace; CubeIDE 0 errors/0 warnings, `CHECKSUM MATCH (content)`
+    `7E48` hex/`05CB` elf; Keil 0 errors/0 warnings, `CHECKSUM MATCH
+    (content)` `0B45` hex/`16AB` axf.
+  - `python Tools/check_docs.py`: 68 Markdown files, 532 relative links,
+    0 broken/0 plan-policy violations.
 - **Exit criteria:** approvals recorded; baseline succeeds (or blocker
   recorded and edits do not start); plan committed before implementation.
 - **Rollback:** if baseline fails or approval is withheld, stop before editing
   code; keep branch/plan and report blocker.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — Portable HAL SPI contract, fake, unit/contract tests
 

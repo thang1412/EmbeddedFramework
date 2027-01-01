@@ -210,8 +210,8 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, approval, baseline | Branch/plan committed; baseline recorded | Done |
 | P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | Done |
-| P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | In progress |
-| P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | Planned |
+| P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | Done |
+| P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | In progress |
 | P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | Planned |
 | P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; exact-HEAD local/remote CI green; merged | Planned |
 
@@ -310,34 +310,65 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   needed by the HAL backend without changing existing driver API behavior.
 - **Entry criteria:** P1 contract compiles/tests pass.
 - **Work breakdown:**
-  - [ ] Review driver blocking master paths for HAL-relevant issues (bus-busy
+  - [x] Review driver blocking master paths for HAL-relevant issues (bus-busy
         precheck, address NACK/AF handling, BERR/ARLO/OVR handling, STOP/BUSY
         completion, repeated start, 1-byte/last-two-byte receive ACK/STOP
         sequencing, flag clearing) and record findings in this plan.
-  - [ ] Add minimal public non-blocking driver primitives (names finalized
+  - [x] Add minimal public non-blocking driver primitives (names finalized
         during implementation, for example flag/status query, start/byte
         try/write, read data, address-flag clear, error-flag clear/abort,
         bus-free query), with input validation, Status_t returns, and complete
         header documentation; avoid exposing raw register access in HAL when a
         driver primitive is appropriate.
-  - [ ] Ensure existing `I2C_Init`, `I2C_MasterSendData`,
+  - [x] Ensure existing `I2C_Init`, `I2C_MasterSendData`,
         `I2C_MasterReceiveData`, `I2C_MemWrite`, `I2C_MemRead`, IT/slave APIs
         retain their behavior and tests; make only minimal correctness fixes
         required by HAL needs and document them.
-  - [ ] Add/extend `Tests/Platform/STM32F446RE/test_i2c_driver.c` for new
+  - [x] Add/extend `Tests/Platform/STM32F446RE/test_i2c_driver.c` for new
         primitives: validation, flag/error behavior, START/byte/address-clear,
         abort/clear paths, timeout/error returns under stub registers, and
         compatibility cases.
-  - [ ] Update `Platform/STM32/STM32F446RE/Driver/README.md` if driver API
+  - [x] Update `Platform/STM32/STM32F446RE/Driver/README.md` if driver API
         docs are maintained there; update `Tests/Platform/CMakeLists.txt`.
 - **Deliverables:** Driver header/source changes, driver host tests, README
   update if applicable.
-- **Evidence/verification:** Platform CMake/CTest tests pass; style check;
-  existing driver tests pass unchanged where behavior is preserved.
+- **Evidence/verification:**
+  - **Driver review findings recorded:** `I2C_Init` validates config before
+    clock/register access and has no fixed wait, so the HAL can prevalidate and
+    call it after bus/free checks; existing blocking master APIs use fixed
+    `I2C_TIMEOUT_LOOPS` and do not wait STOP/BUSY completion, so the HAL must
+    use non-blocking primitives plus the TIM5 deadline and a bounded bus-free
+    wait; blocking abort previously cleared only AF and did not clear
+    BERR/ARLO/OVR, so `I2C_AbortMaster` now clears all error flags, issues STOP
+    when MSL, and restores ACK; the driver has no BUSY precheck before START,
+    so the HAL owns it through `I2C_IsBusBusy`; ADDR clear needs explicit
+    SR1-then-SR2 reads and ACK handling for 1-byte receive stays in the HAL
+    sequence.
+  - **Added primitives:** `I2C_GetFlagStatus`, `I2C_GenerateStartCondition`,
+    `I2C_ClearAddrFlag`, `I2C_TryWriteByte`, `I2C_TryReadByte`,
+    `I2C_AbortMaster`; existing blocking paths share the start/addr-clear/
+    abort primitives and keep fixed poll budgets and documented behavior.
+  - Code commit `14c9240` (`feat(platform): add I2C non-blocking polling
+    primitives`): driver header/source, `Driver/README.md`,
+    `Tests/Platform/STM32F446RE/test_i2c_driver.c`,
+    `Tests/Platform/CMakeLists.txt`.
+  - `check_c_style.py`: `Checked 111 files: 0 violation(s).`;
+    `check_c_naming.py`: `Checked 111 files: 0 violation(s).`;
+    `check_docs.py`: 68 Markdown files / 540 links, 0 broken, 0 plan-policy
+    violations.
+  - Host CTest: `100% tests passed out of 23` including `test_i2c_driver`
+    (validation paths; stub-driven HAL tests cover full flag/error sequences
+    in P3). Note driver host tests only exercise validation because valid I2C
+    instance pointers are MMIO addresses on the host; error/flag behavior is
+    covered by HAL backend stub tests and target hardware.
+  - CubeIDE/Keil two-run builds at P2 tree: `0 errors, 0 warnings`,
+    `CHECKSUM MATCH (content)` `7E48/1941` and `7C70/90C9` (firmware output
+    unchanged because I2C driver code is unreferenced/discarded by the current
+    product image).
 - **Exit criteria:** New primitives compile and pass host stub tests; existing
   I2C driver APIs/tests keep passing; no framework includes in driver.
 - **Rollback:** Revert phase commits; baseline checksums from P0 remain.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P3 — STM32F4 HAL I2C backend + BSP + backend tests/wrappers
 

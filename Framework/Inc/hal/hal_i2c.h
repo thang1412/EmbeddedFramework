@@ -95,15 +95,18 @@ typedef struct HAL_I2C_Handle_t HAL_I2C_Handle_t;
  *   configurations return FW_STATUS_INVALID_PARAM or
  *   FW_STATUS_NOT_SUPPORTED. Pre-apply validation failures (invalid or
  *   unsupported configuration, unrepresentable or too-low clock, a busy
- *   handle, or a busy bus) leave any previous successful configuration active
- *   and untouched. An apply-stage failure disables the peripheral and leaves
- *   it unconfigured and safe to reconfigure.
+ *   handle, or a busy bus) leave the current configuration state unchanged: a
+ *   previously active configuration stays active and untouched, while an
+ *   unconfigured instance stays unconfigured. An apply-stage failure disables
+ *   the peripheral and leaves it unconfigured and safe to reconfigure.
  *
  * write:
  *   Task context only; blocking up to timeout_ms. Generates START, sends the
  *   7-bit slave address with the write bit, transmits length bytes from data,
- *   generates STOP, and waits for transaction completion. length == 0 succeeds
- *   with *transferred == 0 and does not touch the bus (data may be NULL). On
+ *   generates STOP, and waits for transaction completion. length == 0 still
+ *   requires an initialized, configured, non-busy handle, performs no bus
+ *   access or timeout wait, and succeeds with *transferred == 0 (data may be
+ *   NULL). On
  *   FW_STATUS_OK, *transferred == length. On FW_STATUS_TIMEOUT, *transferred
  *   holds the number of bytes accepted into the transmit path (possibly 0 or
  *   all length bytes if only final STOP completion was not confirmed); callers
@@ -115,8 +118,9 @@ typedef struct HAL_I2C_Handle_t HAL_I2C_Handle_t;
  *   Task context only; blocking up to timeout_ms. Generates START, sends the
  *   7-bit slave address with the read bit, receives capacity bytes into data
  *   (NACK and STOP on the final byte), and waits for transaction completion.
- *   capacity == 0 succeeds with *received == 0 and does not touch the bus (data
- *   may be NULL). On FW_STATUS_OK, *received == capacity. On
+ *   capacity == 0 still requires an initialized, configured, non-busy handle,
+ *   performs no bus access or timeout wait, and succeeds with *received == 0
+ *   (data may be NULL). On FW_STATUS_OK, *received == capacity. On
  *   FW_STATUS_TIMEOUT, *received holds the number of bytes stored (possibly
  *   0); callers must discard partial data on timeout. On other errors,
  *   *received is left unchanged and data buffer contents are unspecified. A
@@ -231,12 +235,14 @@ static inline FW_Status_t HAL_I2C_Init(HAL_I2C_Handle_t *handle)
  * @return FW_STATUS_OK on success.
  * @retval FW_STATUS_INVALID_PARAM if @p handle, its ops table, or @p config is
  *         NULL, or the configuration contains an invalid/unrepresentable value;
- *         any previous configuration stays active.
+ *         the current configuration state stays unchanged.
  * @retval FW_STATUS_NOT_SUPPORTED if the configure op is NULL or the backend
- *         does not support the requested configuration; any previous
- *         configuration stays active.
- * @retval FW_STATUS_BUSY if a transfer is in progress or the bus is busy; any
- *         previous configuration stays active.
+ *         does not support the requested configuration; the current
+ *         configuration state stays unchanged.
+ * @retval FW_STATUS_BUSY if a transfer is in progress or the bus is busy; the
+ *         current configuration state stays unchanged (a previously active
+ *         configuration stays active; an unconfigured instance stays
+ *         unconfigured).
  * @retval FW_STATUS_ERROR if the instance is not initialized. If applying an
  *         otherwise valid configuration fails, the peripheral is left disabled
  *         and unconfigured, safe to reconfigure.

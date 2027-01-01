@@ -132,6 +132,9 @@ Rule references map to
 | D-042 | Execution model and initialization lifecycle                              | Accepted | 2026-12-31 |
 | D-043 | Build platform configuration and capability validation                    | Accepted | 2026-12-31 |
 | D-044 | Production rules and conformance test tiers                               | Accepted | 2026-12-31 |
+| D-045 | Portable UART HAL contract and synchronous timeout model                  | Accepted | 2027-01-01 |
+| D-046 | Portable SPI HAL contract and synchronous full-duplex model               | Accepted | 2027-01-01 |
+| D-047 | Portable I2C HAL contract and synchronous master polling model            | Accepted | 2027-01-01 |
 
 ## D-001 — Layered, portable architecture
 
@@ -2087,9 +2090,11 @@ External 4.7 kOhm pull-ups are required.
   `I2C_ValidateConfig`, `I2C_GetFlagStatus`, `I2C_GenerateStartCondition`,
   `I2C_ClearAddrFlag`, `I2C_SendAddress`, `I2C_TryWriteByte`,
   `I2C_TryReadByte`, and `I2C_AbortMaster`. Existing blocking/IT/slave APIs and
-  fixed `I2C_TIMEOUT_LOOPS` budgets remain compatible; blocking failure paths
-  share the enhanced abort (clears BERR/ARLO/AF/OVR/TIMEOUT, issues STOP when
-  MSL, restores ACK). The HAL backend owns bus-busy prechecks, ACK enable
+  fixed `I2C_TIMEOUT_LOOPS` budgets remain compatible; blocking timeout and
+  bus-error failure paths share the enhanced abort (clears
+  BERR/ARLO/AF/OVR/TIMEOUT, issues STOP when MSL, restores ACK), while the
+  blocking address-NACK path keeps its existing AF-clear plus STOP sequence.
+  The HAL backend owns bus-busy prechecks, ACK enable
   after PE (hardware clears ACK when PE=0), EV6 single-byte and EV7_1
   multi-byte receive NACK/STOP sequencing, repeated START, and bounded
   bus-free completion wait.
@@ -2116,6 +2121,13 @@ External 4.7 kOhm pull-ups are required.
   the forced-timeout step intentionally stretches SCL until the master
   deadline expires, then resets I2C3 to release the bus. No other device may
   hold these pins during the test.
+- The EV7/EV7_1 receive path does not mask interrupts between observing RXNE
+  for the penultimate byte and programming ACK=0/STOP; callers must bound
+  interrupt latency within that roughly nine-SCL-period window (same constraint
+  as the imported driver; RM0390 EV7_1 footnote). The test preflight releases
+  lines to the external pull-ups and detects a stuck-low/contended bus, but a
+  floating line can still read high, so external 4.7 kOhm pull-ups must be
+  verified physically or by continuity.
 - Asynchronous I2C, slave mode, 10-bit addressing, SMBus, and device protocol
   layers remain additive future work.
 

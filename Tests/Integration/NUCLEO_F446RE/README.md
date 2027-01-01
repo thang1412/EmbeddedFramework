@@ -223,8 +223,10 @@ Table 29 ST morpho CN10 pinout):
 
 The test initializes the platform clock, SysTick, and TIM5/OS Time timebase,
 binds GPIOA (LD2 + PA8), GPIOB (PB8/PB9), and GPIOC (PC9), preflights all four
-I2C lines high as GPIO input pull-ups (after a 2 ms settle delay), configures
-I2C1/I2C3 pins through the GPIO HAL and BSP identities, starts an
+I2C lines as floating GPIO inputs held high by the external pull-ups (after a
+2 ms settle delay; this detects a stuck-low/contended bus, but a floating line
+can still read high, so verify the 4.7 kOhm pull-ups are physically fitted),
+configures I2C1/I2C3 pins through the GPIO HAL and BSP identities, starts an
 interrupt-driven I2C3 register slave using the imported driver (7-bit address
 `0x3C`), and binds the STM32F4 I2C1 master HAL backend. The slave's first
 written byte selects a register pointer `0..15`; subsequent written bytes

@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan | Status | Scope |
 | ---- | ------ | ----- |
-| _none_ | — | No active plan; the next task creates a dated plan directory. |
+| [270101_m5b-uart](270101_m5b-uart/PLAN.md) | Active | M5-B portable UART HAL contract, STM32F446RE backend, BSP wiring, host/target verification. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

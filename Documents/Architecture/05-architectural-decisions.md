@@ -1961,6 +1961,68 @@ milestone.
 - Asynchronous UART support remains an additive future contract extension
   once interrupt/ISR composition and callback semantics are designed.
 
+## D-046 — Portable SPI HAL contract and synchronous full-duplex model
+
+**Context.** M5-C adds the SPI communication module after M5-A timebase and
+M5-B UART. The STM32F446RE SPI driver has master/slave, full-duplex,
+half-duplex, simplex, 8/16-bit, CRC, TI and IT/DMA APIs, but its blocking
+helpers use fixed `SPI_TIMEOUT_LOOPS` budgets and `SPI_Init` includes a fixed
+BSY drain. A portable contract needs explicit `timeout_ms` without leaking
+STM32 types or hiding driver poll counts, and target data verification must be
+honest about the NUCLEO-F446RE having no on-board SPI peer.
+
+**Decision (maintainer approved 2027-01-01).**
+
+- **Contract identity and API.** `Framework/Inc/hal/hal_spi.h` with
+  `HAL_SPI_*` types, `HAL_SPI_Ops_t`, handle `{ ops, context }` (one per
+  instance), and synchronous `init`, `configure`, `transfer` operations.
+  `transfer` performs a full-duplex byte exchange of `length` frames with
+  `timeout_ms` and required `transferred` output: `tx_data` non-NULL sends
+  those bytes, NULL transmits dummy `0xFF`; `rx_data` non-NULL stores received
+  bytes, NULL discards them (still drained); at least one buffer is non-NULL
+  for non-zero length. On OK all frames and wire completion succeeded; on
+  TIMEOUT `*transferred` holds fully exchanged bytes (possibly all length
+  bytes if only final completion was not confirmed); other errors leave the
+  count unchanged and partial RX data must be discarded.
+- **M5-C configuration scope.** Master-only, 8-bit frames, MSB-first,
+  software-managed NSS (the HAL never toggles chip-select; caller/BSP drives
+  CS GPIO), CPOL/CPHA modes 0-3, and `clock_hz` as the maximum requested SCLK
+  (backend selects the highest supported divider at or below it). Slave mode,
+  16-bit frames, LSB-first, half-duplex/simplex, hardware NSS, CRC, TI, I2S,
+  asynchronous/IT/DMA operations, and device protocol layers are deferred;
+  unsupported values are rejected explicitly. Operations are task-only,
+  non-reentrant, not ISR-safe, not cancelable, and not shared with IT/DMA/CRC/
+  TI driver APIs on the same instance.
+- **Timeout/driver seam.** The STM32F4 HAL backend uses the platform-private
+  active TIM5 helper (`stm32f4_hal_time.h`) and Common wrap-safe deadline
+  helpers; finite timeouts require an initialized timebase and fail
+  `FW_STATUS_ERROR` if unavailable. The SPI driver gains minimal non-blocking
+  flag and try-write/try-read frame primitives plus a non-blocking
+  configuration entry that returns `BUSY` when the bus is busy instead of
+  calling the fixed-budget BSY drain from `SPI_Init`; existing driver APIs
+  remain compatible. Full-duplex polling writes one frame and reads one frame
+  per exchange (reading and discarding even when `rx_data` is NULL) to avoid
+  overrun, and waits for BSY to clear before success per D-031.
+- **BSP and target verification.** NUCLEO-F446RE BSP exposes SPI2 (PB13
+  SCK/PB14 MISO/PB15 MOSI AF5, PB12 software CS) and SPI1 (PA5/PA6/PA7 AF5,
+  with PA5 shared with LD2). Target verification uses SPI2 with an external
+  loopback jumper between PB14 and PB15 (no NUCLEO on-board SPI peer exists);
+  if the jumper is unavailable the data-loopback gate is blocked and not
+  claimed.
+
+**Consequences.**
+
+- Framework stays free of platform/vendor/RTOS includes; SPI contract ships
+  with fake ops, unit tests, and shared contract tests under
+  `Tests/Contract/spi/`.
+- STM32F4 backend conformance is covered by stub-driven platform tests plus
+  target integration in M5-C; binding the shared suite directly to the backend
+  is deferred until host-compilable driver seams exist (same rationale as
+  D-045).
+- Hardware target verification requires one documented loopback jumper or an
+  approved peer; register/timeout checks alone are not reported as data-level
+  loopback proof.
+
 ## Related documents
 
 - [01-system-architecture.md](01-system-architecture.md) — principles, layers,

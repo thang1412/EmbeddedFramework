@@ -395,6 +395,8 @@ Status_t USART_TryReadFrame(USART_Handle_t *usart_handle, uint8_t *data,
 {
 	uint32_t width;
 	uint32_t sr;
+	uint32_t i;
+	uint8_t frame[2] = { 0U, 0U };
 
 	if ((usart_handle == NULL) || !usart_instance_valid(usart_handle->usart_regs) ||
 		(data == NULL) || (received == NULL))
@@ -416,14 +418,19 @@ Status_t USART_TryReadFrame(USART_Handle_t *usart_handle, uint8_t *data,
 	}
 
 	// read SR before DR: the DR read clears RXNE and the SR-then-DR sequence clears
-	// PE, FE, NE and ORE; the pre-read SR snapshot lets the caller detect those errors
+	// PE, FE, NE and ORE; unpack into a local frame so an errored frame never
+	// overwrites the caller's buffer
 	sr = usart_handle->usart_regs->SR;
-	usart_read_frame(usart_handle, data);
+	usart_read_frame(usart_handle, frame);
 	if ((sr & (USART_FLAG_PE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_ORE)) != 0U)
 	{
 		return STATUS_ERROR;
 	}
 
+	for (i = 0U; i < width; i++)
+	{
+		data[i] = frame[i];
+	}
 	*received = width;
 	return STATUS_OK;
 }

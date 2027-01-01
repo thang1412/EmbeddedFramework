@@ -21,6 +21,7 @@
 
 #include "stm32f4_hal_uart.h"
 #include "stm32f446xx_common_driver.h"
+#include "stm32f446xx_rcc_driver.h"
 #include "stm32f446xx_usart_driver.h"
 
 /* Stub control state for one test scenario. */
@@ -31,6 +32,7 @@ typedef struct
 	Status_t	enable_status;
 	Status_t	clear_tc_status;
 	Status_t	read_status_override;
+	Status_t	compute_brr_status;
 	uint8_t		tc_flag;
 	uint32_t	write_accept_remaining;
 	uint32_t	write_busy_responses;
@@ -49,6 +51,7 @@ typedef struct
 	uint32_t		close_tx_calls;
 	uint32_t		close_rx_calls;
 	uint32_t		clear_tc_calls;
+	uint32_t		compute_brr_calls;
 	uint32_t		try_write_calls;
 	uint32_t		try_read_calls;
 	uint32_t		tc_poll_calls;
@@ -66,6 +69,7 @@ static void stub_reset(void)
 	sStub.enable_status = STATUS_OK;
 	sStub.clear_tc_status = STATUS_OK;
 	sStub.read_status_override = STATUS_OK;
+	sStub.compute_brr_status = STATUS_OK;
 	sStub.tc_flag = (uint8_t)FLAG_SET;
 	sStub.write_accept_remaining = 0U;
 	sStub.write_busy_responses = 0U;
@@ -83,6 +87,7 @@ static void stub_reset(void)
 	sStub.close_tx_calls = 0U;
 	sStub.close_rx_calls = 0U;
 	sStub.clear_tc_calls = 0U;
+	sStub.compute_brr_calls = 0U;
 	sStub.try_write_calls = 0U;
 	sStub.try_read_calls = 0U;
 	sStub.tc_poll_calls = 0U;
@@ -247,6 +252,9 @@ static int test_configure_mapping_and_rollback(void)
 	HAL_UART_Handle_t handle;
 	HAL_UART_Config_t config = make_config();
 	FW_Status_t st;
+	uint32_t init_calls_before;
+	uint32_t enable_calls_before;
+	uint32_t disable_calls_before;
 
 	stub_reset();
 	if (STM32F4_UART_ContextInit(&ctx, STM32F4_UART_INSTANCE_USART2) != FW_STATUS_OK)
@@ -401,11 +409,55 @@ static int test_configure_mapping_and_rollback(void)
 		return 20;
 	}
 
-	/* Busy context rejects configure. */
-	ctx.is_busy = true;
-	if (HAL_UART_Configure(&handle, &config) != FW_STATUS_BUSY)
+	/* Pre-apply validation failure keeps the active configuration untouched. */
+	init_calls_before = sStub.init_calls;
+	enable_calls_before = sStub.enable_calls;
+	disable_calls_before = sStub.disable_calls;
+	config.baud_rate = 0U;
+	if (HAL_UART_Configure(&handle, &config) != FW_STATUS_INVALID_PARAM)
 	{
 		return 21;
+	}
+	if (!ctx.is_configured || (ctx.mode != HAL_UART_MODE_TX_RX) ||
+		(sStub.init_calls != init_calls_before) ||
+		(sStub.enable_calls != enable_calls_before) ||
+		(sStub.disable_calls != disable_calls_before))
+	{
+		return 22;
+	}
+
+	/* Unrepresentable baud is rejected before USART_Init/disable. */
+	config = make_config();
+	sStub.compute_brr_status = STATUS_INVALID_PARAM;
+	if (HAL_UART_Configure(&handle, &config) != FW_STATUS_INVALID_PARAM)
+	{
+		return 23;
+	}
+	if (!ctx.is_configured || (ctx.mode != HAL_UART_MODE_TX_RX) ||
+		(sStub.init_calls != init_calls_before) ||
+		(sStub.enable_calls != enable_calls_before) ||
+		(sStub.disable_calls != disable_calls_before) ||
+		(sStub.compute_brr_calls == 0U))
+	{
+		return 24;
+	}
+	sStub.compute_brr_status = STATUS_OK;
+
+	/* Busy context rejects configure and keeps the active configuration. */
+	ctx.is_busy = true;
+	init_calls_before = sStub.init_calls;
+	enable_calls_before = sStub.enable_calls;
+	disable_calls_before = sStub.disable_calls;
+	if (HAL_UART_Configure(&handle, &config) != FW_STATUS_BUSY)
+	{
+		return 25;
+	}
+	if (!ctx.is_configured || (ctx.mode != HAL_UART_MODE_TX_RX) ||
+		(sStub.init_calls != init_calls_before) ||
+		(sStub.enable_calls != enable_calls_before) ||
+		(sStub.disable_calls != disable_calls_before))
+	{
+		return 26;
 	}
 	ctx.is_busy = false;
 
@@ -506,11 +558,13 @@ static int test_write_basic_and_modes(void)
 	{
 		return 13;
 	}
+#if defined(SIZE_MAX) && (SIZE_MAX > 0xFFFFFFFFU)
 	if (HAL_UART_Write(&handle, tx, (size_t)0xFFFFFFFFU + 1U, 0U, &count) !=
 		FW_STATUS_INVALID_PARAM)
 	{
 		return 14;
 	}
+#endif
 
 	/* Busy context rejects write. */
 	ctx.is_busy = true;
@@ -806,12 +860,14 @@ static int test_read_basic_timeouts_errors(void)
 	}
 	ctx.is_busy = false;
 
-	/* Capacity above the 32-bit transfer range is rejected. */
+	/* Capacity above the 32-bit transfer range is rejected on 64-bit hosts. */
+#if defined(SIZE_MAX) && (SIZE_MAX > 0xFFFFFFFFU)
 	if (HAL_UART_Read(&handle, rx, (size_t)0xFFFFFFFFU + 1U, 0U, &count) !=
 		FW_STATUS_INVALID_PARAM)
 	{
 		return 18;
 	}
+#endif
 
 	return 0;
 }
@@ -819,6 +875,33 @@ static int test_read_basic_timeouts_errors(void)
 /*
  * Stubbed driver and platform symbols used by the backend under test.
  */
+
+Status_t USART_ComputeBRR(uint32_t pclk_hz, uint32_t baud_rate, uint8_t over8,
+	uint32_t *brr_reg)
+{
+	sStub.compute_brr_calls++;
+	if ((pclk_hz == 0U) || (baud_rate == 0U) || (brr_reg == NULL) ||
+		(over8 > 1U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+	if (sStub.compute_brr_status != STATUS_OK)
+	{
+		return sStub.compute_brr_status;
+	}
+	*brr_reg = 0x016CU;
+	return STATUS_OK;
+}
+
+uint32_t RCC_GetPCLK1Value(void)
+{
+	return 42000000U;
+}
+
+uint32_t RCC_GetPCLK2Value(void)
+{
+	return 84000000U;
+}
 
 Status_t USART_PeripheralClockControl(USART_RegDef_t *usart_regs, uint8_t enable)
 {

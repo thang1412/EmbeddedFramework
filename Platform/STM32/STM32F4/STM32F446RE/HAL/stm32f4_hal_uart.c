@@ -23,6 +23,7 @@
 #include "stm32f4_hal_status.h"
 #include "stm32f4_hal_time.h"
 #include "stm32f446xx_common_driver.h"
+#include "stm32f446xx_rcc_driver.h"
 
 /*
  * @sUartInstanceTable
@@ -244,6 +245,34 @@ static FW_Status_t stm32f4_uart_deadline_reached(uint32_t start_ms,
 	return FW_STATUS_OK;
 }
 
+/* @brief Pre-validates baud representability without touching USART hardware. */
+static FW_Status_t stm32f4_uart_prevalidate_baud(const STM32F4_UART_Context_t *ctx,
+	uint32_t baud_rate)
+{
+	uint32_t pclk;
+	uint32_t brr;
+
+	if ((ctx->instance == STM32F4_UART_INSTANCE_USART1) ||
+		(ctx->instance == STM32F4_UART_INSTANCE_USART6))
+	{
+		pclk = RCC_GetPCLK2Value();
+	}
+	else
+	{
+		pclk = RCC_GetPCLK1Value();
+	}
+	if (pclk == 0U)
+	{
+		return FW_STATUS_ERROR;
+	}
+	if (USART_ComputeBRR(pclk, baud_rate, 0U, &brr) != STATUS_OK)
+	{
+		return FW_STATUS_INVALID_PARAM;
+	}
+
+	return FW_STATUS_OK;
+}
+
 /* @brief Backend init: validates the binding and enables the USART peripheral clock. */
 static FW_Status_t stm32f4_uart_init(void *context)
 {
@@ -295,6 +324,7 @@ static FW_Status_t stm32f4_uart_configure(void *context,
 	STM32F4_UART_Context_t *ctx = (STM32F4_UART_Context_t *)context;
 	USART_Config_t driver_config;
 	Status_t driver_status;
+	FW_Status_t status;
 
 	if ((ctx == NULL) || (config == NULL))
 	{
@@ -312,12 +342,18 @@ static FW_Status_t stm32f4_uart_configure(void *context,
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
+	// reject unrepresentable baud/config and busy before mutating the active configuration
+	status = stm32f4_uart_prevalidate_baud(ctx, config->baud_rate);
+	if (status != FW_STATUS_OK)
+	{
+		return status;
+	}
 	if (stm32f4_uart_acquire(ctx) != FW_STATUS_OK)
 	{
 		return FW_STATUS_BUSY;
 	}
 
-	// a failed reconfiguration must not leave the old configuration marked active
+	// from here on the hardware is mutated; an apply-stage failure leaves it disabled/unconfigured
 	ctx->is_configured = false;
 	ctx->usart_handle.usart_regs = sUartInstanceTable[ctx->instance];
 	ctx->usart_handle.config = driver_config;

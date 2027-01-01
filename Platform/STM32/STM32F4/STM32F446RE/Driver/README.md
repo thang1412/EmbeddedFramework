@@ -112,8 +112,10 @@ timebase is active (callers must not substitute a fixed poll budget).
 
 The USART driver exposes read-only polling primitives (`USART_GetFlagStatus`,
 `USART_TryWriteFrame`, `USART_TryReadFrame`) so the UART HAL can wait with its
-own millisecond deadline through that helper. They do not wait, touch
-interrupt enables, or use `USART_TIMEOUT_LOOPS`; the existing blocking
+own millisecond deadline through that helper. `USART_TryReadFrame` consumes an
+errored frame and clears PE/FE/NE/ORE without overwriting the caller's data or
+count output. They do not wait, touch interrupt enables, or use
+`USART_TIMEOUT_LOOPS`; the existing blocking
 `USART_SendData`/`USART_ReceiveData` and IT/DMA APIs keep their documented
 behavior. `USART_WORDLEN_8BITS`/`USART_WORDLEN_9BITS` name the CR1.M hardware
 word length: with parity enabled the parity bit occupies the top bit of that

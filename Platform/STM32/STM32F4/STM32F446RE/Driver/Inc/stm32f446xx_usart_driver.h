@@ -375,9 +375,10 @@ Status_t USART_ReceiveData(USART_Handle_t *usart_handle, uint8_t *rx_buffer, uin
  *                    primitive. Blocking, no interrupt involvement.
  *
  * @param[in]         usart_regs: base address of the USART peripheral (USART1 ... USART6)
- * @param[in]         flag: USART_FLAG_* mask to test, several flags may be ORed
+ * @param[in]         flag: USART_FLAG_* mask to test; the shared primitive returns
+ *                    FLAG_SET when any selected bit is set
  *
- * @return            FLAG_SET when the selected flag is set, FLAG_RESET otherwise
+ * @return            FLAG_SET when any selected flag bit is set, FLAG_RESET otherwise
  *                    (including NULL/invalid port or zero flag)
  *
  * @Note              This is a read-only helper for polling callers (for example a HAL

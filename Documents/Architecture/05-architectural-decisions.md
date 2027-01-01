@@ -1905,8 +1905,11 @@ milestone.
   - `init` initializes the backend instance; active re-init is
     `FW_STATUS_BUSY`; failed init rolls back and is retryable.
   - `configure` validates portable configuration and enables the instance;
-    board pin muxing must already be configured (BSP supplies pin identities);
-    invalid/unsupported combinations fail without enabling the peripheral.
+    board pin muxing must already be configured (BSP supplies pin identities).
+    Pre-apply validation failures (invalid/unsupported configuration,
+    unrepresentable baud, or busy handle) leave any previous successful
+    configuration active and untouched; an apply-stage failure disables the
+    peripheral and leaves it unconfigured and safe to reconfigure.
   - `write`/`read` take explicit `timeout_ms` and a required
     `transferred`/`received` output. They complete the whole requested length
     on OK; on `FW_STATUS_TIMEOUT` they report the actual partial count; on
@@ -1948,6 +1951,13 @@ milestone.
   `Tests/Contract/uart/`.
 - HAL backends reuse the existing platform timebase instead of owning a
   private clock/time loop or including OS contracts.
+- The shared UART contract suite runs against the fake ops in M5-B; STM32F4
+  backend conformance is covered by equivalent stub-driven platform tests
+  (including contract-level validation, timeout/partial-count, error, and
+  isolation checks) plus target integration. Binding the shared suite
+  directly to the platform backend is deferred until host-compilable
+  hardware-independent driver seams are designed (M5-A recorded the analogous
+  staging rationale for its capability checks).
 - Asynchronous UART support remains an additive future contract extension
   once interrupt/ISR composition and callback semantics are designed.
 

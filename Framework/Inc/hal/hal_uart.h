@@ -122,9 +122,11 @@ typedef struct HAL_UART_Handle_t HAL_UART_Handle_t;
  *   from config and enables it. Board pin muxing must already be configured
  *   (for example through HAL_GPIO using BSP-provided pins) before this call.
  *   Invalid or unsupported configurations return FW_STATUS_INVALID_PARAM or
- *   FW_STATUS_NOT_SUPPORTED without enabling the peripheral. Reconfiguration
- *   is allowed only when no transfer is active; a failure leaves the
- *   peripheral disabled/unconfigured and safe to reconfigure.
+ *   FW_STATUS_NOT_SUPPORTED. Pre-apply validation failures (invalid or
+ *   unsupported configuration, or a busy handle) leave any previous
+ *   successful configuration active and untouched. Reconfiguration is allowed
+ *   only when no transfer is active; an apply-stage failure disables the
+ *   peripheral and leaves it unconfigured and safe to reconfigure.
  *
  * write:
  *   Task context only; blocking up to timeout_ms. Transmits up to length
@@ -219,13 +221,17 @@ static inline FW_Status_t HAL_UART_Init(HAL_UART_Handle_t *handle)
  *
  * @return FW_STATUS_OK on success.
  * @retval FW_STATUS_INVALID_PARAM if @p handle, its ops table, or @p config is
- *         NULL, or the configuration contains an invalid value.
+ *         NULL, or the configuration contains an invalid/unrepresentable value;
+ *         any previous configuration stays active.
  * @retval FW_STATUS_NOT_SUPPORTED if the configure op is NULL or the backend
- *         does not support the requested configuration.
- * @retval FW_STATUS_ERROR if the instance is not initialized or the backend
- *         fails to apply the configuration.
- * @retval Backend status otherwise; a failed configure leaves the peripheral
- *         disabled and safe to reconfigure.
+ *         does not support the requested configuration; any previous
+ *         configuration stays active.
+ * @retval FW_STATUS_BUSY if a transfer is in progress on the instance; any
+ *         previous configuration stays active.
+ * @retval FW_STATUS_ERROR if the instance is not initialized. If applying an
+ *         otherwise valid configuration fails, the peripheral is left
+ *         disabled and unconfigured, safe to reconfigure.
+ * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_UART_Configure(HAL_UART_Handle_t *handle,
 												const HAL_UART_Config_t *config)
@@ -319,12 +325,11 @@ static inline FW_Status_t HAL_UART_Write(HAL_UART_Handle_t *handle,
  *         mode has no receiver.
  * @retval FW_STATUS_TIMEOUT if fewer than @p capacity bytes arrived before the
  *         timeout; @p *received holds the bytes stored (possibly 0).
- * @retval FW_STATUS_ERROR if a line/parity error or hardware failure occurs;
- *         @p *received is unchanged and partial @p data contents must be
- *         discarded.
  * @retval FW_STATUS_BUSY if the backend instance is busy.
- * @retval FW_STATUS_ERROR if the instance is uninitialized/unconfigured or a
- *         time source/hardware failure occurs.
+ * @retval FW_STATUS_ERROR if the instance is uninitialized/unconfigured, a
+ *         line/parity error or hardware failure occurs, or the time source
+ *         fails; @p *received is unchanged and partial @p data contents must
+ *         be discarded.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_UART_Read(HAL_UART_Handle_t *handle,

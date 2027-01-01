@@ -417,8 +417,9 @@ the repository must not be converted back to SHA-1.
   **Settings → Actions → General** (for example, allow all actions and
   reusable workflows, or GitHub-authored actions). Push the task branch or
   open a pull request, then inspect the workflow run and both jobs in the
-  **Actions** tab. The workflow uses only `actions/checkout@v4` with
-  `permissions: contents: read` and no secrets.
+  **Actions** tab. The workflow uses only `actions/checkout` pinned to the
+  immutable `v7.0.1` commit `3d3c42e5aac5ba805825da76410c181273ba90b1`
+  (Node.js 24) with `permissions: contents: read` and no secrets.
 - To verify locally and offline, install standalone CMake/CTest >=3.22, Ninja,
   a host C compiler, and Python on PATH. Run the three static-check commands
   above and the three host preset commands above (or

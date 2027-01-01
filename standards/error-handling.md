@@ -4,7 +4,9 @@
 - **Mandatory rules:** [../rules/coding-rules.md](../rules/coding-rules.md)
   (CR-05, CR-06, CR-19)
 - **Related:** [hal-api-standard.md](hal-api-standard.md),
-  [../Documents/03-hal-design.md](../Documents/03-hal-design.md)
+  [../Documents/Architecture/02-hardware-abstraction.md](../Documents/Architecture/02-hardware-abstraction.md),
+  [../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md),
+  [../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
 
 ## 1. One status type
 
@@ -26,8 +28,8 @@ typedef enum
 ```
 
 The framework-wide status type is `FW_Status_t`
-([D-018](../Documents/07-decision-log.md)); it is used by all layers, not only
-HAL. These rules hold:
+([D-018](../Documents/Architecture/05-architectural-decisions.md)); it is used
+by all layers, not only HAL. These rules hold:
 
 - The type is owned by Common and defined once.
 - HAL, Device, Manager, and Application return/consume this type.
@@ -163,6 +165,13 @@ The comment is required. Bare `(void)call();` is not acceptable.
   documented (`FW_WAIT_FOREVER`).
 - Retry policy belongs to the caller unless the operation documents a bounded,
   internally justified retry.
+
+The same `timeout_ms` convention applies to Hardware HAL and OS Interface
+operations. See
+[../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
+section 7 and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+section 3.
 
 ## 8. ISR error handling
 

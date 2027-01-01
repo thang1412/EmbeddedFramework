@@ -3,8 +3,10 @@
 - **Applies to:** Public headers first; implementation comments where the
   contract is non-obvious
 - **Language:** English
-- **Related:** [../rules/coding-rules.md](../rules/coding-rules.md) (CR-18),
-  [hal-api-standard.md](hal-api-standard.md)
+- **Related:** [../rules/coding-rules.md](../rules/coding-rules.md) (CR-07,
+  CR-18), [hal-api-standard.md](hal-api-standard.md),
+  [../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md)
+  section 2.5
 
 ## 1. Purpose
 
@@ -50,8 +52,8 @@ Group each module in its public header:
 /** @} */
 ```
 
-Groups are named `<layer>_<module>`: `hal_gpio`, `dev_led`, `mng_system`,
-`app_main`.
+Groups are named `<layer>_<module>`: `hal_gpio`, `os_time`, `dev_led`,
+`mng_system`, `app_main`.
 
 ## 4. Public functions
 
@@ -61,7 +63,8 @@ Required tags:
 - `@param` — for every parameter, with direction `[in]`, `[out]`, or
   `[in,out]`.
 - `@return` — meaning of the returned status; `@retval` for specific values.
-- Context note — task/ISR and blocking behavior.
+- Context note — Main/Task/ISR classification, thread safety/reentrancy, and
+  blocking behavior.
 - Ownership/lifetime note when a pointer is stored.
 - `@pre` / `@post` when initialization or state requirements exist.
 - `@warning` for behavior that can corrupt data, hang, or violate an assumption.
@@ -128,7 +131,8 @@ is not enough for a public contract.
 
 Every public operation states, in this order when applicable:
 
-1. **Context:** task, ISR-safe, or ISR-only.
+1. **Context:** Main, Task, or ISR; task-only, ISR-safe, or ISR-only; thread
+   safety and reentrancy.
 2. **Blocking:** blocking, non-blocking, or conditional.
 3. **Ownership/lifetime:** who owns pointers, buffers, and callbacks.
 4. **Units and ranges:** ms, Hz, mV, counts; inclusive/exclusive bounds.

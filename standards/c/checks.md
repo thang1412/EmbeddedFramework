@@ -49,13 +49,19 @@ at `Tools/standards/check_c_style.py`; the naming checker lives at
 | CST-15 | No file-scope `static` variables in headers outside `static inline` functions; no blank line directly after `{` or before `}` |
 | NAM-01 | Project-owned C/H file names use lowercase snake_case; examples use `NN_<name>.c` |
 | NAM-02 | File-scope `static` variables use `s` + PascalCase |
-| NAM-03 | External global variables use `g` + PascalCase (exported `*_Ops` tables excepted) |
+| NAM-03 | External global variables use `g` + PascalCase (exported `*_Ops` tables and `OS_*_Capabilities` descriptors excepted) |
 | NAM-04 | Variables, parameters, struct fields, and function-local statics use lower_snake_case (no Hungarian prefixes) |
 | NAM-05 | Static/static-inline functions use lower_snake_case (public layer-prefixed inline APIs excepted) |
+| NAM-06 | OS Interface public headers use `OS_`-prefixed public names (functions, types, enumerators, macros) |
 
 The naming checker skips vendor paths from `Platform/THIRD_PARTY.md`, skips
-register-map field shapes in `stm32f446xx.h`, and accepts exported ops tables
-and public layer-prefixed static-inline APIs as documented exceptions. Use
+register-map field shapes in `stm32f446xx.h`, and accepts exported HAL ops
+tables (`PREFIX_Peripheral_Ops`), exported OS ops tables
+(`OS_<Backend>_<Module>_Ops`), exported OS capability descriptors
+(`OS_<Backend>_Capabilities`), and public layer-prefixed static-inline APIs
+(including `OS_*`) as documented exceptions. Public headers under
+`Framework/Inc/os/` must use the `OS_` layer prefix for public functions,
+types, enumerators, and macros. Use
 `python Tools/standards/check_c_naming.py --list-rules` for the rule summary.
 
 Run:

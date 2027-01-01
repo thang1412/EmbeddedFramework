@@ -2,7 +2,8 @@
 
 - **Status:** Accepted guide for new projects and MCU ports
 - **Scope:** CMSIS, device headers, startup, linker, runtime, and retarget files
-- **Related:** [09-project-creation-guide.md](09-project-creation-guide.md),
+- **Related:** [Architecture/02-hardware-abstraction.md](Architecture/02-hardware-abstraction.md),
+  [09-project-creation-guide.md](09-project-creation-guide.md),
   [04-build-system.md](04-build-system.md),
   [05-repository-layout.md](05-repository-layout.md),
   [../Platform/THIRD_PARTY.md](../Platform/THIRD_PARTY.md)

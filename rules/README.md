@@ -21,14 +21,22 @@ style preference; detailed style lives in [../standards/](../standards/README.md
 | [documentation-rules.md](documentation-rules.md) | Current/future documentation, no change logs, one source of truth        |
 | [architecture-rules.md](architecture-rules.md)   | Layers, dependency direction, platform isolation, composition         |
 | [coding-rules.md](coding-rules.md)               | C11, memory, globals, status, ISR safety, warnings, public APIs        |
+| [production-rules.md](production-rules.md)       | Production API contracts, capability and validation, testing tiers, traceability |
 | [build-rules.md](build-rules.md)                 | Build-system independence, toolchains, checksums, bootloader artifacts, CI parity |
 
 Related material:
 
-- [../Documents/01-architecture.md](../Documents/01-architecture.md) — why the
-  architecture is shaped this way.
-- [../Documents/02-layer-dependencies.md](../Documents/02-layer-dependencies.md)
-  — include-level detail behind the architecture rules.
+- [../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md)
+  — why the architecture is shaped this way and the single authoritative
+  dependency matrix.
+- [../Documents/Architecture/02-hardware-abstraction.md](../Documents/Architecture/02-hardware-abstraction.md)
+  — Hardware HAL Interface contract anatomy and rules.
+- [../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+  — OS Interface contracts, OS backends, and capabilities.
+- [../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
+  — execution contexts, initialization lifecycle, and timeouts.
+- [../Documents/Architecture/05-architectural-decisions.md](../Documents/Architecture/05-architectural-decisions.md)
+  — canonical architectural decision log.
 - [../standards/README.md](../standards/README.md) — how to write compliant code.
 - `plans/` — living plans; the active plan's own index provides current
   milestones and open decisions.
@@ -40,10 +48,12 @@ Related material:
 | Team-loop stage gates              | Active; evidence recorded in plan phase files                  |
 | Task plan lifecycle                | Active; detailed plan first; delete only own plan before merge/at formal close |
 | Code review checklist              | Active from the first code change                             |
+| Architecture baseline and PR index | Active: five Architecture documents and `rules/production-rules.md`; review-enforced |
 | CMake target include scoping       | Planned, M4; mechanically blocks forbidden framework includes |
 | Forbidden-include / include-graph scan | Planned, M4, under `Tools/` and CI                        |
 | Official-to-plan link check        | Active: `Tools/check_docs.py`; CI runs it when CI exists        |
 | Host tests and target builds       | Planned, M4                                                   |
+| Contract test suites               | Planned with each port implementation; backend support requires the shared suite (PR-09) |
 | Static analysis (`clang-tidy`)     | Planned, M10                                                  |
 
 A rule that cannot be checked mechanically is still binding. If a rule is

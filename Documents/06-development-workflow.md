@@ -19,7 +19,9 @@
 4. **Small, reviewable commits.** One logical change per commit. Separate
    mechanical moves, API refactors, HAL additions, and test additions.
 5. **Document decisions when they are made.** Architecture-changing choices go
-   into [07-decision-log.md](07-decision-log.md) in the same change set.
+   into
+   [Architecture/05-architectural-decisions.md](Architecture/05-architectural-decisions.md)
+   in the same change set.
 6. **No silent behavior changes.** If a refactor changes timing, defaults, or
    error behavior, that is a functional change and must be called out and
    tested.
@@ -155,8 +157,8 @@ free of framework dependencies.
 - Define ops, handle, status behavior, ownership, and ISR/blocking contract.
 - Model multiple instances from the start.
 - Review the interface before writing the backend. (See
-  [03-hal-design.md](03-hal-design.md) and
-  [../standards/hal-api-standard.md](../standards/hal-api-standard.md).)
+  [Architecture/02-hardware-abstraction.md](Architecture/02-hardware-abstraction.md)
+  and [../standards/hal-api-standard.md](../standards/hal-api-standard.md).)
 
 Output: a reviewed interface and, if applicable, a fake ops table for tests.
 

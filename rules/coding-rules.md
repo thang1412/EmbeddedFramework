@@ -111,8 +111,14 @@ what is needed; remove stale includes.
 ## CR-16 — Public names carry a layer prefix
 
 Every non-`static` symbol MUST use its layer prefix (`App_`, `Mng_`, `Dev_`,
-`HAL_`, `BSP_`, `FW_`, or the platform prefix such as `STM32F4_`). Do not export
-generic names such as `init`, `write`, or `status`.
+`HAL_`, `OS_`, `BSP_`, `FW_`, or the platform prefix such as `STM32F4_`). Do
+not export generic names such as `init`, `write`, or `status`.
+
+OS Interface public types, functions, enumerators, macros, exported ops tables
+(`OS_<Backend>_<Module>_Ops`), and capability descriptors
+(`OS_<Backend>_Capabilities`) carry the `OS_` prefix; see
+[../standards/c/naming.md](../standards/c/naming.md) and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md).
 
 ## CR-17 — Do not write undefined or implementation-defined behavior
 

@@ -44,6 +44,7 @@ Use a unique guard derived from layer, module, and file:
 #endif /* HAL_GPIO_H */
 ```
 
+OS Interface public headers use the OS layer guard, for example `OS_TIME_H`.
 Private platform headers include the MCU prefix, for example
 `STM32F4_HAL_GPIO_H`. Do not use `#pragma once` in portable framework headers.
 
@@ -65,7 +66,7 @@ Groups separated by one blank line, in this order:
 
 1. The matching header of the `.c` file (if any).
 2. C standard headers (`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`).
-3. Framework public headers (`"common_*.h"`, `"hal_*.h"`, `"dev_*.h"`, ...).
+3. Framework public headers (`"common_*.h"`, `"hal_*.h"`, `"os_*.h"`, `"dev_*.h"`, ...).
 4. Platform/private headers.
 5. Vendor/CMSIS headers (platform code only).
 

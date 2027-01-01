@@ -8,13 +8,7 @@
 
 #include <stddef.h>
 
-/*
- * Elapsed milliseconds between two timestamps, handling uint32_t wrap.
- */
-static uint32_t elapsed_ms(uint32_t earlier, uint32_t now)
-{
-	return (now >= earlier) ? (now - earlier) : (0xFFFFFFFFU - earlier + 1U + now);
-}
+#include "common/common_time.h"
 
 /*
  * Dev_Button_Init
@@ -97,7 +91,7 @@ FW_Status_t Dev_Button_Process(Dev_Button_t *button, uint32_t current_time_ms)
 
 	/* If a change is pending and the debounce window has elapsed, commit it. */
 	if (button->change_pending &&
-		elapsed_ms(button->last_change_time_ms, current_time_ms) >=
+		FW_TimeElapsedMs(button->last_change_time_ms, current_time_ms) >=
 			button->debounce_ms)
 	{
 		button->stable_state = button->current_state;

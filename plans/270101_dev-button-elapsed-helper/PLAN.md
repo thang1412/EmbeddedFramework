@@ -100,8 +100,8 @@ Success is observable when:
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task start, research, planning, and baseline build | Branch/plan committed; baseline builds/checksums recorded | In progress |
-| P1 | Implement the helper reuse and verify host/build checksums | Code formatted, tests/checks pass, two-run checksums match | Planned |
+| P0 | Task start, research, planning, and baseline build | Branch/plan committed; baseline builds/checksums recorded | Done |
+| P1 | Implement the helper reuse and verify host/build checksums | Code formatted, tests/checks pass, two-run checksums match | In progress |
 | P2 | Independent review, findings resolution, audit | Review closed; audit PASS recorded | Planned |
 | P3 | Plan cleanup, pre-merge verification, merge | Cleanup commit local + remote CI green on exact HEAD; merged | Planned |
 
@@ -117,19 +117,38 @@ Success is observable when:
         source/test files.
   - [x] Verify tracked build artifacts with `git ls-files`; record no matches.
   - [x] Create this plan and update `plans/README.md`; commit the plan first.
-  - [ ] Run baseline two-run clean builds for NUCLEO_F446RE in CubeIDE and
+  - [x] Run baseline two-run clean builds for NUCLEO_F446RE in CubeIDE and
         Keil on the unchanged source tree; record logs and checksums.
+  - [x] Record P0 evidence.
 - **Deliverables:** Task branch; first plan commit; baseline evidence recorded
   in this plan.
-- **Evidence/verification:** Plan commit hash; `git ls-files` output;
-  `Tools\build\build_project.bat --product NUCLEO_F446RE --toolchain all
-  --runs 2` output; `Output/checksum-compare.txt` and `checksums.xor16`
-  baselines.
+- **Evidence/verification:**
+  - Plan commit: `19ae9fe` (`docs(plans): start dev button elapsed helper task
+    plan`).
+  - `git ls-files | grep -E '\.(o|elf|hex|axf|map)$'` -> no matches; extra
+    `.bin/.a/.lib/.obj/.d` scan -> no matches.
+  - Baseline command:
+    `EF_CUBEIDE_WORKSPACE='C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_NUCLEO_F446RE_270101'`
+    then `cmd.exe //c "Tools\build\build_project.bat --product NUCLEO_F446RE
+    --toolchain all --runs 2"`.
+    The pre-existing default temp workspace failed first with
+    `ERROR: workspace ... project NUCLEO_F446RE has no readable .location; use
+    a fresh workspace or set EF_CUBEIDE_WORKSPACE`; resolved by using the fresh
+    workspace above (no source edit had been made).
+  - Baseline logs: `build/host`-unrelated build output captured in session
+    tool log; CubeIDE runs 1/2 and 2/2 each `0 errors, 0 warnings` and
+    `CHECKSUM MATCH (content)`; Keil runs 1/2 and 2/2 each
+    `0 Error(s), 0 Warning(s)` and `CHECKSUM MATCH (content)`.
+  - Baseline checksums (same as M5-C merge `0079c57` tree):
+    - `cubeide NUCLEO_F446RE_26121700_7E48.hex xor16=7E48`
+    - `cubeide NUCLEO_F446RE_26121700_1941.elf xor16=1941`
+    - `keil NUCLEO_F446RE_26121700_7C70.hex xor16=7C70`
+    - `keil NUCLEO_F446RE_26121700_90C9.axf xor16=90C9`
 - **Exit criteria:** Baseline builds report 0 errors/0 warnings and recorded
   checksums; research/planning notes complete.
 - **Rollback:** Delete only this new task branch only if the maintainer
   decides; do not touch other branches or plans.
-- **Status:** In progress
+- **Status:** Done
 
 ### Phase P1 — Implement helper reuse and verify
 

@@ -1922,14 +1922,19 @@ milestone.
 - **Timeout time source and driver seam.** The STM32F4 timebase provider
   (`Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_os_time_provider`) owns a
   platform-private getter for the active TIM5 monotonic millisecond value
-  under its critical snapshot. HAL backends on the same platform may include
-  that platform-private helper; they must not include OS Interface or RTOS
+  under its critical snapshot, declared for backends in
+  `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_time.h` and implemented
+  in the provider `.c`. HAL backends on the same platform may include that
+  platform-private helper; they must not include OS Interface or RTOS
   headers. Finite HAL timeouts require an initialized timebase; if it is
   unavailable, the operation returns `FW_STATUS_ERROR` rather than silently
-  substituting a fixed poll count. The USART driver gains minimal
-  non-blocking frame/flag primitives after review so the HAL can poll with
-  real deadlines; existing blocking driver functions remain separate and no
-  HAL path uses their fixed `USART_TIMEOUT_LOOPS` wait.
+  substituting a fixed poll count. On `FW_STATUS_TIMEOUT`, write counts
+  bytes accepted into the transmit path (which may include bytes still
+  draining) and read counts bytes stored; on other errors outputs stay
+  unchanged and partial receive buffers are discarded. The USART driver
+  gains minimal non-blocking frame/flag primitives after review so the HAL
+  can poll with real deadlines; existing blocking driver functions remain
+  separate and no HAL path uses their fixed `USART_TIMEOUT_LOOPS` wait.
 - **BSP and target verification.** NUCLEO-F446RE BSP exposes USART2
   (ST-LINK VCP: PA2/PA3, AF7) and USART1 (PA9/PA10, AF7) pin identities.
   M5-B target verification uses USART2 VCP through the host COM port with a

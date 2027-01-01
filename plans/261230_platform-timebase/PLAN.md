@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 complete (D-037/D-038/D-039 accepted, M4-D gate merged at `828a256`, BR-19 baseline recorded); P1/P2 implementation in progress via assigned agents
+- **Status:** Active — P0 complete; P1 complete (OS Interface Time contract/fake/unit tests, host CTest 10/10); P2 STM32F446RE backend implementation in progress
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -195,7 +195,7 @@ Explicitly deferred / out of scope:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; M4-D architecture baseline gate approved; BR-19 baseline recorded | Done |
-| P1 | OS Interface Time contract, host fake, and unit tests | M4-D gate + decisions approved; header/fake/tests complete; host CTest and static checks pass | Planned |
+| P1 | OS Interface Time contract, host fake, and unit tests | M4-D gate + decisions approved; header/fake/tests complete; host CTest and static checks pass | Done |
 | P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | Planned |
 | P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Planned |
 
@@ -258,23 +258,23 @@ Explicitly deferred / out of scope:
   dependency matrix/layout); D-037/D-038/D-039 Accepted; contract/timer
   decisions approved; BR-19 baseline complete.
 - **Work breakdown:**
-  - [ ] Add the architecture-baseline-approved OS Interface Time contract
+  - [x] Add the architecture-baseline-approved OS Interface Time contract
     under `Framework/Inc/os/` using Common types only and the D-025/D-002
     ops-table/handle/dispatch pattern; document task/ISR context, blocking
     behavior, units, wrap/deadline semantics, and validation outcomes. Do not
     expose a hardware timebase handle directly to upper layers.
-  - [ ] If D3/D6 are approved, add `Framework/Inc/common/common_time.h` with
+  - [x] If D3/D6 are approved, add `Framework/Inc/common/common_time.h` with
     `FW_WAIT_FOREVER` and wrap-safe elapsed/reached helpers, plus host tests;
     update the HAL API and error-handling standards to state the framework-wide
     `timeout_ms` convention (`0` non-blocking, `UINT32_MAX` wait forever).
-  - [ ] Add a host fake time implementation under `Tests/Unit/` with
+  - [x] Add a host fake time implementation under `Tests/Unit/` with
     deterministic time control and injectable failure behavior; no target
     headers, no sleeps, no allocation.
-  - [ ] Add unit tests covering invalid handle/ops/output, NULL ops entry,
+  - [x] Add unit tests covering invalid handle/ops/output, NULL ops entry,
     status propagation, monotonic progression/wrap behavior, and any approved
     deadline helper; use explicit CMake target/source registration and the
     project warning profile.
-  - [ ] Run `cmake --preset host`, `cmake --build --preset host`,
+  - [x] Run `cmake --preset host`, `cmake --build --preset host`,
     `ctest --preset host --output-on-failure`, style/naming/docs checks, and
     the repository Python test suites.
 - **Deliverables:** public timebase header with final contract docs; fake;
@@ -284,7 +284,7 @@ Explicitly deferred / out of scope:
   targets see no platform headers and platform tests see no project config.
 - **Exit criteria:** contract is self-contained and C11-clean; fake and tests
   pass; no production platform code or firmware build files changed yet.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P2 — STM32F446RE backend and target verification
 

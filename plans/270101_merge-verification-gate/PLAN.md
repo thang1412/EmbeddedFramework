@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_merge-verification-gate`
 - **Task:** Make the pre-merge local + remote verification requirement explicit and mandatory in the repository rules, standards, and agent instructions so every agent runs both locally and in GitHub Actions on the task branch before merging into `master`.
-- **Status:** Active — P0 complete; P1 rule update in progress
+- **Status:** Active — P0/P1 complete; P2 review/audit PASS; cleanup + remote branch CI + merge pending
 - **Owner:** maintainer
 - **Task branch:** `docs/merge-verification-gate` (from `master` `c45a57f`)
 - **Stable trunk:** `master` (`c45a57f`, synced with `origin/master`)
@@ -91,8 +91,8 @@ Out of scope / non-goals:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Research, rule gap analysis, and plan | Branch/plan committed; current wording and gap recorded | Done |
-| P1 | Rules and instructions update | All identified rule/standard/agent/template docs updated consistently; local checks pass | Planned |
-| P2 | Review, audit, and local verification | Solo self-review and audit PASS; local checks recorded | Planned |
+| P1 | Rules and instructions update | All identified rule/standard/agent/template docs updated consistently; local checks pass | Done |
+| P2 | Review, audit, and local verification | Solo self-review and audit PASS; local checks recorded | Done |
 | P3 | Plan cleanup, remote branch CI, merge, and push | Final task-branch HEAD remote CI green; merge --no-ff; master pushed and confirmed | Planned |
 
 ### Phase P0 — Research, rule gap analysis, and plan
@@ -118,24 +118,26 @@ Out of scope / non-goals:
   and identical across all authoritative sources.
 - **Entry criteria:** P0 complete.
 - **Work breakdown:**
-  - [ ] Add `BR-20 — Local and remote verification before merge` to
+  - [x] Add `BR-20 — Local and remote verification before merge` to
     `rules/build-rules.md`.
-  - [ ] Add `TL-08 — Pre-merge verification gate` and update flow/stage
+  - [x] Add `TL-08 — Pre-merge verification gate` and update flow/stage
     summary/fast-path text in `rules/team-loop.md`.
-  - [ ] Replace the weak line in `standards/git-workflow.md` with the explicit
+  - [x] Replace the weak line in `standards/git-workflow.md` with the explicit
     gate and update the pull-request checklist.
-  - [ ] Update `AGENTS.md` section 6 workflow, section 8 CI, and section 12
+  - [x] Update `AGENTS.md` section 6 workflow, section 8 CI, and section 12
     Definition of Done.
-  - [ ] Update `Documents/04-build-system.md` section 11.1,
+  - [x] Update `Documents/04-build-system.md` section 11.1,
     `Documents/06-development-workflow.md` section 2/checklist,
     `rules/README.md`, and `plans/PLAN-TEMPLATE.md`.
-- **Deliverables:** rule/standard/agent/doc update commit.
-- **Evidence/verification:** `check_docs.py`, `check_c_style.py`,
-  `check_c_naming.py`, Python suites, host CTest, `git diff --check`; grep
-  consistency check of key phrases.
+- **Deliverables:** rule/standard/agent/doc update commit `d1773dd`.
+- **Evidence/verification:** consistency grep finds BR-20/TL-08/exact-HEAD
+  wording in all 8 updated official/template files; `check_c_style.py` /
+  `check_c_naming.py` 85 files 0 violations; `check_docs.py` 68 files/519 links
+  0 broken; Python suites standards 86/build 63/hw 61/logic_sr 19 OK; host
+  CTest 13/13; `git diff --check` clean.
 - **Exit criteria:** all authoritative docs state local + remote exact-HEAD
   gate; no contradictions; docs link-clean.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P2 — Review, audit, and local verification
 
@@ -143,14 +145,16 @@ Out of scope / non-goals:
   local verification evidence.
 - **Entry criteria:** P1 complete.
 - **Work breakdown:**
-  - [ ] Separate solo self-review pass over rule wording consistency,
+  - [x] Separate solo self-review pass over rule wording consistency,
     contradictions, and scope.
-  - [ ] Complete audit record tracing acceptance criteria to evidence.
-  - [ ] Confirm no code/build config/workflow change.
+  - [x] Complete audit record tracing acceptance criteria to evidence.
+  - [x] Confirm no code/build config/workflow change.
 - **Deliverables:** review and audit records.
-- **Evidence/verification:** local command outputs; diff review.
+- **Evidence/verification:** local command outputs; diff review (only 8
+  docs/rules/AGENTS/template files plus plan files; no workflow/C code/project
+  changes; firmware artifacts untouched).
 - **Exit criteria:** no blocking findings; audit PASS recorded.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P3 — Plan cleanup, remote branch CI, merge, and push
 
@@ -255,14 +259,60 @@ What must not happen:
 
 ## 10. Audit record
 
-- Date: pending
-- Auditor: pending
-- Review type: pending
-- Rule/test evidence: pending
-- Repository evidence: pending
-- Commit/tag state: pending
-- Result: **PENDING**
+- Date: 2027-01-01
+- Auditor: task coordinator audit using separate solo self-review pass and
+  local verification evidence
+- Review type: solo self-review (not independent review)
+- Rule/test evidence: `rules/build-rules.md` BR-20 and `rules/team-loop.md`
+  TL-08 require local + remote exact-task-branch-HEAD verification before merge;
+  consistent wording in `standards/git-workflow.md`, `AGENTS.md`,
+  `Documents/04-build-system.md`, `Documents/06-development-workflow.md`,
+  `rules/README.md`, and `plans/PLAN-TEMPLATE.md`. Local checks:
+  style/naming 85 files 0 violations; docs 68 files/519 links 0 broken; Python
+  suites standards 86/build 63/hw 61/logic_sr 19 OK; host CTest 13/13; `git
+  diff --check` clean. No code/build config/workflow/firmware changes.
+- Acceptance criteria traceability:
+  1. BR-20/TL-08 require local verification and remote GitHub Actions success
+     on exact task-branch HEAD including cleanup commit, forbid master push as
+     first remote run, and require recorded maintainer waiver for local-only
+     merge -> satisfied in rule files and consistency grep.
+  2. Standards/AGENTS/workflow/template wording aligned, no contradiction with
+     local-only mode -> satisfied (reviewed diff; links clean).
+  3. Local checks pass and docs link-clean -> satisfied (outputs above).
+  4. Review/audit PASS recorded -> satisfied (section 11 and this record).
+  5. Plan removed in separate cleanup commit before merge -> pending P3 step.
+  6. Remote CI on exact final task-branch HEAD (after cleanup commit) succeeds
+     before merge; merge --no-ff and push master; branch intact; no
+     unauthorized tags -> pending P3 steps under maintainer approval; this task
+     applies its own rule.
+- Repository evidence: branch `docs/merge-verification-gate` at `d1773dd`;
+  commit `d1773dd` rules/docs; plan commit `0aafb11`; base/master `c45a57f`;
+  no workflow/code changes; no tags.
+- Commit/tag state: task branch active; plan cleanup/remote CI/merge/push
+  pending; branch left intact; no tags authorized.
+- Result: **PASS** for rule/docs implementation and local verification;
+  cleanup, exact-HEAD remote CI, merge, and push are the gated P3 steps.
 
 ## 11. Review record
 
-- Pending separate solo self-review pass after implementation.
+### Solo Self-Review Pass (Merge verification gate rule)
+
+- Date: 2027-01-01
+- Reviewer: task coordinator (separate solo self-review pass; explicitly not an
+  independent review)
+- Scope: commits `0aafb11`..`d1773dd`, diff of `rules/build-rules.md`,
+  `rules/team-loop.md`, `rules/README.md`, `standards/git-workflow.md`,
+  `AGENTS.md`, `Documents/04-build-system.md`,
+  `Documents/06-development-workflow.md`, `plans/PLAN-TEMPLATE.md`, and plan.
+- Checklist:
+  - Existing requirement gap honestly recorded (weak sentence in
+    standards/git-workflow only; no BR/TL gate; ambiguous local-only path).
+  - BR-20/TL-08 cover local verification, remote exact-HEAD including cleanup
+    commit, failure re-run, no master-first CI, and maintainer-waived
+    local-only/offline exception.
+  - No contradictions across rules/standards/AGENTS/docs/template; fast path
+    still requires pre-merge verification.
+  - No workflow files, CI behavior, code, build config, or firmware changed.
+  - Links/docs check clean.
+- Findings: none blocking; no follow-up nit required.
+- Status: review complete; audit PASS recorded in section 10.

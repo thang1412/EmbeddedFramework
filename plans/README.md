@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan | Status | Scope |
 | ---- | ------ | ----- |
-| _none_ | — | No active plan; the next task creates a dated plan directory. |
+| `270101_ci-checkout-node24` | Active | CI checkout action Node.js 24 update |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

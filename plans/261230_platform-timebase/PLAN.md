@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — D-037/D-038/D-039 accepted; M4-D architecture baseline gate merged into this branch (`828a256`); P0 awaiting fresh BR-19 baseline before P1
+- **Status:** Active — P0 complete (D-037/D-038/D-039 accepted, M4-D gate merged at `828a256`, BR-19 baseline recorded); P1/P2 implementation in progress via assigned agents
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -194,7 +194,7 @@ Explicitly deferred / out of scope:
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; M4-D architecture baseline gate approved; BR-19 baseline recorded | In progress |
+| P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; M4-D architecture baseline gate approved; BR-19 baseline recorded | Done |
 | P1 | OS Interface Time contract, host fake, and unit tests | M4-D gate + decisions approved; header/fake/tests complete; host CTest and static checks pass | Planned |
 | P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | Planned |
 | P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Planned |
@@ -227,9 +227,15 @@ Explicitly deferred / out of scope:
     merged into this branch at `828a256`; D-040..D-044 and canonical
     `Documents/Architecture/` docs are in place; D-037/D-038/D-039 are Accepted
     and D-028/HAL/error standards are updated.
-  - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
+  - [x] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
-    platform source edit.
+    platform source edit. Result on `feature/platform-timebase` `af1828c`
+    (`--toolchain all --require-clean`, fresh workspace
+    `ef_cubeide_ws_NUCLEO_F446RE_m5a`): CubeIDE 0 errors/0 warnings,
+    `CHECKSUM MATCH (content)`, `3A40.hex` / `9110.elf`; Keil 0 errors/0
+    warnings, `CHECKSUM MATCH (content)`, `414E.hex` / `ECF0.axf`; logs in
+    `Projects/NUCLEO_F446RE/{CubeIDE,Keil}/build.log` and manifests in
+    `Output/checksums.xor16` / `build-info.json`.
 - **Deliverables:** task plan/STAGES/RESEARCH and active plan index entry;
   updated official documents and decision entries; timebase design decision;
   baseline record.
@@ -241,7 +247,7 @@ Explicitly deferred / out of scope:
   production code has been edited before approval; P1 entry requires the
   separate M4-D architecture baseline gate to have passed and D-037/D-038/D-039
   to be Accepted.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — OS Interface Time contract, host fake, and unit tests
 

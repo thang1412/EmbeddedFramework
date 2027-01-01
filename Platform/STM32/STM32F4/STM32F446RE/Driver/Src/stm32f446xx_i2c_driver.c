@@ -8,7 +8,6 @@
 
 #include <stdbool.h>
 
-static void i2c_generate_start(I2C_RegDef_t *i2c_regs);
 static void i2c_send_address_write(I2C_RegDef_t *i2c_regs, uint8_t slave_addr);
 static void i2c_send_address_read(I2C_RegDef_t *i2c_regs, uint8_t slave_addr);
 static Status_t i2c_master_addr_phase(I2C_Handle_t *i2c_handle, uint8_t slave_addr, uint8_t is_read);
@@ -22,7 +21,6 @@ static Status_t i2c_interrupts_control(I2C_RegDef_t *i2c_regs, uint8_t enable);
 static bool i2c_instance_valid(const I2C_RegDef_t *i2c_regs);
 static bool i2c_sr_valid(uint8_t sr);
 static void i2c_notify(I2C_Handle_t *i2c_handle, uint8_t event);
-static void i2c_abort_master(I2C_Handle_t *i2c_handle);
 static Status_t i2c_wait_addr(I2C_Handle_t *i2c_handle);
 
 /* One entry per instance: I2C1, I2C2 and I2C3 all hang on APB1 */
@@ -341,7 +339,7 @@ Status_t I2C_MemWrite(I2C_Handle_t *i2c_handle, uint8_t slave_addr,
 		ret = WaitForFlagSet(&i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 		if (ret != STATUS_OK)
 		{
-			i2c_abort_master(i2c_handle);
+			(void)I2C_AbortMaster(i2c_handle);
 			return ret;
 		}
 		i2c_regs->DR = (uint8_t)(mem_address >> 8);
@@ -350,7 +348,7 @@ Status_t I2C_MemWrite(I2C_Handle_t *i2c_handle, uint8_t slave_addr,
 	ret = WaitForFlagSet(&i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 	i2c_regs->DR = (uint8_t)(mem_address & 0xFFU);
@@ -386,7 +384,7 @@ Status_t I2C_MemRead(I2C_Handle_t *i2c_handle, uint8_t slave_addr,
 		ret = WaitForFlagSet(&i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 		if (ret != STATUS_OK)
 		{
-			i2c_abort_master(i2c_handle);
+			(void)I2C_AbortMaster(i2c_handle);
 			return ret;
 		}
 		i2c_regs->DR = (uint8_t)(mem_address >> 8);
@@ -395,7 +393,7 @@ Status_t I2C_MemRead(I2C_Handle_t *i2c_handle, uint8_t slave_addr,
 	ret = WaitForFlagSet(&i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 	i2c_regs->DR = (uint8_t)(mem_address & 0xFFU);
@@ -404,7 +402,7 @@ Status_t I2C_MemRead(I2C_Handle_t *i2c_handle, uint8_t slave_addr,
 	ret = WaitForFlagSet(&i2c_regs->SR1, I2C_FLAG_BTF, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 
@@ -452,11 +450,11 @@ Status_t I2C_MasterSendDataIT(I2C_Handle_t *i2c_handle, uint8_t *tx_buffer, uint
 	i2c_handle->sr = sr;
 	i2c_handle->tx_rx_state = I2C_BUSY_IN_TX;
 
-	i2c_generate_start(i2c_handle->i2c_regs);
+	(void)I2C_GenerateStartCondition(i2c_handle->i2c_regs);
 	ret = i2c_interrupts_control(i2c_handle->i2c_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		i2c_handle->tx_rx_state = I2C_READY;
 		i2c_handle->tx_buffer = NULL;
 		i2c_handle->tx_len = 0U;
@@ -492,11 +490,11 @@ Status_t I2C_MasterReceiveDataIT(I2C_Handle_t *i2c_handle, uint8_t *rx_buffer, u
 	i2c_handle->sr = sr;
 	i2c_handle->tx_rx_state = I2C_BUSY_IN_RX;
 
-	i2c_generate_start(i2c_handle->i2c_regs);
+	(void)I2C_GenerateStartCondition(i2c_handle->i2c_regs);
 	ret = i2c_interrupts_control(i2c_handle->i2c_regs, ENABLE);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		i2c_handle->tx_rx_state = I2C_READY;
 		i2c_handle->rx_buffer = NULL;
 		i2c_handle->rx_len = 0U;
@@ -834,10 +832,124 @@ uint8_t I2C_IsBusBusy(I2C_RegDef_t *i2c_regs)
 	return (uint8_t)FLAG_RESET;
 }
 
-/* @brief Sets the START bit of CR1, which makes the master take the bus. */
-static void i2c_generate_start(I2C_RegDef_t *i2c_regs)
+uint8_t I2C_GetFlagStatus(I2C_RegDef_t *i2c_regs, uint32_t flag)
 {
-	i2c_regs->CR1 |= (1U << I2C_CR1_START);
+	if (!i2c_instance_valid(i2c_regs) || (flag == 0U))
+	{
+		return (uint8_t)FLAG_RESET;
+	}
+
+	return GetFlagStatus(&i2c_regs->SR1, flag);
+}
+
+Status_t I2C_GenerateStartCondition(I2C_RegDef_t *i2c_regs)
+{
+	if (!i2c_instance_valid(i2c_regs))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	return PeripheralEnable(&i2c_regs->CR1, I2C_CR1_START, ENABLE);
+}
+
+Status_t I2C_ClearAddrFlag(I2C_RegDef_t *i2c_regs)
+{
+	if (!i2c_instance_valid(i2c_regs))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	// ADDR clears only after SR1 is read followed by SR2.
+	(void)i2c_regs->SR1;
+	(void)i2c_regs->SR2;
+	return STATUS_OK;
+}
+
+Status_t I2C_TryWriteByte(I2C_RegDef_t *i2c_regs, uint8_t data)
+{
+	if (!i2c_instance_valid(i2c_regs))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	if (I2C_GetFlagStatus(i2c_regs, I2C_FLAG_TXE) != (uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	i2c_regs->DR = data;
+	return STATUS_OK;
+}
+
+Status_t I2C_TryReadByte(I2C_RegDef_t *i2c_regs, uint8_t *data)
+{
+	uint32_t sr1;
+	uint32_t error_mask;
+	uint8_t value;
+
+	if (!i2c_instance_valid(i2c_regs) || (data == NULL))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	sr1 = i2c_regs->SR1;
+	if ((sr1 & I2C_FLAG_RXNE) == 0U)
+	{
+		return STATUS_BUSY;
+	}
+
+	value = (uint8_t)i2c_regs->DR;
+	error_mask = I2C_FLAG_BERR | I2C_FLAG_ARLO | I2C_FLAG_AF |
+		I2C_FLAG_OVR | I2C_FLAG_TIMEOUT;
+	if ((sr1 & error_mask) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	*data = value;
+	return STATUS_OK;
+}
+
+Status_t I2C_AbortMaster(I2C_Handle_t *i2c_handle)
+{
+	I2C_RegDef_t *i2c_regs;
+	uint32_t error_mask;
+	Status_t result = STATUS_OK;
+	Status_t ret;
+
+	if ((i2c_handle == NULL) || !i2c_instance_valid(i2c_handle->i2c_regs))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	i2c_regs = i2c_handle->i2c_regs;
+	error_mask = I2C_FLAG_BERR | I2C_FLAG_ARLO | I2C_FLAG_AF |
+		I2C_FLAG_OVR | I2C_FLAG_TIMEOUT;
+	ret = I2C_ClearFlag(i2c_regs, error_mask);
+	if ((ret != STATUS_OK) && (result == STATUS_OK))
+	{
+		result = ret;
+	}
+
+	if ((i2c_regs->SR2 & (1U << I2C_SR2_MSL)) != 0U)
+	{
+		ret = I2C_GenerateStopCondition(i2c_regs);
+		if ((ret != STATUS_OK) && (result == STATUS_OK))
+		{
+			result = ret;
+		}
+	}
+
+	if (i2c_handle->config.ack_control == I2C_ACK_ENABLE)
+	{
+		ret = I2C_ManageAcking(i2c_regs, I2C_ACK_ENABLE);
+		if ((ret != STATUS_OK) && (result == STATUS_OK))
+		{
+			result = ret;
+		}
+	}
+
+	return result;
 }
 
 /* @brief Sends the slave address with the R/W bit cleared (write half). */
@@ -850,30 +962,6 @@ static void i2c_send_address_write(I2C_RegDef_t *i2c_regs, uint8_t slave_addr)
 static void i2c_send_address_read(I2C_RegDef_t *i2c_regs, uint8_t slave_addr)
 {
 	i2c_regs->DR = (uint8_t)(((uint32_t)slave_addr << 1U) | 0x01U);
-}
-
-/* @brief Releases the bus after an error or timeout and restores the configured ACK. */
-static void i2c_abort_master(I2C_Handle_t *i2c_handle)
-{
-	I2C_RegDef_t *i2c_regs;
-
-	if ((i2c_handle == NULL) || !i2c_instance_valid(i2c_handle->i2c_regs))
-	{
-		return;
-	}
-
-	i2c_regs = i2c_handle->i2c_regs;
-	// AF is rc_w0; clear it so the next transfer does not observe a stale NACK.
-	(void)ClearBits(&i2c_regs->SR1, (1U << I2C_SR1_AF));
-	if ((i2c_regs->SR2 & (1U << I2C_SR2_MSL)) != 0U)
-	{
-		(void)PeripheralEnable(&i2c_regs->CR1, I2C_CR1_STOP, ENABLE);
-	}
-
-	if (i2c_handle->config.ack_control == I2C_ACK_ENABLE)
-	{
-		(void)PeripheralEnable(&i2c_regs->CR1, I2C_CR1_ACK, ENABLE);
-	}
 }
 
 /* @brief Waits for ADDR while detecting an address NACK (AF). */
@@ -904,7 +992,7 @@ static Status_t i2c_wait_addr(I2C_Handle_t *i2c_handle)
 		timeout--;
 	}
 
-	i2c_abort_master(i2c_handle);
+	(void)I2C_AbortMaster(i2c_handle);
 	return STATUS_TIMEOUT;
 }
 
@@ -913,12 +1001,12 @@ static Status_t i2c_master_addr_phase(I2C_Handle_t *i2c_handle, uint8_t slave_ad
 {
 	Status_t ret;
 
-	i2c_generate_start(i2c_handle->i2c_regs);
+	(void)I2C_GenerateStartCondition(i2c_handle->i2c_regs);
 
 	ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_SB, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 
@@ -944,7 +1032,7 @@ static Status_t i2c_send_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uint32
 		ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 		if (ret != STATUS_OK)
 		{
-			i2c_abort_master(i2c_handle);
+			(void)I2C_AbortMaster(i2c_handle);
 			return ret;
 		}
 
@@ -956,14 +1044,14 @@ static Status_t i2c_send_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uint32
 	ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_TXE, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 
 	ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_BTF, I2C_TIMEOUT_LOOPS);
 	if (ret != STATUS_OK)
 	{
-		i2c_abort_master(i2c_handle);
+		(void)I2C_AbortMaster(i2c_handle);
 		return ret;
 	}
 
@@ -989,14 +1077,14 @@ static Status_t i2c_receive_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uin
 		ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_RXNE, I2C_TIMEOUT_LOOPS);
 		if (ret != STATUS_OK)
 		{
-			i2c_abort_master(i2c_handle);
+			(void)I2C_AbortMaster(i2c_handle);
 			return ret;
 		}
 
 		if ((sr == I2C_DISABLE_SR) &&
 				(I2C_GenerateStopCondition(i2c_handle->i2c_regs) != STATUS_OK))
 		{
-			i2c_abort_master(i2c_handle);
+			(void)I2C_AbortMaster(i2c_handle);
 			return STATUS_ERROR;
 		}
 
@@ -1011,7 +1099,7 @@ static Status_t i2c_receive_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uin
 			ret = WaitForFlagSet(&i2c_handle->i2c_regs->SR1, I2C_FLAG_RXNE, I2C_TIMEOUT_LOOPS);
 			if (ret != STATUS_OK)
 			{
-				i2c_abort_master(i2c_handle);
+				(void)I2C_AbortMaster(i2c_handle);
 				return ret;
 			}
 
@@ -1021,7 +1109,7 @@ static Status_t i2c_receive_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uin
 				if ((sr == I2C_DISABLE_SR) &&
 						(I2C_GenerateStopCondition(i2c_handle->i2c_regs) != STATUS_OK))
 				{
-					i2c_abort_master(i2c_handle);
+					(void)I2C_AbortMaster(i2c_handle);
 					return STATUS_ERROR;
 				}
 			}
@@ -1051,8 +1139,7 @@ static void i2c_clear_addr_flag(I2C_Handle_t *i2c_handle)
 		(void)I2C_ManageAcking(i2c_handle->i2c_regs, I2C_ACK_DISABLE);
 	}
 
-	(void)i2c_handle->i2c_regs->SR1;
-	(void)i2c_handle->i2c_regs->SR2;
+	(void)I2C_ClearAddrFlag(i2c_handle->i2c_regs);
 }
 
 /* @brief Moves one byte from the TX buffer to DR during an interrupt transmit. */

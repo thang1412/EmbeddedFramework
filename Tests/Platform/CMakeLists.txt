@@ -53,6 +53,11 @@ ef_add_stm32f446re_driver_test(test_spi_driver
     ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_spi_driver.c
     ${EF_STM32F446RE_COMMON_DRIVER_SRC})
 
+ef_add_stm32f446re_driver_test(test_i2c_driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_i2c_driver.c
+    ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_i2c_driver.c
+    ${EF_STM32F446RE_COMMON_DRIVER_SRC})
+
 ef_add_platform_test(test_os_time_baremetal
     ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_os_time_baremetal.c
     ${EF_BAREMETAL_OS_TIME_SRC})

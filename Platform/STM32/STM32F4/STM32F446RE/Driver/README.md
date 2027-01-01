@@ -133,6 +133,18 @@ caller data/count on overrun. Existing blocking, IT, DMA, CRC and TI APIs keep
 their documented behavior and fixed budgets; a HAL polling caller owns its
 millisecond deadline, SPE enable, chip-select GPIO, and BSY completion wait.
 
+The I2C driver exposes the analogous non-blocking polling seam:
+`I2C_GetFlagStatus`, `I2C_GenerateStartCondition`, `I2C_ClearAddrFlag`,
+`I2C_TryWriteByte`, `I2C_TryReadByte`, and `I2C_AbortMaster`. The try
+primitives succeed only when TXE/RXNE is already set and return `STATUS_BUSY`
+otherwise; `I2C_TryReadByte` checks error flags before publishing data, and
+`I2C_AbortMaster` clears BERR/ARLO/AF/OVR/TIMEOUT, issues STOP when still
+master, and restores ACK without waiting. Existing blocking, IT, and slave
+APIs keep their documented behavior and fixed `I2C_TIMEOUT_LOOPS` budgets; an
+I2C HAL polling caller owns its millisecond deadline, bus-free prechecks and
+bounded STOP/BUSY completion wait, plus reconfigure after timeout/error once a
+transaction has started.
+
 `SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
 with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4
 FPU is enabled before any C code can execute a floating-point instruction.

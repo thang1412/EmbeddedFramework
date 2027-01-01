@@ -6,6 +6,7 @@ declaring types, functions, statements, or preprocessor constructs.
 - **Language:** C11
 - **Error contract:** [error-handling.md](../error-handling.md)
 - **HAL contract:** [hal-api-standard.md](../hal-api-standard.md)
+- **OS Interface contract:** [../../Documents/Architecture/03-os-abstraction.md](../../Documents/Architecture/03-os-abstraction.md)
 
 ## Types and declarations
 

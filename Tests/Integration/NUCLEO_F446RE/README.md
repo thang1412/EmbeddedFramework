@@ -5,7 +5,7 @@ devices.
 
 ## 1. Purpose
 
-This directory contains two integration tests selected through the active
+This directory contains three integration tests selected through the active
 application target in each maintained wrapper:
 
 - `test_baseline.c` verifies the shared platform tree builds from one source
@@ -13,6 +13,9 @@ application target in each maintained wrapper:
   baseline behavior.
 - `test_gpio.c` verifies the portable GPIO HAL, STM32F4 GPIO backend, BSP pin
   map, and `Dev_LED`/`Dev_Button` devices through real hardware.
+- `test_timebase.c` verifies the TIM5 hardware timebase provider behind the
+  generic bare-metal OS Time adapter, monotonic timing accuracy against
+  SysTick, timeout behavior, and coexistence with SysTick and GPIO.
 
 Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
 Any other `.c` file in this directory that does not define `main()` is a
@@ -43,6 +46,50 @@ Procedure:
 
 If no valid press or release arrives within the 10 s prompt window, the test
 ends with the FAIL pattern.
+
+### Timebase integration test (`test_timebase.c`)
+
+The test uses the NUCLEO-F446RE board setup described below and needs no USART
+adapter or external wiring. It initializes the platform clock and SysTick,
+checks GPIO/`Dev_LED` readback on LD2, binds the STM32F446RE TIM5 provider as
+the injected bare-metal OS Time source behind `OS_BareMetal_Time_Ops`, and
+checks:
+
+- validation and before-init `ERROR` paths leave the output unchanged, and
+  invalid injected source bindings are rejected without touching TIM5;
+- `OS_Time_Init` establishes the time origin (first read within 5 ms);
+- a second init of the active handle returns `BUSY`, a second provider context
+  is rejected `BUSY` by the singleton slot, and the active timebase continues
+  reading normally;
+- five 20 ms samples progress monotonically within the +/-5 ms tolerance per
+  sample and over the 100 ms total;
+- a 50 ms finite timeout through `FW_TimeReached()` completes within the +/-5
+  ms tolerance;
+- a 1000 ms `SysTick_DelayMs()` reference delay advances `OS_Time_Get()` by
+  1000 ms within the same +/-5 ms tolerance, demonstrating TIM5/SysTick
+  coexistence under D-039;
+- an ISR-context `OS_Time_Get()` read through a software-triggered unused
+  TIM7 vector returns `FW_STATUS_OK` with a timestamp inside the surrounding
+  task-context reads;
+- LD2 driven through `HAL_GPIO`/`Dev_LED` still turns on and off while TIM5
+  is active.
+
+The +/-5 ms tolerance covers the 1 ms timestamp granularity and loop/call
+overhead over the measured interval. The test intentionally does not wait for
+the 32-bit counter or millisecond wrap (about 71.58 min / 49.7 days); wrap
+arithmetic is covered by the host pure-helper tests.
+
+Procedure:
+
+1. Reset the board. LD2 stays off during the self-checks.
+2. Wait for the result pattern:
+   - PASS: 500 ms on / 500 ms off.
+   - FAIL: 100 ms on / 100 ms off.
+   - No pattern and no reset within a few seconds: treat as failure and check
+     the clock baseline, build source list, and TIM5 vector link.
+
+TIM5 is reserved for the platform timebase; do not assign it to product PWM
+or capture use.
 
 ## 2. Prerequisites
 
@@ -79,10 +126,10 @@ following:
 
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
-- Exactly one selected application target is compiled: `test_baseline.c` or
-  `test_gpio.c` (plus any helper `.c` files in this directory that do not define
-  `main()`), the product `Src/main.c` composition root, or one example when
-  running an example check.
+- Exactly one selected application target is compiled: `test_baseline.c`,
+  `test_gpio.c`, or `test_timebase.c` (plus any helper `.c` files in this
+  directory that do not define `main()`), the product `Src/main.c` composition
+  root, or one example when running an example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -111,7 +158,8 @@ driver; framework code may not.
 ## 4. Flash gate
 
 The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
-the GPIO integration test procedure in section 1.
+the GPIO integration test procedure in section 1, and for `test_timebase.c`
+follow the timebase integration test procedure in section 1.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash
@@ -259,9 +307,10 @@ Notes:
 - CubeIDE project under `Projects/NUCLEO_F446RE/CubeIDE/`.
 - Keil project under `Projects/NUCLEO_F446RE/Keil/`.
 - Integration test sources:
-  `Tests/Integration/NUCLEO_F446RE/test_baseline.c` and
-  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`. A test is any flat `.c` file
-  in this directory that defines `main()`.
+  `Tests/Integration/NUCLEO_F446RE/test_baseline.c`,
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`, and
+  `Tests/Integration/NUCLEO_F446RE/test_timebase.c`. A test is any flat `.c`
+  file in this directory that defines `main()`.
 - Any other `.c` file in `Tests/Integration/NUCLEO_F446RE/` without `main()`
   is a helper: it is compiled with whichever test is active and must not
   define `main()`.
@@ -274,8 +323,9 @@ Notes:
   wrapper by hand: run with no action for the interactive chooser, or
   `python Tools/build/select_active_source.py --list` to see selectable test
   files (the current target is marked `(active)`), then
-  `python Tools/build/select_active_source.py test_gpio` or
-  `python Tools/build/select_active_source.py test_baseline`.
+  `python Tools/build/select_active_source.py test_gpio`,
+  `python Tools/build/select_active_source.py test_baseline`, or
+  `python Tools/build/select_active_source.py test_timebase`.
   The tool updates both CubeIDE and Keil together, includes the selected test
   plus helper `.c` files, and excludes the product source and the other tests;
   when the test run is over, restore the default with

@@ -31,32 +31,33 @@ board is **NUCLEO-F446RE**.
 | Manager          Mng_*      system / communication / device |
 +------------------------------------------------------------+
 | Device           Dev_*      LED, button, sensor, display    |
-+------------------------------------------------------------+
-| HAL Interface    HAL_*      MCU-agnostic contracts          |
-+----------------+----------------+--------------------------+
-| STM32F4        | STM32G4        | ESP32-S3                 |
-| HAL backend    | HAL backend    | HAL backend              |
-| + MCU driver   | + MCU driver   | + ESP-IDF glue           |
-+----------------+----------------+--------------------------+
++------------------------------+-----------------------------+
+| Hardware HAL Interface       | OS Interface                |
+| HAL_* peripheral contracts   | execution-service contracts |
++------------------------------+-----------------------------+
+| MCU platform backends        | OS backend adapters         |
+| STM32F4 / STM32G4 / ESP32-S3 | Bare-metal / FreeRTOS /     |
+| + MCU drivers / vendor SDK   | TizenRT / other environments|
++------------------------------+-----------------------------+
         ^ board wiring and configuration: BSP/
-        ^ entry point and build configuration: Projects/
+        ^ entry point, binding, and build configuration: Projects/
 ```
 
-Dependency direction is strictly one-way:
-
-| Layer                   | May depend on                     |
-| ----------------------- | --------------------------------- |
-| Application             | Manager, Device API               |
-| Manager                 | Device API, Common                |
-| Device                  | HAL Interface, Common             |
-| HAL Interface           | Common                            |
-| MCU HAL implementation  | HAL Interface, MCU Driver         |
-| MCU Driver              | CMSIS, MCU registers              |
-| BSP                     | MCU HAL, board configuration      |
+Hardware HAL Interface and OS Interface are independent ports; neither depends
+on the other, and both depend only on Common. Dependency direction is strictly
+one-way: upper layers depend on contracts and never on backends, MCU headers,
+or RTOS/SDK headers. The complete allowed and forbidden include matrix for
+every layer, backend, BSP, composition root, and test tier is in the
+[system architecture document](Documents/Architecture/01-system-architecture.md#dependency-matrix).
 
 The reverse direction is forbidden. `app.c` must never include
-`stm32f446xx_gpio_driver.h`, and framework headers must never expose STM32
-types or register addresses.
+`stm32f446xx_gpio_driver.h`, a FreeRTOS/TizenRT header, or a vendor SDK
+header, and framework headers must never expose MCU types, register addresses,
+or RTOS APIs. OS Interface contracts use the `OS_*` prefix and follow the
+conventions in
+[03-os-abstraction.md](Documents/Architecture/03-os-abstraction.md); headers
+are planned under `Framework/Inc/os/`. Existing naming conventions (`HAL_*`,
+`FW_*`, `FW_STATUS_NOT_SUPPORTED`) remain in force.
 
 ## Repository layout
 
@@ -67,6 +68,7 @@ EmbeddedFramework/
 ├── Framework/              # Portable code: no MCU or platform headers
 │   ├── CMakeLists.txt      # framework_headers + framework_core targets
 │   ├── Inc/{app,dev,mng,hal,common}/
+│   ├── Inc/os/             # planned: OS Interface contracts (OS_*)
 │   └── Src/{app,dev,mng,common}/
 ├── Platform/               # Platform-specific implementation
 │   ├── THIRD_PARTY.md      # Vendor/CMSIS/startup/linker/runtime provenance
@@ -76,13 +78,15 @@ EmbeddedFramework/
 │   ├── STM32/STM32F4/Common/
 │   ├── STM32/STM32F4/STM32F446RE/{Driver,HAL,Startup/{GCC,ARMClang},System,Linker/{GCC,ARMClang}}/
 │   ├── STM32/STM32G4/Common/
-│   └── ESP32/ESP32S3/{HAL,System}/
+│   ├── ESP32/ESP32S3/{HAL,System}/
+│   ├── OS/                 # planned: OS backend adapters (BareMetal, RTOS)
+│   └── Integrations/       # planned: isolated hardware + vendor SDK glue
 ├── BSP/                    # Board pin maps and board initialization
 ├── Projects/               # Entry point + build configuration per product
-├── Tests/{Unit,Platform,Integration}/  # Unit/Platform have host CMakeLists
+├── Tests/{Unit,Contract,Platform,Integration}/  # Contract planned; Unit/Platform have host CMakeLists
 ├── .github/workflows/      # Host static checks + CTest workflow
 ├── Tools/                  # Host-side scripts and utilities
-├── Documents/              # Architecture, dependencies, build, decisions
+├── Documents/              # Architecture (Architecture/), build, layout, workflow, roadmap
 ├── rules/                  # Mandatory project rules
 ├── standards/              # Coding, HAL, error, CMake, Git standards
 ├── cmake/                  # ef_warnings.cmake + toolchain files
@@ -93,12 +97,16 @@ EmbeddedFramework/
 └── plans/                  # Living plans, one dated folder per plan
 ```
 
-`Framework/Inc/hal/` is the MCU-agnostic interface. `Platform/**/HAL/` is the
-framework-owned backend that implements it on top of the MCU driver; it is not
-the vendor ST HAL. Imported vendor, CMSIS, startup, linker, and runtime files are
-recorded in [Platform/THIRD_PARTY.md](Platform/THIRD_PARTY.md). `Projects/`
-contains only the entry point and build configuration of a product; no
-framework logic.
+`Framework/Inc/hal/` is the MCU-agnostic hardware interface. `Platform/**/HAL/`
+is the framework-owned backend that implements it on top of the MCU driver; it
+is not the vendor ST HAL. Planned `Framework/Inc/os/` holds OS Interface
+contracts, `Platform/OS/` holds OS backend adapters, and `Platform/Integrations/`
+holds isolated SDK glue; these directories are target layout only and are
+created when implementation adds real content. `Tests/Contract/` is likewise a
+planned target for shared port conformance suites. Imported vendor, CMSIS,
+startup, linker, and runtime files are recorded in
+[Platform/THIRD_PARTY.md](Platform/THIRD_PARTY.md). `Projects/` contains only
+the entry point and build configuration of a product; no framework logic.
 
 ## Build environments
 
@@ -123,6 +131,14 @@ on CubeIDE; it does not require CubeIDE/Keil/CMake parity. See
 - [AGENTS.md](AGENTS.md) — operational instructions for coding agents.
 - [plans/](plans/) — transient task plans; the active task plan owns execution
   status and evidence.
+- [Documents/Architecture/](Documents/Architecture/) — canonical production
+  architecture set:
+  [01-system-architecture.md](Documents/Architecture/01-system-architecture.md),
+  [02-hardware-abstraction.md](Documents/Architecture/02-hardware-abstraction.md),
+  [03-os-abstraction.md](Documents/Architecture/03-os-abstraction.md),
+  [04-execution-model.md](Documents/Architecture/04-execution-model.md), and
+  [05-architectural-decisions.md](Documents/Architecture/05-architectural-decisions.md)
+  (canonical decision log and ADR crosswalk).
 - [Documents/08-roadmap.md](Documents/08-roadmap.md) — stable M0–M10 roadmap.
 - [Documents/09-project-creation-guide.md](Documents/09-project-creation-guide.md) —
   creating CubeIDE/Keil project wrappers and platform ports.
@@ -135,13 +151,15 @@ on CubeIDE; it does not require CubeIDE/Keil/CMake parity. See
 
 Suggested reading order for a new contributor:
 
-1. [Documents/01-architecture.md](Documents/01-architecture.md)
-2. [Documents/02-layer-dependencies.md](Documents/02-layer-dependencies.md)
-3. [Documents/03-hal-design.md](Documents/03-hal-design.md)
-4. [Documents/08-roadmap.md](Documents/08-roadmap.md)
-5. [rules/README.md](rules/README.md)
-6. [standards/README.md](standards/README.md)
-7. [Documents/06-development-workflow.md](Documents/06-development-workflow.md)
+1. [Documents/Architecture/01-system-architecture.md](Documents/Architecture/01-system-architecture.md)
+2. [Documents/Architecture/02-hardware-abstraction.md](Documents/Architecture/02-hardware-abstraction.md)
+3. [Documents/Architecture/03-os-abstraction.md](Documents/Architecture/03-os-abstraction.md)
+4. [Documents/Architecture/04-execution-model.md](Documents/Architecture/04-execution-model.md)
+5. [Documents/Architecture/05-architectural-decisions.md](Documents/Architecture/05-architectural-decisions.md)
+6. [Documents/08-roadmap.md](Documents/08-roadmap.md)
+7. [rules/README.md](rules/README.md)
+8. [standards/README.md](standards/README.md)
+9. [Documents/06-development-workflow.md](Documents/06-development-workflow.md)
 
 ## Roadmap snapshot
 
@@ -152,12 +170,12 @@ Suggested reading order for a new contributor:
 | M2    | Common foundation + RCC clock baseline               |
 | M3    | GPIO vertical slice: HAL + backend + BSP + devices   |
 | M4    | Host test harness + build-transition preparation     |
-| M5    | USART, SPI, I2C                                      |
-| M6    | TIM, DMA, ADC, CRC/PWR                               |
-| M7    | Manager layer                                        |
+| M5    | Platform timebase + USART, SPI, I2C                  |
+| M6    | TIM, DMA, ADC, CRC/PWR, watchdog/reset-cause         |
+| M7    | Manager layer (runtime services + managers)          |
 | M8    | Application layer and integration tests              |
-| M9    | Second MCU port (ESP32-S3 or STM32G4)                |
-| M10   | CI/CD checksums, bootloader pipeline, docs hardening |
+| M9    | Second MCU port + execution-environment portability  |
+| M10   | CI/CD checksums, bootloader/OTA pipeline, docs hardening |
 
 Milestone definitions and exit criteria live in
 [Documents/08-roadmap.md](Documents/08-roadmap.md). Current execution status

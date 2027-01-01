@@ -9,6 +9,7 @@ Automated enforcement: [check_c_naming.py](../../Tools/standards/check_c_naming.
 | Kind                  | Pattern                          | Example                         |
 | --------------------- | -------------------------------- | ------------------------------- |
 | HAL interface         | `hal_<peripheral>.h`             | `hal_gpio.h`                    |
+| OS Interface          | `os_<module>.h`                  | `os_time.h`                     |
 | Device                | `dev_<component>.{h,c}`          | `dev_led.c`                     |
 | Manager               | `mng_<service>.{h,c}`            | `mng_system.c`                  |
 | Application           | `app_<module>.{h,c}`             | `app_main.c`                    |
@@ -20,31 +21,37 @@ Automated enforcement: [check_c_naming.py](../../Tools/standards/check_c_naming.
 | Example               | `<NN>_<name>.c`                  | `01_led_toggle.c`               |
 
 Use lowercase `snake_case` for file names. Directory names keep their
-documented capitalization (`Framework/`, `Platform/`, `STM32F4`, ...).
+documented capitalization (`Framework/`, `Platform/`, `STM32F4`, ...). OS
+Interface public headers live under `Framework/Inc/os/` as
+`os_<module>.h`.
 
 ## Naming
 
 | Entity                       | Convention                                      | Example                                      |
 | ---------------------------- | ----------------------------------------------- | -------------------------------------------- |
-| Public function              | `Prefix_PascalCase`                             | `HAL_GPIO_Write`, `Dev_LED_Init`             |
+| Public function              | `Prefix_PascalCase`                             | `HAL_GPIO_Write`, `OS_Time_Get`, `Dev_LED_Init` |
 | Static function              | `lower_snake_case`                              | `stm32f4_gpio_write`                         |
-| Exported ops table           | `PREFIX_Peripheral_Ops`                         | `STM32F4_GPIO_Ops`                           |
-| Type                         | `PascalCase_t`                                  | `FW_Status_t`, `HAL_GPIO_Handle_t`           |
-| Enum type                    | `PascalCase_t`                                  | `HAL_GPIO_State_t`                           |
-| Enumerator                   | `PREFIX_SCREAMING_SNAKE`                        | `HAL_GPIO_HIGH`, `FW_STATUS_OK`              |
-| Macro / compile-time const   | `SCREAMING_SNAKE_CASE`                          | `HAL_GPIO_PIN_COUNT`                         |
+| Exported HAL ops table       | `PREFIX_Peripheral_Ops`                         | `STM32F4_GPIO_Ops`                           |
+| Exported OS ops table        | `OS_<Backend>_<Module>_Ops`                     | `OS_BareMetal_Time_Ops`                      |
+| Exported OS capability desc. | `OS_<Backend>_Capabilities`                     | `OS_BareMetal_Capabilities`                  |
+| Type                         | `PascalCase_t`                                  | `FW_Status_t`, `HAL_GPIO_Handle_t`, `OS_Time_Handle_t` |
+| Enum type                    | `PascalCase_t`                                  | `HAL_GPIO_State_t`, `OS_Time_Mode_t`         |
+| Enumerator                   | `PREFIX_SCREAMING_SNAKE`                        | `HAL_GPIO_HIGH`, `OS_CAPABILITY_TIME`, `FW_STATUS_OK` |
+| Macro / compile-time const   | `SCREAMING_SNAKE_CASE`                          | `HAL_GPIO_PIN_COUNT`, `OS_CAPABILITY_TIME`   |
 | File-scope static variable   | `s` + `PascalCase`                              | `sAppLedData`, `sDevButtonState`             |
 | External global variable     | `g` + `PascalCase`                              | `gAppLed`, `gAppLedConfig`                   |
 | Function-local static        | `lower_snake_case`                              | `debounce_start_ms`                          |
 | Struct member                | `lower_snake_case`                              | `pin_count`, `timeout_ms`                    |
 | Local variable / parameter   | `lower_snake_case`                              | `handle`, `state`, `ctx`                     |
 | Boolean                      | `is_*`, `has_*`, `can_*`                        | `is_ready`, `has_data`                       |
-| Header guard                 | `LAYER_MODULE_H`                                | `HAL_GPIO_H`, `COMMON_STATUS_H`              |
+| Header guard                 | `LAYER_MODULE_H`                                | `HAL_GPIO_H`, `OS_TIME_H`, `COMMON_STATUS_H` |
 
 Compile-time constants (`#define`, enum values) remain
 `SCREAMING_SNAKE_CASE`. File-scope `const` data objects follow the `s`/`g`
-variable convention (for example `sAppLedConfig`); exported ops tables keep
-the `PREFIX_Peripheral_Ops` form.
+variable convention (for example `sAppLedConfig`); exported HAL ops tables keep
+the `PREFIX_Peripheral_Ops` form, exported OS ops tables use
+`OS_<Backend>_<Module>_Ops`, and exported OS capability descriptors use
+`OS_<Backend>_Capabilities`.
 
 ### When to use snake_case versus PascalCase
 
@@ -77,7 +84,8 @@ migrated to this policy under D-034; future code must follow it. Do not mix a
 bulk rename with a behavior change. Memory-mapped register field names in
 `stm32f446xx.h` mirror the reference-manual register names and are exempt from
 struct-member casing; vendor runtime wrappers and the exported
-`PREFIX_Peripheral_Ops` table pattern are also retained. Static inline helper
+`PREFIX_Peripheral_Ops`, `OS_<Backend>_<Module>_Ops`, and
+`OS_<Backend>_Capabilities` patterns are also retained. Static inline helper
 functions follow the static-function rule (`lower_snake_case`), and public API
 abbreviations are spelled out where practical (for example
 `PeripheralClockControl`, not `PeriClockControl`).
@@ -87,9 +95,21 @@ Layer prefixes:
 | Prefix                     | Owner                                  |
 | -------------------------- | -------------------------------------- |
 | `FW_`                      | Common framework infrastructure        |
-| `HAL_`                     | HAL interface                          |
+| `HAL_`                     | Hardware HAL Interface                 |
+| `OS_`                      | OS Interface                           |
 | `Dev_`                     | Device layer                           |
 | `Mng_`                     | Manager layer                          |
 | `App_`                     | Application layer                      |
 | `BSP_`                     | Board support                          |
 | `STM32F4_`, `STM32G4_`, `ESP32S3_` | Platform backends             |
+
+`OS_` covers OS Interface public types (`OS_Time_Ops_t`, `OS_Time_Handle_t`,
+`OS_Capabilities_t`), functions (`OS_Time_Get`), enumerators and macros
+(`OS_CAPABILITY_*`), exported backend ops tables
+(`OS_<Backend>_<Module>_Ops`), and capability descriptors
+(`OS_<Backend>_Capabilities`). OS Interface headers include only Common
+headers. Existing `HAL_*`, `FW_*`, `Dev_*`, `Mng_*`, `App_*`, `BSP_*`, and
+`MODEL_*` naming remains unchanged. See
+[../../Documents/Architecture/03-os-abstraction.md](../../Documents/Architecture/03-os-abstraction.md)
+and
+[../../Documents/Architecture/01-system-architecture.md](../../Documents/Architecture/01-system-architecture.md#dependency-matrix).

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check project-owned C sources against the EmbeddedFramework naming policy.
 
-Rules implement standards/c/naming.md and D-034.  Vendor files recorded in
-Platform/THIRD_PARTY.md are out of scope, and the memory-mapped register field
-names in stm32f446xx.h are kept as the documented exception.
+Rules implement standards/c/naming.md, D-034, and the OS_ layer prefix
+conventions of D-040.  Vendor files recorded in Platform/THIRD_PARTY.md are out
+of scope, and the memory-mapped register field names in stm32f446xx.h are kept
+as the documented exception.
 
 Usage:
     python Tools/standards/check_c_naming.py [path ...]
@@ -57,17 +58,22 @@ STANDARD_IDENTIFIERS = {
 RULES = {
     "NAM-01": "project-owned file names use lowercase snake_case; examples use NN_name.c",
     "NAM-02": "file-scope static variables use s + PascalCase",
-    "NAM-03": "external global variables use g + PascalCase (exported *_Ops tables excepted)",
+    "NAM-03": "external global variables use g + PascalCase (exported *_Ops tables and OS_*_Capabilities descriptors excepted)",
     "NAM-04": "variables, parameters, struct fields, and function-local statics use lower_snake_case (no Hungarian prefixes)",
     "NAM-05": "static/static-inline functions use lower_snake_case (public layer-prefixed inline APIs excepted)",
+    "NAM-06": "OS Interface public headers use OS_ prefixed public names (functions, types, enumerators, macros)",
 }
 
+OS_PUBLIC_HEADER_PREFIX = "Framework/Inc/os/"
+OS_PUBLIC_NAME_RE = re.compile(r"^OS_[A-Z][A-Za-z0-9_]*$")
 STATIC_VAR_RE = re.compile(r"^s[A-Z][A-Za-z0-9]*$")
 EXTERNAL_VAR_RE = re.compile(r"^g[A-Z][A-Za-z0-9]*$")
-EXPORTED_OPS_RE = re.compile(r"^[A-Z][A-Z0-9]*_[A-Z][A-Za-z0-9]*_Ops$")
+EXPORTED_HAL_OPS_RE = re.compile(r"^(?!OS_)[A-Z][A-Z0-9]*_[A-Z][A-Za-z0-9]*_Ops$")
+EXPORTED_OS_OPS_RE = re.compile(r"^OS_[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*_Ops$")
+EXPORTED_OS_CAPABILITIES_RE = re.compile(r"^OS_[A-Z][A-Za-z0-9]*_Capabilities$")
 LOWER_SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PUBLIC_INLINE_FUNC_RE = re.compile(
-    r"^(?:FW|HAL|Dev|Mng|App|BSP|STM32F4|STM32G4|ESP32S3)_[A-Za-z0-9_]+$"
+    r"^(?:FW|HAL|OS|Dev|Mng|App|BSP|STM32F4|STM32G4|ESP32S3)_[A-Z][A-Za-z0-9_]*$"
 )
 EXAMPLE_FILE_RE = re.compile(r"^\d{2}_[a-z0-9]+(?:_[a-z0-9]+)*\.c$")
 SNAKE_FILE_RE = re.compile(r"^[a-z][a-z0-9_]*\.(?:c|h)$")
@@ -87,6 +93,15 @@ def _rel_posix(path: Path, root: Path) -> str | None:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return None
+
+
+def is_exported_data_name(name: str) -> bool:
+    """Return True for documented exported ops tables and OS capability descriptors."""
+    return bool(
+        EXPORTED_HAL_OPS_RE.match(name)
+        or EXPORTED_OS_OPS_RE.match(name)
+        or EXPORTED_OS_CAPABILITIES_RE.match(name)
+    )
 
 
 def is_vendor(path: Path, root: Path = ROOT) -> bool:
@@ -201,7 +216,9 @@ def _collect_allowed(files: list[Path], root: Path) -> tuple[set[str], set[str],
         allowed.update(re.findall(r"\b([A-Za-z_]\w*)\s*\(", bare))
         if _rel_posix(path, root) == REGISTER_MAP_HEADER:
             register_tokens.update(re.findall(r"\b[A-Z][A-Z0-9_]*\b", bare))
-        allowed.update(EXPORTED_OPS_RE.findall(bare))
+        for token in re.findall(r"\b[A-Za-z_]\w*\b", bare):
+            if is_exported_data_name(token):
+                allowed.add(token)
         for _, _, name in _top_level_variables(bare):
             scoped.add(name)
     allowed.update(register_tokens)
@@ -237,6 +254,106 @@ def _static_function_errors(bare: str) -> list[tuple[str, int, str]]:
     return errors
 
 
+def _line_number(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+def _typedef_declarations(bare: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    for match in re.finditer(r"\btypedef\b", bare):
+        depth = 0
+        end = -1
+        for pos in range(match.end(), len(bare)):
+            ch = bare[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth = max(0, depth - 1)
+            elif ch == ";" and depth == 0:
+                end = pos
+                break
+        if end < 0:
+            continue
+        stmt = bare[match.start():end + 1]
+        name: str | None = None
+        func_ptr = re.search(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)", stmt)
+        if func_ptr:
+            name = func_ptr.group(1)
+        else:
+            close = re.search(r"}\s*([A-Za-z_]\w*)\s*;$", stmt)
+            if close:
+                name = close.group(1)
+            else:
+                ids = re.findall(r"[A-Za-z_]\w*", stmt[len("typedef"):-1])
+                if ids:
+                    name = ids[-1]
+        if name is not None:
+            out.append((_line_number(bare, match.start()), name))
+    return out
+
+
+def _enum_constants(bare: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    for match in ENUM_BLOCK_RE.finditer(bare):
+        base = match.start(1)
+        offset = 0
+        for part in match.group(1).split(","):
+            item = re.match(r"\s*([A-Za-z_]\w*)", part)
+            if item:
+                lead = len(part) - len(part.lstrip())
+                out.append((_line_number(bare, base + offset + lead), item.group(1)))
+            offset += len(part) + 1
+    return out
+
+
+def _macro_names(bare: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    for match in re.finditer(r"#\s*define\s+([A-Za-z_]\w*)", bare):
+        out.append((_line_number(bare, match.start(1)), match.group(1)))
+    return out
+
+
+def _public_function_declarations(bare: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    depth = 0
+    in_define = False
+    pattern = re.compile(
+        r"^(?:(?:static|inline|extern|const|volatile|unsigned|signed)\s+)*"
+        r"(?:[A-Za-z_]\w*[\s\*]+)+([A-Za-z_]\w*)\s*\("
+    )
+    for line_no, line in enumerate(bare.splitlines(), 1):
+        stripped = line.strip()
+        if in_define:
+            in_define = stripped.endswith("\\")
+            continue
+        if stripped.startswith("#"):
+            in_define = stripped.endswith("\\")
+            continue
+        if depth == 0 and stripped and not stripped.startswith("typedef") and "(*" not in stripped:
+            match = pattern.match(stripped)
+            if match:
+                name = match.group(1)
+                if name not in C_KEYWORDS:
+                    out.append((line_no, name))
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+    return out
+
+
+def _os_public_name_errors(bare: str) -> list[tuple[str, int, str]]:
+    errors: list[tuple[str, int, str]] = []
+    declarations: list[tuple[int, str, str]] = []
+    declarations.extend((line, "macro", name) for line, name in _macro_names(bare))
+    declarations.extend((line, "enumerator", name) for line, name in _enum_constants(bare))
+    declarations.extend((line, "type", name) for line, name in _typedef_declarations(bare))
+    declarations.extend((line, "function", name) for line, name in _public_function_declarations(bare))
+    for line_no, kind, name in declarations:
+        if not OS_PUBLIC_NAME_RE.match(name):
+            errors.append(("NAM-06", line_no, f"OS Interface public {kind} must use OS_ prefix: {name}"))
+    return errors
+
+
 def check_source(path: Path, raw: bytes, root: Path = ROOT,
                  allowed: set[str] | None = None,
                  scoped: set[str] | None = None) -> list[tuple[str, int, str]]:
@@ -258,10 +375,12 @@ def check_source(path: Path, raw: bytes, root: Path = ROOT,
             if not STATIC_VAR_RE.match(name):
                 errors.append(("NAM-02", line_no, f"file-scope static variable must be s + PascalCase: {name}"))
         else:
-            if not (EXTERNAL_VAR_RE.match(name) or EXPORTED_OPS_RE.match(name)):
-                errors.append(("NAM-03", line_no, f"external global must be g + PascalCase: {name}"))
+            if not (EXTERNAL_VAR_RE.match(name) or is_exported_data_name(name)):
+                errors.append(("NAM-03", line_no, f"external global must be g + PascalCase or an exported ops/capability name: {name}"))
 
     errors.extend(_static_function_errors(bare))
+    if rel is not None and rel.startswith(OS_PUBLIC_HEADER_PREFIX) and rel.endswith(".h"):
+        errors.extend(_os_public_name_errors(bare))
 
     # Reject any remaining non-snake identifier that is not a known macro,
     # enum constant, type, function, keyword, standard name, or valid scoped

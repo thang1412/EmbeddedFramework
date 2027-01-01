@@ -2,7 +2,9 @@
 
 - **Status:** Accepted guide; NUCLEO-F446RE CubeIDE and Keil wrappers verified
 - **Scope:** Creating product projects, board support, and new MCU platforms
-- **Related:** [04-build-system.md](04-build-system.md),
+- **Related:** [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md),
+  [Architecture/02-hardware-abstraction.md](Architecture/02-hardware-abstraction.md),
+  [04-build-system.md](04-build-system.md),
   [05-repository-layout.md](05-repository-layout.md),
   [06-development-workflow.md](06-development-workflow.md),
   [../standards/git-workflow.md](../standards/git-workflow.md)

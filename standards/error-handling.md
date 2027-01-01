@@ -4,7 +4,9 @@
 - **Mandatory rules:** [../rules/coding-rules.md](../rules/coding-rules.md)
   (CR-05, CR-06, CR-19)
 - **Related:** [hal-api-standard.md](hal-api-standard.md),
-  [../Documents/03-hal-design.md](../Documents/03-hal-design.md)
+  [../Documents/Architecture/02-hardware-abstraction.md](../Documents/Architecture/02-hardware-abstraction.md),
+  [../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md),
+  [../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
 
 ## 1. One status type
 
@@ -26,8 +28,8 @@ typedef enum
 ```
 
 The framework-wide status type is `FW_Status_t`
-([D-018](../Documents/07-decision-log.md)); it is used by all layers, not only
-HAL. These rules hold:
+([D-018](../Documents/Architecture/05-architectural-decisions.md)); it is used
+by all layers, not only HAL. These rules hold:
 
 - The type is owned by Common and defined once.
 - HAL, Device, Manager, and Application return/consume this type.
@@ -149,13 +151,27 @@ The comment is required. Bare `(void)call();` is not acceptable.
 - Timeouts are explicit parameters or documented configuration, never hidden
   constants in a framework API.
 - Units are part of the parameter name (`timeout_ms`).
-- Semantics of `0` (no wait or wait forever) and `UINT32_MAX` must be documented
-  consistently across the HAL. The project chooses one convention and applies
-  it everywhere.
-- Blocking calls require a timeout on target; an infinite wait is allowed only
-  if named and documented (`HAL_WAIT_FOREVER`).
+- Framework-wide `timeout_ms` convention:
+  - `0` = non-blocking: attempt/check once without waiting; return
+    `FW_STATUS_TIMEOUT` if not complete.
+  - `FW_WAIT_FOREVER` (`UINT32_MAX`, defined in `common/common_time.h` in the
+    M5-A timebase foundation) = wait indefinitely; the operation may still
+    fail with another status.
+  - Finite `0 < timeout_ms < UINT32_MAX` waits until completion or until
+    wrap-safe unsigned elapsed time reaches `timeout_ms`
+    (`FW_TimeElapsedMs`/`FW_TimeReached`), then returns `FW_STATUS_TIMEOUT`.
+- Finite timeout intervals are bounded below `UINT32_MAX` ms; modulo-2^32
+  wraparound is handled by unsigned subtraction; infinite waits are named and
+  documented (`FW_WAIT_FOREVER`).
 - Retry policy belongs to the caller unless the operation documents a bounded,
   internally justified retry.
+
+The same `timeout_ms` convention applies to Hardware HAL and OS Interface
+operations. See
+[../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
+section 7 and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+section 3.
 
 ## 8. ISR error handling
 

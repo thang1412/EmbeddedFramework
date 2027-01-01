@@ -3,7 +3,7 @@
 - **Scope:** `Platform/STM32/STM32F4/STM32F446RE/Driver/`
 - **Status:** Active driver contract
 - **Related:** [HAL API Standard](../../../../../standards/hal-api-standard.md),
-  [HAL Design](../../../../../Documents/03-hal-design.md),
+  [Hardware Abstraction](../../../../../Documents/Architecture/02-hardware-abstraction.md),
   [Error Handling Standard](../../../../../standards/error-handling.md),
   [C Coding Standard](../../../../../standards/c-coding-standard.md)
 
@@ -60,8 +60,49 @@ deadline there.
 
 `SysTick_Init`, `SysTick_DelayMs`, and `SysTick_DelayUs` are a low-level
 startup and integration-test helper that owns the Cortex-M SysTick timer while
-in use. They are not a general system timebase and must not run concurrently
-with a future HAL timebase or RTOS tick.
+in use. They are not a general system timebase. Per D-028/D-039 they are
+exclusive to SysTick and must not run concurrently with an RTOS tick or a
+timebase that owns SysTick; a timebase on a separate timer (TIM5) may coexist
+with them, so integration tests may use `SysTick_DelayMs` as an independent
+reference.
+
+### Platform timebase provider (TIM5)
+
+The STM32F446RE hardware timebase is the platform-private provider
+`HAL/stm32f4_os_time_provider.{h,c}` behind the generic bare-metal OS Time
+adapter under `Platform/OS/BareMetal/`; it is not a public Hardware HAL
+contract. It reserves **TIM5** as a 32-bit free-running 1 MHz up-counter
+(`ARR = 0xFFFFFFFF`, prescaler derived from read-back HCLK/PCLK1/APB1 prescaler
+and `RCC_DCKCFGR.TIMPRE`; baseline 84 MHz gives `PSC = 83`) and extends the
+32-bit overflow to 64-bit microseconds with a rare update interrupt. TIM5 is
+reserved for this purpose: the M6 TIM HAL and products must not allocate TIM5;
+TIM2, TIM6, TIM7, and the capture/PWM timers remain available subject to their
+own allocation rules. `Driver_EnterCriticalSection` and
+`Driver_ExitCriticalSection` protect the coherent overflow/counter snapshot and
+the single documented active-context pointer (`sActiveContext`, CR-03/D-027)
+used by the fixed `TIM5_IRQHandler` vector; only one timebase provider context
+may be active at a time.
+
+RM0390 Rev 9 (February 2026) references for this design:
+
+- Section 6.3.25 RCC_DCKCFGR (pp. 165-166) and section 6.2 clock tree notes
+  (pp. 118-119): `TIMPRE` bit 24 and the APB timer-clock rule.
+- Section 6.3.3 RCC_CFGR (pp. 130-132): `PPRE1` bits 12:10 encoding.
+- Sections 17.1-17.2 (p. 510): TIM2/TIM5 are 32-bit counters with a 16-bit
+  prescaler.
+- Section 17.4.5 TIMx_SR (pp. 554-555): UIF is set on overflow and cleared by
+  software; section 17.4.6 TIMx_EGR (p. 556): `UG` generates an update and
+  reinitializes the counter.
+- Section 10.1.3 Table 38 (p. 237): TIM5 global interrupt vector entry.
+- Section 33.16.4 DBGMCU_APB1_FZ (pp. 1299-1300): POR value `0x0000 0000`;
+  `DBG_TIMx_STOP` bits 8:0 default 0 so TIM5 keeps counting while the core is
+  halted unless a debugger sets `DBG_TIM5_STOP` (bit 3), which freezes TIM5
+  during the halt.
+
+Because the timer exposes one UIF bit, a halt with TIM5 running or an
+interrupt-masked interval longer than one 32-bit counter wrap (~71.58 min at
+1 MHz) cannot recover missed wraps; normal task/ISR operation and bounded
+critical sections stay well below this bound.
 
 `SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
 with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4

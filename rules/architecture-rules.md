@@ -1,16 +1,45 @@
 # Architecture Rules
 
-Mandatory. See [../Documents/01-architecture.md](../Documents/01-architecture.md)
-and [../Documents/02-layer-dependencies.md](../Documents/02-layer-dependencies.md)
+Mandatory. See
+[../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md),
+[../Documents/Architecture/02-hardware-abstraction.md](../Documents/Architecture/02-hardware-abstraction.md),
+and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
 for rationale and examples.
 
 ## AR-01 — Dependencies flow one way
 
-Application → Manager → Device → HAL Interface → Common. Platform HAL depends
-on HAL Interface and the MCU Driver. BSP depends on the MCU HAL and board
-configuration. Projects compose any layer as the composition root.
+Application → Manager → Device → Hardware HAL Interface → Common. Application,
+Manager, and Device may also depend on OS Interface contracts (execution
+services), which depend only on Common and are parallel to Hardware HAL
+Interface, not between Device and HAL. Platform hardware backends depend on
+Hardware HAL Interface, the MCU Driver, Common, and platform-private helpers
+owned by the same MCU platform (for example the provider timebase helper);
+Platform OS adapters depend on OS Interface and Common. BSP depends on the MCU
+HAL and board configuration. Projects compose any layer as the composition
+root.
 
-The reverse direction is forbidden. No cyclic dependencies between modules.
+Manager MUST NOT include Hardware HAL Interface, HAL backends, MCU
+drivers/registers, BSP headers, or RTOS/SDK headers; it uses Device API
+services for hardware capabilities and OS Interface for execution services.
+The generic bare-metal OS adapter may include only OS Interface, Common, its
+own approved injected contract headers, and the selected provider capability
+leaf header (capability bits only). Platform bare-metal primitive providers may
+include platform driver/clock headers, their own platform header (including
+their build-visible capability leaf header), approved injected contract
+headers, and Common types. Platform hardware backends MUST NOT include or call
+OS Interface contracts or RTOS/SDK APIs directly. Platform OS backend public
+headers MUST NOT expose RTOS/SDK headers or types; RTOS/SDK headers are
+confined to private `.c` files and private adapter headers. Platform
+`Integrations/<SDK>/` glue is the only place where isolated vendor SDK coupling
+may combine hardware provider and RTOS/SDK headers.
+
+The reverse direction is forbidden. No cyclic dependencies between modules;
+Hardware HAL and OS Interface must not depend on each other.
+
+The single authoritative dependency matrix is
+[../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md#dependency-matrix).
+An include not allowed by that matrix is an architecture violation.
 
 **Exception (D-016):** framework layers may include the selected project's
 `model_defines.h` and `model_features.h` configuration headers only, as defined
@@ -21,9 +50,13 @@ in AR-17. No other header or logic under `Projects/` may be included from
 
 ## AR-02 — Framework code must not include platform or vendor headers
 
-No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF, or
-any vendor SDK header. This includes headers included transitively from public
-framework headers.
+No file under `Framework/` may include `Platform/`, CMSIS, STM32, ESP-IDF,
+any vendor SDK header, or any RTOS/execution-environment SDK header (for
+example FreeRTOS or TizenRT). This includes headers included transitively from
+public framework headers. Platform OS adapter public headers MUST NOT include
+RTOS/SDK headers or expose SDK types; see
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+section 6.
 
 Project model configuration headers (`model_defines.h`, `model_features.h`) are
 portable configuration contracts, not platform or vendor headers; they are
@@ -39,19 +72,24 @@ Public framework headers must not expose:
 - Port/pin/IRQ/DMA enum values from an MCU family.
 - Register addresses, bit masks, clock-tree constants.
 - Vendor status codes.
+- RTOS/execution-environment SDK or vendor API types, handles, status codes, or
+  macros (for example FreeRTOS or TizenRT types).
 
 Use portable types and opaque context (`void *`) instead.
 
 ## AR-04 — Register access is confined to the platform layer
 
 Only `Platform/**/Driver/` and `Platform/**/HAL/` may access peripheral
-registers or vendor SDK calls. Application, Manager, and Device MUST NOT touch
-registers, CMSIS intrinsics for peripherals, or NVIC configuration.
+registers or MCU vendor SDK calls; RTOS/SDK calls are confined to
+`Platform/OS/<Environment>/` private sources and `Platform/Integrations/<SDK>/`
+glue. Application, Manager, and Device MUST NOT touch registers, CMSIS
+intrinsics for peripherals, or NVIC configuration.
 
 ## AR-05 — Devices receive dependencies explicitly
 
-A device MUST receive its HAL handles and portable resource identities through
-an initialization function. It MUST NOT:
+A device MUST receive its Hardware HAL handles and OS Interface handles
+together with portable resource identities explicitly through an initialization
+function. It MUST NOT:
 
 - Reach for a global singleton handle.
 - Construct a backend handle itself.
@@ -84,44 +122,53 @@ Every public header:
 - Has a unique header guard.
 - Does not expose internal implementation details.
 
-## AR-09 — HAL binding happens once, at the composition root
+## AR-09 — Hardware HAL and OS Interface binding happens once, at the composition root
 
-A HAL handle's `ops` and `context` are assigned before initialization and are
-not changed afterward. Dynamic lookup, name-based registration, and rebinding of
-live handles are forbidden. Unless a decision-log entry explicitly designs them.
+Every Hardware HAL and OS Interface handle's `ops` and `context` are assigned
+at the composition root before initialization and are not changed afterward.
+The injected bare-metal provider contexts and callbacks follow the same rule:
+binding is pure assignment before initialization with no activation. Dynamic
+lookup, name-based registration, and rebinding of live handles are forbidden
+unless a decision-log entry explicitly designs them.
 
 ## AR-10 — Platform backends implement contracts; they do not extend them
 
-A platform HAL backend implements the operations defined by the HAL interface
-for its MCU. It MUST NOT include Device, Manager, Application, or BSP headers,
-and it MUST NOT add hidden public APIs that upper layers call directly.
+A platform hardware backend implements the operations defined by the Hardware
+HAL Interface for its MCU; a platform OS adapter implements the operations
+defined by the OS Interface for its execution environment. They MUST NOT
+include Device, Manager, Application, or BSP headers, and they MUST NOT add
+hidden public APIs that upper layers call directly.
 
 Backend-specific operations that no portable contract needs remain private to
 the platform.
 
-## AR-11 — HAL interfaces must be fakeable
+## AR-11 — Hardware HAL and OS Interface contracts must be fakeable
 
-Every HAL contract MUST be replaceable by a fake ops table in a host test.
-Production code MUST NOT contain `#ifdef TEST`, test-only functions, or
-test-only dependencies.
+Every Hardware HAL and OS Interface contract MUST be replaceable by a fake ops
+table in a host test. Production code MUST NOT contain `#ifdef TEST`,
+test-only functions, or test-only dependencies.
 
 ## AR-12 — Interface changes are repository-wide changes
 
-A change to a public HAL/Device/Manager API MUST update:
+A change to a public Hardware HAL, OS Interface, Device, or Manager API MUST
+update:
 
 - Every platform backend implementing it.
 - Every fake used in tests.
 - Every call site.
-- The relevant document and, for architecture-level changes, the decision log.
+- The relevant document and, for architecture-level changes, the
+  [decision log](../Documents/Architecture/05-architectural-decisions.md).
 
 An interface is not "done" while one backend still implements the old version.
 
 ## AR-13 — New cross-layer dependencies require a decision
 
 Adding a dependency not allowed by the matrix in
-[../Documents/02-layer-dependencies.md](../Documents/02-layer-dependencies.md)
-requires a decision-log entry with rationale, consequences, and an end
-milestone if temporary. Informal exceptions are architecture violations.
+[../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md#dependency-matrix)
+requires a
+[decision-log](../Documents/Architecture/05-architectural-decisions.md) entry
+with rationale, consequences, and an end milestone if temporary. Informal
+exceptions are architecture violations.
 
 ## AR-14 — Tests must not change production behavior
 

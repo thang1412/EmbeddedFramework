@@ -2,7 +2,8 @@
 
 - **Status:** Accepted baseline
 - **Scope:** Directory structure, file placement, naming
-- **Related:** [01-architecture.md](01-architecture.md),
+- **Related:** [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md),
+  [Architecture/03-os-abstraction.md](Architecture/03-os-abstraction.md),
   [04-build-system.md](04-build-system.md),
   [../rules/build-rules.md](../rules/build-rules.md)
 
@@ -31,7 +32,8 @@ EmbeddedFramework/
 │   │   ├── common/                # FW_* types, status, compiler helpers, model config base
 │   │   ├── dev/                   # Dev_* device APIs
 │   │   ├── hal/                   # HAL interface contracts (headers only)
-│   │   └── mng/                   # Mng_* manager APIs
+│   │   ├── mng/                   # Mng_* manager APIs
+│   │   └── os/                    # OS Interface contracts (OS_*)
 │   └── Src/
 │       ├── app/                   # Application implementation
 │       ├── common/                # Common implementation
@@ -60,10 +62,14 @@ EmbeddedFramework/
 │   │   │       └── Linker/{GCC,ARMClang}/   # .ld / .sct per toolchain
 │   │   └── STM32G4/
 │   │       └── Common/            # Shared G4 support; MCU dirs added later
-│   └── ESP32/
-│       └── ESP32S3/
-│           ├── HAL/               # HAL backends implemented with ESP-IDF
-│           └── System/            # ESP-IDF-specific system glue
+│   ├── ESP32/
+│   │   └── ESP32S3/
+│   │       ├── HAL/               # HAL backends implemented with ESP-IDF
+│   │       └── System/            # ESP-IDF-specific system glue
+│   ├── OS/                        # OS backend adapters
+│   │   ├── BareMetal/{Inc,Src}/   # Generic bare-metal adapter + injected contracts
+│   │   └── <ENV>/{Inc,Src}/       # FreeRTOS, TizenRT, other approved backends (future)
+│   └── Integrations/<SDK>/        # Isolated hardware + vendor SDK glue (planned)
 │
 ├── BSP/                           # Board wiring and board-level initialization
 │   ├── NUCLEO_F446RE/
@@ -91,6 +97,7 @@ EmbeddedFramework/
 ├── Tests/
 │   ├── Unit/                      # Portable host tests + fake HAL implementations
 │   │   └── CMakeLists.txt         # test_fakes + unit test executables
+│   ├── Contract/                  # Shared port conformance suites (Tests/Contract/<port>/)
 │   ├── Platform/                  # Host-compiled platform driver tests
 │   │   └── CMakeLists.txt         # host-only STM32F446RE driver tests
 │   └── Integration/               # Target/hardware test programs
@@ -112,7 +119,9 @@ EmbeddedFramework/
 
 This is the **target layout**, not a snapshot of the bootstrap commit. The M4
 host CMake files and test CMake files exist now; later platform/BSP/project
-CMake targets and some BSP sources appear here before they exist. Directories
+CMake targets and some BSP sources appear here before they exist. Planned OS
+Interface, OS backend, integration, and contract-test directories are created
+when implementation adds real content, not as empty placeholders. Directories
 created during bootstrap contain `.gitkeep` so they survive in Git; remove a
 `.gitkeep` when the directory has real files and the placeholder is no longer
 needed.
@@ -167,6 +176,16 @@ An MCU directory owns:
 STM32 HAL. If vendor ST HAL is ever introduced, it is third-party code recorded
 in `Platform/THIRD_PARTY.md` and kept in its own directory; it does not replace
 the framework backend.
+
+OS Interface public headers live flat under `Framework/Inc/os/` as
+`os_<module>.h` with the `OS_*` prefix, and OS backend adapters live under
+`Platform/OS/<Environment>/{Inc,Src}/` (bare-metal, FreeRTOS, TizenRT, other
+approved environments); see
+[Architecture/03-os-abstraction.md](Architecture/03-os-abstraction.md) and
+D-040. OS adapters are distinct from MCU platform code and are never part of
+`Framework/` (D-037); isolated SDK-coupled hardware/OS glue lives under
+`Platform/Integrations/<SDK>/` when approved. No OS Interface, OS backend, or
+integration directory is created before implementation adds real content.
 
 `Platform/CMSIS/Core/Include/` holds ARM CMSIS Core. `Platform/CMSIS/Device/ST/`
 holds ST device/system support, with include and source files separated. The two
@@ -234,6 +253,10 @@ on CubeIDE, with no three-way parity requirement.
 
 - `Tests/Unit/` — host-compiled tests. Include fake HAL ops tables and the test
   framework. No target headers.
+- `Tests/Contract/` — shared port conformance suites for HAL and OS backends
+  under `Tests/Contract/<port>/`. A backend is marked supported only after
+  passing its contract suite; executable tests arrive with implementation
+  tasks (the OS Time suite is `Tests/Contract/os_time/`).
 - `Tests/Integration/` — tests that require the board (drivers, timing,
   electrical behavior), under `Tests/Integration/<BOARD>/` as flat
   `<test>.c` files that define `main()`. Any other `.c` file in that directory
@@ -282,6 +305,10 @@ to the toolchain file.
 | Device logic test                         | `Tests/Unit/test_dev_<x>.c`                                 |
 | Platform driver host test                 | `Tests/Platform/<MCU>/test_<driver>.c`                      |
 | New HAL contract                          | `Framework/Inc/hal/hal_<periph>.h`                          |
+| OS Interface contract                     | `Framework/Inc/os/os_<module>.h`                            |
+| OS backend adapter                        | `Platform/OS/<Environment>/{Inc,Src}/`                      |
+| SDK integration glue                      | `Platform/Integrations/<SDK>/`                              |
+| Shared port conformance test              | `Tests/Contract/<port>/`                                    |
 | STM32F4 HAL backend                       | `Platform/STM32/STM32F4/<MCU>/HAL/<mcu>_hal_<periph>.c`     |
 | STM32F4 register-level driver             | `Platform/STM32/STM32F4/<MCU>/Driver/{Inc,Src}/`            |
 | GCC startup/linker                        | `Platform/STM32/STM32F4/<MCU>/{Startup,Linker}/GCC/`         |
@@ -301,7 +328,7 @@ to the toolchain file.
 | Host fake                                 | `Tests/Unit/fakes/` (created when tests start)              |
 | Dependency-check script                   | `Tools/`                                                    |
 | Architecture rule / coding standard       | `rules/` or `standards/`                                    |
-| Design rationale / decision               | `Documents/` or `Documents/07-decision-log.md`              |
+| Design rationale / decision               | `Documents/` or `Documents/Architecture/05-architectural-decisions.md` |
 | Execution plan / phase detail             | `plans/` (dated plan directory)                             |
 | Driver inventory / baseline record        | Active plan under `plans/`                                  |
 
@@ -356,6 +383,8 @@ The shared tree is the source of truth.
 
 ## 6. Related documents
 
+- [Architecture/01-system-architecture.md](Architecture/01-system-architecture.md)
+- [Architecture/03-os-abstraction.md](Architecture/03-os-abstraction.md)
 - [../rules/build-rules.md](../rules/build-rules.md)
 - [../Platform/THIRD_PARTY.md](../Platform/THIRD_PARTY.md)
 - [../standards/cmake-conventions.md](../standards/cmake-conventions.md)

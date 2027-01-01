@@ -1,5 +1,6 @@
 add_library(test_fakes STATIC
     fake_hal_gpio.c
+    fake_os_time.c
 )
 target_include_directories(test_fakes
     PUBLIC
@@ -28,3 +29,5 @@ target_compile_definitions(test_common_assert_disabled
 ef_add_unit_test(test_hal_gpio test_hal_gpio.c)
 ef_add_unit_test(test_dev_led test_dev_led.c)
 ef_add_unit_test(test_dev_button test_dev_button.c)
+ef_add_unit_test(test_common_time test_common_time.c)
+ef_add_unit_test(test_os_time test_os_time.c)

@@ -75,9 +75,21 @@ target. It discovers them from the product wrapper files:
 | CubeIDE project name | `<name>` in `Projects/<PRODUCT>/CubeIDE/.project` |
 | CubeIDE configuration and artifact | the single `<configuration>` element in `.cproject` |
 | CubeIDE workspace | `EF_CUBEIDE_WORKSPACE`, else `%TEMP%\ef_cubeide_ws_<project>` (imported on first build) |
-| CubeIDE executable | `EF_CUBEIDE_EXE`, else `stm32cubeidec` on `PATH`, else newest `C:\ST\STM32CubeIDE_*\STM32CubeIDE\stm32cubeidec.exe` |
+| CubeIDE executable | `EF_CUBEIDE_EXE` (full path), else `EF_CUBEIDE_HOME` (installation directory), else `stm32cubeidec` on `PATH`, else newest auto-discovered standard install: `C:\ST\STM32CubeIDE_*\STM32CubeIDE\`, `Program Files`/`Program Files (x86)` `STMicroelectronics\STM32Cube\STM32CubeIDE_*\STM32CubeIDE\`, `%USERPROFILE%\ST\`, Linux/macOS `/opt/st/stm32cubeide_*`, `/opt/ST`, `~/ST`, and macOS `/Applications/STM32CubeIDE.app` (natural version order) |
 | Keil project, target, output | the single `Projects/<PRODUCT>/Keil/*.uvprojx` |
-| Keil executable | `EF_UV4_EXE`, else `UV4` on `PATH`, else newest `C:\Keil_v*\UV4\UV4.exe` |
+| Keil executable | `EF_UV4_EXE` (full path), else `EF_KEIL_HOME` (installation directory containing `UV4/UV4.exe`), else `UV4` on `PATH`, else newest auto-discovered `C:\Keil_v*\UV4\UV4.exe`, `Program Files`/`Program Files (x86)` `Keil_v*\UV4\UV4.exe`, or `%USERPROFILE%\Keil_v*\UV4\UV4.exe` (natural version order) |
+
+Tool paths are discovered flexibly and never require a fixed
+`C:\ST\...` or user-specific path. Supported overrides are `EF_CUBEIDE_EXE`,
+`EF_CUBEIDE_HOME`, `EF_CUBEIDE_WORKSPACE`, `EF_UV4_EXE`, `EF_KEIL_HOME`, and
+`EF_KEIL_TARGET`. `EF_CUBEIDE_EXE`/`EF_UV4_EXE` must point to an existing file;
+a bad explicit override fails with an error naming the variable instead of
+silently falling back. `--dry-run` prints the resolved executables and
+commands. For hardware probe/flash/read/observe operations use
+[Tools/hw/target.py](../hw/README.md), which resolves `STM32_Programmer_CLI`
+through `--programmer-cli`, `EF_STM32_PROGRAMMER_CLI`,
+`EF_STM32_PROGRAMMER_PATH`, `PATH`, `EF_CUBEIDE_EXE` plugins, or standard
+install locations.
 
 From the repository root:
 
@@ -117,8 +129,9 @@ uv run python Tools/build/build_project.py --product NUCLEO_F446RE --toolchain c
   its `build.log` to be refreshed by the run.
 - Build logs are written to `Projects/<PRODUCT>/CubeIDE/build.log` and
   `Projects/<PRODUCT>/Keil/build.log` (both ignored by Git).
-- The environment variables above are optional overrides; do not commit
-  machine-specific paths.
+- The environment variables above are optional overrides; auto-discovery
+  covers common standard installs, and non-standard installs only need the
+  matching override. Do not commit machine-specific paths.
 - Do not run the CubeIDE headless build while the same project is open in the
   CubeIDE GUI.
 
@@ -157,9 +170,9 @@ Makefile workflow keeps Keil as the canonical project-tag authority (D-017).
 | `<PROJECT_NAME>` | Eclipse project name (may differ from folder name) | `<name>` in `<PROJECT_DIR>/.project` |
 | `<CONFIG>` | CubeIDE build configuration name | The single `<configuration name="...">` in `<PROJECT_DIR>/.cproject`; read it from the file and do not record it as a profile label in artifacts, metadata, or docs |
 | `<TARGET_NAME>` | Keil target/build name | `<TargetName>` in the `.uvprojx`; the current NUCLEO wrapper has one target, `NUCLEO_F446RE`; use `-t` when multiple targets exist |
-| `<WORKSPACE>` | Any writable CubeIDE workspace directory | Choose a directory; keep a stable workspace outside the repository or use a temp path explicitly |
-| `<CUBEIDE_EXE>` | `stm32cubeidec.exe` executable | Known installation path, `where stm32cubeidec`; current workstation path below |
-| `<UV4_EXE>` | Keil `UV4.exe` executable | Known installation path, `where UV4`; current workstation path below |
+| `<WORKSPACE>` | Any writable CubeIDE workspace directory | `build_project.py` uses `EF_CUBEIDE_WORKSPACE` or a temp workspace; choose a stable directory outside the repository for manual builds |
+| `<CUBEIDE_EXE>` | `stm32cubeidec(.exe)` executable | Auto-discovered by `build_project.py`; override with `EF_CUBEIDE_EXE` or `EF_CUBEIDE_HOME`; `where stm32cubeidec` / `command -v stm32cubeidec` |
+| `<UV4_EXE>` | Keil `UV4.exe` executable | Auto-discovered by `build_project.py`; override with `EF_UV4_EXE` or `EF_KEIL_HOME`; `where UV4` / `command -v UV4` |
 | `<KEIL_DIR>` | Keil project directory (contains `.uvprojx`) | `Projects/<PRODUCT>/Keil/` |
 | `<PROJECT_FILE>` | Keil `.uvprojx` file name or absolute path | `Projects/<PRODUCT>/Keil/<PRODUCT>.uvprojx` (verify actual name) |
 | `<BUILD_LOG>` | Keil build log file | e.g. `build.log` in the Keil project directory or an absolute path |
@@ -366,14 +379,10 @@ valid packed BCD. Use the project creation guide when adding a new product or
 MCU; keep `Debug/` intermediates separate from `Output/` distribution artifacts
 and give any future added target its own output directory.
 
-### Verified NUCLEO_F446RE reference example
+### NUCLEO_F446RE reference example (environment-independent)
 
-On the current Windows workstation:
+The NUCLEO_F446RE project parameters are:
 
-- `<CUBEIDE_EXE>` = `C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe`
-- Existing imported `<WORKSPACE>` =
-  `C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1`
-- `<UV4_EXE>` = `C:\Keil_v5\UV4\UV4.exe`
 - `<PROJECT_DIR>` = `Projects/NUCLEO_F446RE/CubeIDE`; `<PROJECT_NAME>` =
   `NUCLEO_F446RE`; `<CONFIG>` = the single configuration name read from
   `.cproject`; `<TARGET_NAME>` = `NUCLEO_F446RE`. `Debug/` holds intermediates
@@ -381,47 +390,42 @@ On the current Windows workstation:
 - `.uvprojx` = `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx`;
   `<BUILD_LOG>` = `build.log`.
 
-CubeIDE clean build from Git Bash:
+Tool paths are not fixed to one workstation. `build_project.py`
+auto-discovers standard CubeIDE/Keil installations; for a non-standard
+installation set the override variables. Example (cmd.exe):
+
+```bat
+set EF_CUBEIDE_EXE=<CUBEIDE_EXE>
+set EF_CUBEIDE_WORKSPACE=<WORKSPACE>
+set EF_UV4_EXE=<UV4_EXE>
+Tools\build\build_project.bat --product NUCLEO_F446RE --toolchain all --runs 2
+```
+
+Manual commands use the same placeholders as the generic workflows above; for
+example, a CubeIDE clean build with an existing workspace:
 
 ```sh
-"/c/ST/STM32CubeIDE_2.1.1/STM32CubeIDE/stm32cubeidec.exe" -nosplash \
+"<CUBEIDE_EXE>" -nosplash \
   -application org.eclipse.cdt.managedbuilder.core.headlessbuild \
-  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" \
+  -data "<WORKSPACE>" \
   -cleanBuild "NUCLEO_F446RE/<CONFIG>"
 ```
 
-CubeIDE clean build from cmd.exe:
-
-```bat
-"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_m1" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
-```
-
-CubeIDE fresh workspace import from cmd.exe (native Windows `-import` path):
-
-```bat
-"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_generic" -import "D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\CubeIDE" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
-```
-
-Keil clean rebuild from cmd.exe:
-
-```bat
-cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil
-"C:\Keil_v5\UV4\UV4.exe" -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
-```
-
-Keil from Git Bash via `cmd.exe //c`:
-
-```sh
-cmd.exe //c 'cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil && C:\Keil_v5\UV4\UV4.exe -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log'
-```
-
-Current verified outputs (single build configuration):
+Fresh workspace import (native Windows `-import` path) and the Keil rebuild
+commands use the generic forms in the sections above with `<PROJECT_DIR>`,
+`<WORKSPACE>`, `<KEIL_DIR>`, `<PROJECT_FILE>`, and `<TARGET_NAME>` substituted
+from the list above. Reference outputs from a prior verification run (the
+checksums are evidence for that tree and change with source; they are not
+hardcoded expectations for a new checkout):
 
 - CubeIDE: `NUCLEO_F446RE_26121700_340B.hex` (`340B`),
   `NUCLEO_F446RE_26121700_2EEE.elf` (`2EEE`), `CHECKSUM MATCH (content)`.
 - Keil: `NUCLEO_F446RE_26121700_064B.hex` (`064B`),
   `NUCLEO_F446RE_26121700_3572.axf` (`3572`), `CHECKSUM MATCH (content)`.
 - Canonical D-017 project tag candidate (Keil HEX): `NUCLEO_F446RE_26121700_064B`.
+
+For probe, flash, read, and blink observation on real hardware, use
+[Tools/hw/target.py](../hw/README.md).
 
 ### Common build failures and fixes
 
@@ -434,6 +438,8 @@ Current verified outputs (single build configuration):
 | CubeIDE `cc1.exe: ... | : Invalid argument` | Two include directories were merged into one `.cproject` `listOptionValue`; each directory needs its own entry |
 | Keil exit code 1 but AXF exists | Read `build.log`; UV4 can return 1 on warnings; require 0 errors and accepted warning baseline |
 | Keil AXF checksum differs between shells | Run from the canonical Windows directory via cmd/PowerShell or a `.bat`; do not invoke `UV4.exe` directly from Git Bash |
+| `stm32cubeidec executable not found` | Install STM32CubeIDE, add it to `PATH`, or set `EF_CUBEIDE_EXE` (full path) or `EF_CUBEIDE_HOME` (installation directory); check the paths printed by `--dry-run` |
+| `UV4.exe not found` | Install Keil MDK, add it to `PATH`, or set `EF_UV4_EXE` (full path) or `EF_KEIL_HOME` (installation directory); check the paths printed by `--dry-run` |
 | `ERROR: model header not found` / `missing MODEL_VERSION_*` / non-BCD | Point `--model-header` at `Projects/<PRODUCT>/Src/model_defines.h`; define complete packed-BCD `MODEL_VERSION_*` fields |
 | No `NUCLEO_*_<checksum>.hex` in Output | Check the post-build hook/batch, the configuration's artifact directory, and that HEX conversion is enabled |
 
@@ -560,9 +566,12 @@ Research references used for the structure:
 
 `stage_artifacts.py` model-version parsing/staging behavior,
 `checksum_trailer.py` output, `select_active_source.py` selection, and
-`build_project.py` product discovery, command building, and build verification
-are covered by:
+`build_project.py` product discovery, flexible CubeIDE/Keil tool-path
+discovery, command building, and build verification are covered by:
 
 ```sh
 uv run python -m unittest discover -s Tools/build -p "test_*.py"
 ```
+
+Target hardware tool tests live under `Tools/hw/`; see
+[Tools/hw/README.md](../hw/README.md).

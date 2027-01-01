@@ -1,8 +1,13 @@
 # HAL API Standard
 
 - **Applies to:** `Framework/Inc/hal/`, `Platform/**/HAL/`
-- **Design rationale:** [../Documents/03-hal-design.md](../Documents/03-hal-design.md)
-- **Mandatory rules:** [../rules/architecture-rules.md](../rules/architecture-rules.md)
+- **Design rationale:** [../Documents/Architecture/02-hardware-abstraction.md](../Documents/Architecture/02-hardware-abstraction.md)
+- **Mandatory rules:** [../rules/architecture-rules.md](../rules/architecture-rules.md),
+  [../rules/production-rules.md](../rules/production-rules.md)
+- **OS Interface contract:** [../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+  — OS Interface follows the same ops/handle/dispatch anatomy with the `OS_`
+  prefix and parallel-port rules; this standard's HAL-specific rules apply to
+  Hardware HAL unless stated.
 
 ## 1. Required anatomy
 
@@ -119,8 +124,17 @@ peripheral.
 - **Configuration** as `const HAL_<Periph>_Config_t *config`.
 - **Output parameter last.** Validate it; write it only on success unless
   documented otherwise.
-- **Timeout** as `uint32_t timeout_ms`, with documented semantics for 0 and
-  `UINT32_MAX`. Do not hide timeouts in backend constants.
+- **Timeout** as `uint32_t timeout_ms` using the framework-wide convention in
+  [error-handling.md](error-handling.md) section 7 and
+  [../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
+  section 7: `0` = non-blocking attempt/check once without waiting;
+  `FW_WAIT_FOREVER` (`UINT32_MAX`) = wait indefinitely; finite values
+  `< UINT32_MAX` compare elapsed time with wrap-safe unsigned arithmetic
+  (`FW_TimeElapsedMs`/`FW_TimeReached` from `common/common_time.h`, introduced
+  with the M5-A timebase foundation). Do not hide timeouts in backend
+  constants. OS Interface waiting operations use the same convention; see
+  [../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+  section 3.
 - **User context** for callbacks: `void *user_context` passed at registration,
   not stored in a global.
 - Avoid `void *` except for the backend context and callback user data.
@@ -185,14 +199,20 @@ Synchronous APIs come first. When asynchronous behavior is required:
 
 ## 9. ISR and blocking contract
 
-Every public operation documents one of:
+Every public operation documents:
 
-- **Context:** task only, ISR-safe, or ISR-only.
+- **Context:** Main/Task context, ISR-safe, or ISR-only.
 - **Blocking:** blocking, non-blocking, or may block under specified conditions.
-- **Reentrancy:** safe/unsafe for concurrent calls from multiple contexts.
+- **Reentrancy:** safe/unsafe for concurrent calls from multiple contexts
+  (thread-safety guarantee).
 - **Cancellation:** supported or not, and how it interacts with timeouts.
 
-An undocumented operation is assumed task-context and non-reentrant.
+An undocumented operation is assumed Main/Task context and non-reentrant. OS
+Interface operations follow the same context and blocking rules; see
+[../Documents/Architecture/04-execution-model.md](../Documents/Architecture/04-execution-model.md)
+sections 2 and 3 and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md)
+section 2.2.
 
 ## 10. Testing seam
 
@@ -202,6 +222,11 @@ An undocumented operation is assumed task-context and non-reentrant.
 - Tests validate both success and each error status.
 - A fake may record calls and arguments; it must not require hardware or
   dynamic allocation for normal test use.
+- Every port contract has a shared conformance suite in `Tests/Contract/`
+  covering fakes and each backend; a backend is claimed supported only after
+  that suite passes. See
+  [../Documents/Architecture/01-system-architecture.md](../Documents/Architecture/01-system-architecture.md#quality-gates)
+  and PR-09 in [../rules/production-rules.md](../rules/production-rules.md).
 
 ## 11. Anti-patterns
 
@@ -226,9 +251,12 @@ An undocumented operation is assumed task-context and non-reentrant.
 - [ ] Resource identity is portable and opaque to framework code.
 - [ ] Configuration is explicit and portable.
 - [ ] Status behavior is documented for every operation.
-- [ ] Task/ISR context and blocking behavior are documented.
+- [ ] Main/Task/ISR context, thread safety, and blocking behavior are
+      documented.
 - [ ] Ownership and lifetime are documented.
 - [ ] Unsupported operations return `FW_STATUS_NOT_SUPPORTED`.
-- [ ] A fake ops table and tests are planned or implemented.
+- [ ] A fake ops table and contract-suite coverage are planned or implemented.
 - [ ] Every backend compiles against the interface with warnings enabled.
-- [ ] Documentation and decision log are updated for breaking changes.
+- [ ] Documentation and the
+      [decision log](../Documents/Architecture/05-architectural-decisions.md)
+      are updated for breaking changes.

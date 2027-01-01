@@ -25,15 +25,27 @@ Usage:
     python Tools/build/build_project.py --dry-run
 
 Environment overrides:
-    EF_CUBEIDE_EXE        full path to stm32cubeidec.exe
+    EF_CUBEIDE_EXE        full path to stm32cubeidec(.exe); fails if set but missing
+    EF_CUBEIDE_HOME       CubeIDE installation directory (contains
+                          STM32CubeIDE/stm32cubeidec(.exe) or platform equivalent)
     EF_CUBEIDE_WORKSPACE  Eclipse workspace directory for the headless build
-    EF_UV4_EXE            full path to UV4.exe
+    EF_UV4_EXE            full path to UV4(.exe); fails if set but missing
+    EF_KEIL_HOME          Keil installation directory (contains UV4/UV4.exe)
     EF_KEIL_TARGET        Keil target name when the project has several
+
+Tool discovery order per toolchain: explicit *_EXE override, *_HOME override,
+the executable on PATH, then the newest auto-discovered standard installation
+(natural version order). Standard locations include Windows ``C:\\ST``,
+``Program Files``/``Program Files (x86)`` STMicroelectronics STM32Cube roots,
+home ``ST``/``Keil_v*`` roots, Linux/macOS ``/opt/st``, ``/opt/ST``,
+``~/ST``, and macOS application bundles. Machine-specific paths are never
+required; use the overrides for non-standard installs.
 """
 
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -44,7 +56,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
-from typing import Callable
+from typing import Callable, Mapping, Sequence
 
 HERE = Path(__file__).resolve().parent
 TOOLCHAINS = ("cubeide", "keil")
@@ -259,45 +271,258 @@ def newest_existing(candidates: list[Path]) -> Path | None:
     existing = [path for path in candidates if path.is_file()]
     if not existing:
         return None
-    return max(existing, key=lambda path: natural_key(str(path)))
+    return max(
+        existing, key=lambda path: (natural_key(str(path)), str(path))
+    )
 
 
-def find_cubeide_exe() -> Path:
-    override = os.environ.get("EF_CUBEIDE_EXE")
+def collect_glob_files(patterns: Sequence[str | Path]) -> list[Path]:
+    found: dict[str, Path] = {}
+    for pattern in patterns:
+        expanded = os.path.expandvars(os.path.expanduser(str(pattern)))
+        for match in glob.glob(expanded):
+            path = Path(match)
+            if not path.is_file():
+                continue
+            found.setdefault(os.path.normcase(str(path.resolve())), path)
+    return list(found.values())
+
+
+def windows_program_files(env: Mapping[str, str]) -> list[Path]:
+    roots: list[Path] = []
+    for key in ("ProgramFiles", "ProgramFiles(x86)"):
+        value = env.get(key)
+        if value:
+            candidate = Path(value)
+            if candidate not in roots:
+                roots.append(candidate)
+    if not roots:
+        roots = [Path("C:/Program Files"), Path("C:/Program Files (x86)")]
+    return roots
+
+
+def cubeide_layout_patterns(root: Path, platform_name: str) -> list[str]:
+    patterns: list[str] = []
+    if platform_name.startswith("win"):
+        layouts = ("STM32CubeIDE_*/STM32CubeIDE", "STM32CubeIDE_*")
+        names = ("stm32cubeidec.exe",)
+    else:
+        layouts = (
+            "stm32cubeide_*",
+            "stm32cubeide_*/Eclipse",
+            "stm32cubeide_*/STM32CubeIDE",
+            "STM32CubeIDE_*",
+            "STM32CubeIDE_*/Eclipse",
+            "STM32CubeIDE_*/STM32CubeIDE",
+        )
+        names = ("stm32cubeidec", "stm32cubeide")
+    for layout in layouts:
+        for name in names:
+            patterns.append(str(root.joinpath(*layout.split("/"), name)))
+    return patterns
+
+
+def cubeide_candidate_patterns(
+    env: Mapping[str, str] | None = None,
+    platform_name: str | None = None,
+    home: Path | None = None,
+) -> list[str]:
+    env = os.environ if env is None else env
+    platform_name = sys.platform if platform_name is None else platform_name
+    home = Path.home() if home is None else home
+    patterns: list[str] = []
+    if platform_name.startswith("win"):
+        roots = [Path("C:/ST")]
+        roots += [
+            base / "STMicroelectronics" / "STM32Cube"
+            for base in windows_program_files(env)
+        ]
+        for root in [*roots, home / "ST", home]:
+            patterns.extend(cubeide_layout_patterns(root, "win32"))
+    elif platform_name == "darwin":
+        for app_root in (Path("/Applications"), home / "Applications"):
+            for name in ("stm32cubeidec", "stm32cubeide"):
+                patterns.append(
+                    str(
+                        app_root
+                        / "STM32CubeIDE.app"
+                        / "Contents"
+                        / "MacOS"
+                        / name
+                    )
+                )
+        for root in (Path("/opt/st"), Path("/opt/ST"), home / "ST", home):
+            patterns.extend(cubeide_layout_patterns(root, "darwin"))
+    else:
+        for root in (Path("/opt/st"), Path("/opt/ST"), home / "ST", home):
+            patterns.extend(cubeide_layout_patterns(root, platform_name))
+    return list(dict.fromkeys(patterns))
+
+
+def resolve_cubeide_home(home_dir: Path) -> Path | None:
+    candidates = (
+        home_dir / "STM32CubeIDE" / "stm32cubeidec.exe",
+        home_dir / "STM32CubeIDE" / "stm32cubeidec",
+        home_dir / "stm32cubeidec.exe",
+        home_dir / "stm32cubeidec",
+        home_dir / "stm32cubeide",
+        home_dir / "Eclipse" / "stm32cubeidec",
+        home_dir / "STM32CubeIDE.app" / "Contents" / "MacOS" / "stm32cubeidec",
+        home_dir / "STM32CubeIDE.app" / "Contents" / "MacOS" / "stm32cubeide",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def find_cubeide_exe(
+    env: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+    home: Path | None = None,
+    which: Callable[[str], str | None] | None = None,
+    roots: Sequence[Path] | None = None,
+) -> Path:
+    env = os.environ if env is None else env
+    platform_name = sys.platform if platform_name is None else platform_name
+    home = Path.home() if home is None else home
+    which_fn = shutil.which if which is None else which
+    override = env.get("EF_CUBEIDE_EXE")
     if override:
         path = Path(override)
         if not path.is_file():
             raise ValueError(f"EF_CUBEIDE_EXE is not a file: {override}")
         return path
-    on_path = shutil.which("stm32cubeidec")
-    if on_path:
-        return Path(on_path)
-    candidates = list(
-        Path("C:/ST").glob("STM32CubeIDE_*/STM32CubeIDE/stm32cubeidec.exe")
-    )
-    found = newest_existing(candidates)
+    home_override = env.get("EF_CUBEIDE_HOME")
+    if home_override:
+        home_path = Path(home_override)
+        if not home_path.is_dir():
+            raise ValueError(f"EF_CUBEIDE_HOME is not a directory: {home_override}")
+        found = resolve_cubeide_home(home_path)
+        if found is None:
+            raise ValueError(
+                "EF_CUBEIDE_HOME does not contain a CubeIDE executable "
+                "(expected <home>/STM32CubeIDE/stm32cubeidec[.exe]): "
+                f"{home_override}"
+            )
+        return found
+    for name in ("stm32cubeidec", "stm32cubeidec.exe"):
+        on_path = which_fn(name)
+        if on_path:
+            return Path(on_path)
+    if roots is not None:
+        patterns: list[str] = []
+        for root in roots:
+            patterns.extend(cubeide_layout_patterns(Path(root), platform_name))
+            if platform_name == "darwin":
+                for name in ("stm32cubeidec", "stm32cubeide"):
+                    patterns.append(
+                        str(
+                            Path(root)
+                            / "STM32CubeIDE.app"
+                            / "Contents"
+                            / "MacOS"
+                            / name
+                        )
+                    )
+    else:
+        patterns = cubeide_candidate_patterns(env, platform_name, home)
+    found = newest_existing(collect_glob_files(patterns))
     if found is None:
         raise ValueError(
-            "stm32cubeidec.exe not found; install STM32CubeIDE or set EF_CUBEIDE_EXE"
+            "stm32cubeidec executable not found; install STM32CubeIDE, add it "
+            "to PATH, or set EF_CUBEIDE_EXE (full executable path) or "
+            "EF_CUBEIDE_HOME (installation directory)"
         )
     return found
 
 
-def find_uv4_exe() -> Path:
-    override = os.environ.get("EF_UV4_EXE")
+def keil_layout_patterns(root: Path) -> list[str]:
+    patterns: list[str] = []
+    for name in ("UV4.exe", "UV4"):
+        patterns.append(str(root / "Keil_v*" / "UV4" / name))
+        patterns.append(str(root / "Keil" / "UV4" / name))
+        patterns.append(str(root / "UV4" / name))
+    return patterns
+
+
+def keil_candidate_patterns(
+    env: Mapping[str, str] | None = None,
+    platform_name: str | None = None,
+    home: Path | None = None,
+) -> list[str]:
+    env = os.environ if env is None else env
+    platform_name = sys.platform if platform_name is None else platform_name
+    home = Path.home() if home is None else home
+    roots = [home]
+    if platform_name.startswith("win"):
+        roots = [Path("C:/"), *windows_program_files(env), home]
+    patterns: list[str] = []
+    for root in roots:
+        patterns.extend(keil_layout_patterns(root))
+    return list(dict.fromkeys(patterns))
+
+
+def resolve_keil_home(home_dir: Path) -> Path | None:
+    candidates = (
+        home_dir / "UV4" / "UV4.exe",
+        home_dir / "UV4" / "UV4",
+        home_dir / "UV4.exe",
+        home_dir / "UV4",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def find_uv4_exe(
+    env: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+    home: Path | None = None,
+    which: Callable[[str], str | None] | None = None,
+    roots: Sequence[Path] | None = None,
+) -> Path:
+    env = os.environ if env is None else env
+    platform_name = sys.platform if platform_name is None else platform_name
+    home = Path.home() if home is None else home
+    which_fn = shutil.which if which is None else which
+    override = env.get("EF_UV4_EXE")
     if override:
         path = Path(override)
         if not path.is_file():
             raise ValueError(f"EF_UV4_EXE is not a file: {override}")
         return path
-    on_path = shutil.which("UV4")
-    if on_path:
-        return Path(on_path)
-    candidates = list(Path("C:/").glob("Keil_v*/UV4/UV4.exe"))
-    candidates += list(Path("C:/Program Files").glob("Keil_v*/UV4/UV4.exe"))
-    found = newest_existing(candidates)
+    home_override = env.get("EF_KEIL_HOME")
+    if home_override:
+        home_path = Path(home_override)
+        if not home_path.is_dir():
+            raise ValueError(f"EF_KEIL_HOME is not a directory: {home_override}")
+        found = resolve_keil_home(home_path)
+        if found is None:
+            raise ValueError(
+                f"EF_KEIL_HOME does not contain UV4/UV4.exe: {home_override}"
+            )
+        return found
+    for name in ("UV4", "UV4.exe"):
+        on_path = which_fn(name)
+        if on_path:
+            return Path(on_path)
+    if roots is not None:
+        patterns = []
+        for root in roots:
+            patterns.extend(keil_layout_patterns(Path(root)))
+    else:
+        patterns = keil_candidate_patterns(env, platform_name, home)
+    found = newest_existing(collect_glob_files(patterns))
     if found is None:
-        raise ValueError("UV4.exe not found; install Keil MDK or set EF_UV4_EXE")
+        raise ValueError(
+            "UV4.exe not found; install Keil MDK, add it to PATH, or set "
+            "EF_UV4_EXE (full executable path) or EF_KEIL_HOME (installation "
+            "directory)"
+        )
     return found
 
 

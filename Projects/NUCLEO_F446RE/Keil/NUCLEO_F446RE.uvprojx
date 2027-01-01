@@ -339,7 +339,7 @@
               <MiscControls>-Wextra -Werror -Wshadow -Wundef -Wpointer-arith -Wcast-align -Wcast-qual -Wsign-conversion -Wdouble-promotion -Wformat=2 -fno-strict-aliasing</MiscControls>
               <Define>STM32,STM32F4,STM32F446RETx,__MICROLIB,EF_EXPECTED_PROJECT_ID=0x00044601</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
+              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\Platform\OS\BareMetal\Inc;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -357,7 +357,7 @@
               <MiscControls></MiscControls>
               <Define>__MICROLIB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
+              <IncludePath>..\..\..\Framework\Inc;..\..\..\Projects\NUCLEO_F446RE\Src;..\..\..\Platform\STM32\STM32F4\STM32F446RE\Driver\Inc;..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL;..\..\..\Platform\OS\BareMetal\Inc;..\..\..\BSP\NUCLEO_F446RE</IncludePath>
             </VariousControls>
           </Aads>
           <LDads>
@@ -971,6 +971,21 @@
               <FileName>stm32f4_hal_gpio.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL\stm32f4_hal_gpio.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f4_os_time_provider.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\Platform\STM32\STM32F4\STM32F446RE\HAL\stm32f4_os_time_provider.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Platform OS BareMetal</GroupName>
+          <Files>
+            <File>
+              <FileName>os_time_baremetal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\Platform\OS\BareMetal\Src\os_time_baremetal.c</FilePath>
             </File>
           </Files>
         </Group>

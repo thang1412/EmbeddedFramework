@@ -86,8 +86,9 @@ with a comment.
 ## CR-12 — No busy-wait delays in framework code
 
 Framework and device code MUST NOT contain empty loops or vendor delay
-functions. Use the HAL timebase contract for delays and timeouts. Platform code
-may use a documented low-level delay only during early clock initialization.
+functions. Use the OS Interface Time contract for delays and timeouts (its
+platform/OS backend owns the hardware timebase/tick). Platform code may use a
+documented low-level delay only during early clock initialization.
 
 ## CR-13 — No direct stdio in framework code
 
@@ -110,8 +111,14 @@ what is needed; remove stale includes.
 ## CR-16 — Public names carry a layer prefix
 
 Every non-`static` symbol MUST use its layer prefix (`App_`, `Mng_`, `Dev_`,
-`HAL_`, `BSP_`, `FW_`, or the platform prefix such as `STM32F4_`). Do not export
-generic names such as `init`, `write`, or `status`.
+`HAL_`, `OS_`, `BSP_`, `FW_`, or the platform prefix such as `STM32F4_`). Do
+not export generic names such as `init`, `write`, or `status`.
+
+OS Interface public types, functions, enumerators, macros, exported ops tables
+(`OS_<Backend>_<Module>_Ops`), and capability descriptors
+(`OS_<Backend>_Capabilities`) carry the `OS_` prefix; see
+[../standards/c/naming.md](../standards/c/naming.md) and
+[../Documents/Architecture/03-os-abstraction.md](../Documents/Architecture/03-os-abstraction.md).
 
 ## CR-17 — Do not write undefined or implementation-defined behavior
 

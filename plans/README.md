@@ -81,9 +81,9 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 ## Active plans
 
-| Plan   | Status | Scope                                                        |
-| ------ | ------ | ------------------------------------------------------------ |
-| _none_ | —      | No active plan; the next task creates a dated plan directory. |
+| Plan | Status | Scope |
+| ---- | ------ | ----- |
+| _none_ | — | No active plan; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.
@@ -99,8 +99,8 @@ Do not create placeholder plans for future tasks.
 4. Update checkboxes and evidence in the task plan as work progresses.
 5. Update the plan status only when the stage gate changes.
 6. Record architecture decisions in
-   [../Documents/07-decision-log.md](../Documents/07-decision-log.md), not in
-   the plan.
+   [../Documents/Architecture/05-architectural-decisions.md](../Documents/Architecture/05-architectural-decisions.md),
+   not in the plan.
 7. Before merge (or at formal close), delete this task's plan only in a
    separate cleanup commit on the task branch; never another task's plan.
 

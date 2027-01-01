@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_ci-checkout-node24`
 - **Task:** Update the host-tests workflow checkout action from `actions/checkout@v4.4.0` (Node.js 20) to the pinned `actions/checkout@v7.0.1` release commit (Node.js 24), preserving the SHA-256 repository pre-step and CI behavior.
-- **Status:** Active — P0 complete; P1 implementation in progress
+- **Status:** Active — P0/P1 complete; P2 CI verification in progress
 - **Owner:** maintainer
 - **Task branch:** `chore/ci-checkout-node24` (from `master` `a81001a`)
 - **Stable trunk:** `master` (`a81001a`, pushed to `origin/master`)
@@ -80,8 +80,8 @@ Explicitly out of scope / non-goals:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, and approval record | Branch/plan committed; upstream pin verified; approval recorded | Done |
-| P1 | Workflow pin and documentation update | Two workflow pins and docs updated; local checks pass | Planned |
-| P2 | Real CI verification and merge | Branch workflow run succeeds without Node20 annotations; master workflow succeeds after push | Planned |
+| P1 | Workflow pin and documentation update | Two workflow pins and docs updated; local checks pass | Done |
+| P2 | Real CI verification and merge | Branch workflow run succeeds without Node20 annotations; master workflow succeeds after push | In progress |
 | P3 | Review, audit, cleanup, and close | Solo self-review/audit PASS recorded; plan removed in separate cleanup commit before merge | Planned |
 
 ### Phase P0 — Task setup, research, and approval record
@@ -113,21 +113,26 @@ Explicitly out of scope / non-goals:
   changing workflow behavior.
 - **Entry criteria:** P0 exit criteria met.
 - **Work breakdown:**
-  - [ ] Replace both `actions/checkout@11d5960a... # v4.4.0` occurrences in
+  - [x] Replace both `actions/checkout@11d5960a... # v4.4.0` occurrences in
     `.github/workflows/host-tests.yml` with
     `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`.
-  - [ ] Keep the SHA-256 `init.defaultObjectFormat` pre-step, job names,
+  - [x] Keep the SHA-256 `init.defaultObjectFormat` pre-step, job names,
     triggers, permissions, timeouts, and commands unchanged.
-  - [ ] Update `Documents/04-build-system.md` workflow description from
+  - [x] Update `Documents/04-build-system.md` workflow description from
     `actions/checkout@v4` to the pinned `v7.0.1` Node.js 24 action.
-  - [ ] Run documentation, style/naming, Python-suite, host CTest, and
+  - [x] Run documentation, style/naming, Python-suite, host CTest, and
     `git diff --check` verification.
 - **Deliverables:** workflow and build-system doc update commit.
-- **Evidence/verification:** grep showing both pins and preserved pre-step;
-  command outputs recorded.
+- **Evidence/verification:** commit `7f029ae`: diff only two workflow pins and
+  doc paragraph; grep shows both pins `3d3c42e5... # v7.0.1`; upstream
+  `action.yml` `using: node24`; SHA-256 pre-step and permissions untouched.
+  Local checks: `check_c_style.py` / `check_c_naming.py` 85 files 0
+  violations; `check_docs.py` 68 files/522 links 0 broken; Python suites
+  standards 86/build 63/hw 61/logic_sr 19 OK; host CTest 13/13; `git diff
+  --check` clean.
 - **Exit criteria:** workflow/doc updates complete; local checks pass; no
   firmware or unrelated changes.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P2 — Real CI verification and merge
 

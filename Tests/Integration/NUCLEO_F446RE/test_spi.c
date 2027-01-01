@@ -410,6 +410,7 @@ static bool test_spi_restore_led_pin(TestSpiContext_t *ctx)
 /* @brief Drive one LD2 on/off indication cycle with SysTick timing. */
 static void test_spi_blink_once(Dev_LED_t *led, uint32_t half_period_ms)
 {
+	/* Best-effort indication: a failure here leaves the LED unchanged. */
 	(void)Dev_LED_On(led);
 	SysTick_DelayMs(half_period_ms);
 	(void)Dev_LED_Off(led);

@@ -1983,7 +1983,10 @@ honest about the NUCLEO-F446RE having no on-board SPI peer.
   for non-zero length. On OK all frames and wire completion succeeded; on
   TIMEOUT `*transferred` holds fully exchanged bytes (possibly all length
   bytes if only final completion was not confirmed); other errors leave the
-  count unchanged and partial RX data must be discarded.
+  count unchanged and partial RX data must be discarded. After a timeout or
+  an error once frame exchange begins, the instance is left unconfigured
+  (an in-flight frame may remain in hardware) and must be reconfigured with
+  `HAL_SPI_Configure` before another transfer.
 - **M5-C configuration scope.** Master-only, 8-bit frames, MSB-first,
   software-managed NSS (the HAL never toggles chip-select; caller/BSP drives
   CS GPIO), CPOL/CPHA modes 0-3, and `clock_hz` as the maximum requested SCLK

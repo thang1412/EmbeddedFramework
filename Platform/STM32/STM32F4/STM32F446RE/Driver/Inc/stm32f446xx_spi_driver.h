@@ -378,7 +378,7 @@ Status_t SPI_ReceiveData(SPI_RegDef_t *spi_regs, uint8_t *rx_buffer, uint32_t le
  * @fn                SPI_GetFlagStatus
  *
  * @brief             Reads one SPI status flag (TXE, RXNE, BSY, OVR) through the shared
- *                    GetFlagStatus primitive. Blocking, no interrupt involvement.
+ *                    GetFlagStatus primitive. Non-blocking; returns immediately.
  *
  * @param[in]         spi_regs: base address of the SPI peripheral (SPI1 ... SPI4)
  * @param[in]         flag: SPI_*_FLAG mask to test; the shared primitive returns FLAG_SET

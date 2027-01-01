@@ -29,8 +29,8 @@ Any other `.c` file in this directory that does not define `main()` is a
 helper: it is compiled with whichever test is active and excluded while
 `Src/main.c` or an example is active. Do not define `main()` in helper files.
 
-The tests are not a full peripheral regression. SPI, I2C, TIM, DMA, ADC, CRC,
-and PWR remain covered by the examples until their framework modules are
+The tests are not a full peripheral regression. I2C, TIM, DMA, ADC, CRC, and
+PWR remain covered by the examples until their framework modules are
 refactored.
 
 ### GPIO integration test (`test_gpio.c`)

@@ -138,10 +138,15 @@ typedef struct HAL_SPI_Handle_t HAL_SPI_Handle_t;
  *   *transferred holds the number of bytes fully exchanged (possibly 0, or
  *   all length bytes if only final wire completion was not confirmed). On
  *   other errors, *transferred is left unchanged and any partial rx_data
- *   contents must be discarded. timeout_ms == 0 makes one non-blocking
- *   attempt; FW_WAIT_FOREVER waits indefinitely; finite values use wrap-safe
- *   elapsed milliseconds. Finite timeouts require an active platform
- *   timebase and return FW_STATUS_ERROR if it is unavailable.
+ *   contents must be discarded. After any FW_STATUS_TIMEOUT from a non-zero
+ *   length transfer, or any error after frame exchange begins (including
+ *   overrun or a mid-transfer time-source failure), the backend leaves the
+ *   instance unconfigured because an in-flight frame may remain in hardware;
+ *   the caller must call HAL_SPI_Configure() successfully before another
+ *   transfer. timeout_ms == 0 makes one non-blocking attempt;
+ *   FW_WAIT_FOREVER waits indefinitely; finite values use wrap-safe elapsed
+ *   milliseconds. Finite timeouts require an active platform timebase and
+ *   return FW_STATUS_ERROR if it is unavailable.
  */
 typedef struct
 {
@@ -214,9 +219,9 @@ static inline FW_Status_t HAL_SPI_Init(HAL_SPI_Handle_t *handle)
  *         configuration stays active.
  * @retval FW_STATUS_BUSY if a transfer is in progress or the bus is busy; any
  *         previous configuration stays active.
- * @retval FW_STATUS_ERROR if the instance is not initialized or the time source
- *         fails. If applying an otherwise valid configuration fails, the
- *         peripheral is left disabled and unconfigured, safe to reconfigure.
+ * @retval FW_STATUS_ERROR if the instance is not initialized. If applying an
+ *         otherwise valid configuration fails, the peripheral is left disabled
+ *         and unconfigured, safe to reconfigure.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_SPI_Configure(HAL_SPI_Handle_t *handle,
@@ -266,7 +271,8 @@ static inline FW_Status_t HAL_SPI_Configure(HAL_SPI_Handle_t *handle,
  * @retval FW_STATUS_ERROR if the instance is uninitialized/unconfigured, an
  *         overrun/hardware error occurs, or the time source fails; partial
  *         @p rx_data contents must be discarded and @p *transferred is
- *         unchanged.
+ *         unchanged. A timeout or an error after exchange begins leaves the
+ *         instance unconfigured requiring HAL_SPI_Configure() before reuse.
  * @retval Backend status otherwise.
  */
 static inline FW_Status_t HAL_SPI_Transfer(HAL_SPI_Handle_t *handle,

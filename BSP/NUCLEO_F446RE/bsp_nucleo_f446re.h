@@ -82,11 +82,13 @@
 
 /*
  * @BSP_NUCLEO_F446RE_SPI
- * Board SPI pin map and AF selection. SPI2 uses PB13 (SCK), PB14 (MISO),
- * PB15 (MOSI) and PB12 (software chip-select, active low) with AF5, matching
- * the NUCLEO-F446RE SPI2 wiring used by the SPI example. SPI1 uses PA5 (SCK),
- * PA6 (MISO), PA7 (MOSI) with AF5; PA5 is shared with LD2 on the board, so
- * SPI1 clocking also toggles the LED path and target tests use SPI2.
+ * Board SPI pin map and AF selection. SPI1 uses PA5 (SCK), PA6 (MISO) and PA7
+ * (MOSI) with AF5 on the board-default Arduino D13/D12/D11 pins; PA5 is
+ * shared with LD2, so target verification uses SPI1 during transfers and then
+ * restores PA5 to a GPIO output for the PASS/FAIL LED pattern. SPI2 uses
+ * PB13 (SCK), PB14 (MISO), PB15 (MOSI) and PB12 (software chip-select, active
+ * low) with AF5 on the ST morpho header (existing SPI2 example wiring); only
+ * one SPI pin set is used at a time.
  */
 
 #define BSP_NUCLEO_F446RE_SPI2_SCK_PORT			STM32F4_GPIO_PORT_B

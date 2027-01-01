@@ -37,6 +37,8 @@ typedef struct
 	uint32_t	read_limit;
 	uint32_t	write_busy_responses;
 	uint32_t	read_busy_responses;
+	uint8_t		read_override_enable;
+	uint8_t		read_override_byte;
 	uint8_t		tx_queue[64];
 	uint32_t	tx_head;
 	uint32_t	tx_tail;
@@ -73,6 +75,8 @@ static void stub_reset(void)
 	sStub.read_limit = 0xFFFFFFFFU;
 	sStub.write_busy_responses = 0U;
 	sStub.read_busy_responses = 0U;
+	sStub.read_override_enable = 0U;
+	sStub.read_override_byte = 0U;
 	sStub.tx_head = 0U;
 	sStub.tx_tail = 0U;
 	sStub.queue_count = 0U;
@@ -515,6 +519,16 @@ static int test_transfer_success_modes(void)
 	{
 		return 10;
 	}
+	count = 0xDEADU;
+	if (STM32F4_SPI_Ops.transfer(&ctx, NULL, NULL, 2U, 0U, &count) !=
+		FW_STATUS_INVALID_PARAM)
+	{
+		return 12;
+	}
+	if (count != 0xDEADU)
+	{
+		return 13;
+	}
 #if defined(SIZE_MAX) && (SIZE_MAX > 0xFFFFFFFFU)
 	if (HAL_SPI_Transfer(&handle, tx, rx, (size_t)0xFFFFFFFFU + 1U, 0U,
 		&count) != FW_STATUS_INVALID_PARAM)
@@ -548,6 +562,25 @@ static int test_transfer_timeouts_and_errors(void)
 	if ((st != FW_STATUS_TIMEOUT) || (count != 0U) || (sStub.time_calls != 0U))
 	{
 		return 2;
+	}
+
+	/* A timeout leaves the instance unconfigured; reuse is rejected until configure. */
+	count = 0xDEADU;
+	st = HAL_SPI_Transfer(&handle, tx, rx, sizeof(tx), 0U, &count);
+	if ((st != FW_STATUS_ERROR) || (count != 0xDEADU))
+	{
+		return 21;
+	}
+	if (HAL_SPI_Configure(&handle, &config) != FW_STATUS_OK)
+	{
+		return 22;
+	}
+	sStub.write_limit = 0xFFFFFFFFU;
+	count = 0U;
+	st = HAL_SPI_Transfer(&handle, tx, rx, 1U, 1000U, &count);
+	if ((st != FW_STATUS_OK) || (count != 1U) || (rx[0] != 1U))
+	{
+		return 23;
 	}
 
 	/* timeout 0 partial exchange count 2. */
@@ -657,6 +690,16 @@ static int test_transfer_timeouts_and_errors(void)
 	if ((st != FW_STATUS_ERROR) || (count != 0xDEADU) || (rx[0] != 0xAAU))
 	{
 		return 16;
+	}
+	count = 0xDEADU;
+	if (HAL_SPI_Transfer(&handle, tx, rx, sizeof(tx), 0U, &count) !=
+		FW_STATUS_ERROR)
+	{
+		return 24;
+	}
+	if (count != 0xDEADU)
+	{
+		return 25;
 	}
 
 	/* Write error maps ERROR and leaves count unchanged. */
@@ -816,7 +859,14 @@ Status_t SPI_TryReadFrame(SPI_Handle_t *spi_handle, uint8_t *data,
 	{
 		return STATUS_BUSY;
 	}
-	data[0] = sStub.tx_queue[sStub.tx_head];
+	if (sStub.read_override_enable != 0U)
+	{
+		data[0] = sStub.read_override_byte;
+	}
+	else
+	{
+		data[0] = sStub.tx_queue[sStub.tx_head];
+	}
 	sStub.tx_head = (sStub.tx_head + 1U) % 64U;
 	sStub.queue_count--;
 	sStub.read_count++;

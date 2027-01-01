@@ -188,6 +188,17 @@ static void stm32f4_spi_release(STM32F4_SPI_Context_t *ctx)
 	Driver_ExitCriticalSection(primask);
 }
 
+/* @brief Marks the instance unconfigured and releases the operation slot after a failed exchange. */
+static void stm32f4_spi_abort(STM32F4_SPI_Context_t *ctx)
+{
+	uint32_t primask;
+
+	primask = Driver_EnterCriticalSection();
+	ctx->is_configured = false;
+	ctx->is_busy = false;
+	Driver_ExitCriticalSection(primask);
+}
+
 /* @brief Starts a finite deadline and requires an active platform timebase. */
 static FW_Status_t stm32f4_spi_deadline_start(uint32_t timeout_ms,
 	uint32_t *start_ms,
@@ -335,7 +346,8 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 	size_t *transferred)
 {
 	STM32F4_SPI_Context_t *ctx = (STM32F4_SPI_Context_t *)context;
-	uint8_t dummy[2] = { 0xFFU, 0xFFU };
+	uint8_t tx_dummy[2] = { 0xFFU, 0xFFU };
+	uint8_t rx_dummy[2] = { 0U, 0U };
 	size_t completed = 0U;
 	size_t remaining;
 	uint32_t write_units;
@@ -390,7 +402,7 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 	while (completed < length)
 	{
 		remaining = length - completed;
-		src = (tx_data != NULL) ? (tx_data + completed) : dummy;
+		src = (tx_data != NULL) ? (tx_data + completed) : tx_dummy;
 		write_units = 0U;
 		for (;;)
 		{
@@ -400,20 +412,20 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 			{
 				if ((write_units == 0U) || ((size_t)write_units > remaining))
 				{
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return FW_STATUS_ERROR;
 				}
 				break;
 			}
 			if (driver_status != STATUS_BUSY)
 			{
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return STM32F4_HAL_StatusFromDriver(driver_status);
 			}
 			if (timeout_ms == 0U)
 			{
 				*transferred = completed;
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return FW_STATUS_TIMEOUT;
 			}
 			if (use_deadline)
@@ -421,19 +433,19 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 				status = stm32f4_spi_deadline_reached(start_ms, timeout_ms, &reached);
 				if (status != FW_STATUS_OK)
 				{
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return status;
 				}
 				if (reached)
 				{
 					*transferred = completed;
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return FW_STATUS_TIMEOUT;
 				}
 			}
 		}
 
-		dst = (rx_data != NULL) ? (rx_data + completed) : dummy;
+		dst = (rx_data != NULL) ? (rx_data + completed) : rx_dummy;
 		capacity = (rx_data != NULL) ? (uint32_t)remaining : 1U;
 		read_units = 0U;
 		for (;;)
@@ -444,20 +456,20 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 			{
 				if ((read_units == 0U) || ((size_t)read_units > remaining))
 				{
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return FW_STATUS_ERROR;
 				}
 				break;
 			}
 			if (driver_status != STATUS_BUSY)
 			{
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return STM32F4_HAL_StatusFromDriver(driver_status);
 			}
 			if (timeout_ms == 0U)
 			{
 				*transferred = completed;
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return FW_STATUS_TIMEOUT;
 			}
 			if (use_deadline)
@@ -465,13 +477,13 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 				status = stm32f4_spi_deadline_reached(start_ms, timeout_ms, &reached);
 				if (status != FW_STATUS_OK)
 				{
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return status;
 				}
 				if (reached)
 				{
 					*transferred = completed;
-					stm32f4_spi_release(ctx);
+					stm32f4_spi_abort(ctx);
 					return FW_STATUS_TIMEOUT;
 				}
 			}
@@ -479,7 +491,7 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 
 		if (read_units != write_units)
 		{
-			stm32f4_spi_release(ctx);
+			stm32f4_spi_abort(ctx);
 			return FW_STATUS_ERROR;
 		}
 		completed += (size_t)read_units;
@@ -498,7 +510,7 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 		if (timeout_ms == 0U)
 		{
 			*transferred = length;
-			stm32f4_spi_release(ctx);
+			stm32f4_spi_abort(ctx);
 			return FW_STATUS_TIMEOUT;
 		}
 		if (use_deadline)
@@ -506,13 +518,13 @@ static FW_Status_t stm32f4_spi_transfer(void *context,
 			status = stm32f4_spi_deadline_reached(start_ms, timeout_ms, &reached);
 			if (status != FW_STATUS_OK)
 			{
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return status;
 			}
 			if (reached)
 			{
 				*transferred = length;
-				stm32f4_spi_release(ctx);
+				stm32f4_spi_abort(ctx);
 				return FW_STATUS_TIMEOUT;
 			}
 		}

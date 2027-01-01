@@ -112,10 +112,12 @@ machine-specific path is required.
 
 Typical workflow: build with `Tools/build/build_project.bat`, preview a flash
 with `target.py flash <image> --dry-run`, then flash with `--confirm` (or
-interactive `yes`), verify with `info`/`read32`/`regs` over non-intrusive SWD
-HOTPLUG, and observe a blink pattern with `blink`. Reads never halt or reset
-the target; option-byte writes, RDP/unlock, mass erase, `--erase-all`, and
-register/memory writes are intentionally not implemented. See
+interactive `yes`), verify with read-only `info`/`read32`/`regs` over SWD
+HOTPLUG (no halt/reset/write command; `info`/`regs` may still cause brief
+debug access inside the programmer), and observe a blink pattern with `blink`.
+Reads issue no halt, reset, or write command; option-byte writes, RDP/unlock,
+mass erase, `--erase-all`, and register/memory writes are intentionally not
+implemented. See
 [hw/README.md](hw/README.md) for discovery precedence, safety rules, exit
 codes, examples, and limitations.
 

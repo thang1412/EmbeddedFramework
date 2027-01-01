@@ -316,6 +316,12 @@ use OS Interface Time rather than a hardware timebase handle.
   startup/integration-test helpers and future TIM HAL.
 - Target verification on NUCLEO-F446RE; no RTOS dependency and no dynamic
   allocation.
+- Staging note (maintainer accepted 2027-01-01): M5-A delivers OS Time and its
+  shared contract suite (`Tests/Contract/os_time/`); the D-040/D-041 OS
+  capability leaf/descriptor composition and capability-bit-versus-ops contract
+  verification are deferred to the subsequent OS Interface mechanisms work in
+  M7-A, validated in M9-B. M5-A does not claim full D-041/PR-09 capability
+  conformance until those land.
 
 **Exit criteria:**
 

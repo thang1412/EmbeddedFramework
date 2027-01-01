@@ -128,6 +128,8 @@ FW_Status_t STM32F4_OsTime_Init(void *context);
  * @retval FW_STATUS_INVALID_PARAM if @p context or @p now_ms is NULL.
  * @retval FW_STATUS_ERROR if the provider is not initialized or is not the
  *         active timebase; @p now_ms is not modified.
+ * @retval Other mapped driver status if clearing the pending update flag
+ *         fails; @p now_ms is not modified.
  *
  * @pre The timebase was initialized successfully.
  * @note Task- and ISR-safe, non-blocking, and read-reentrant. Briefly masks

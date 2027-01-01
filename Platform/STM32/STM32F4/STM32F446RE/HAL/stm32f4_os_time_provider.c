@@ -113,21 +113,22 @@ static void stm32f4_os_time_rollback(STM32F4_OsTime_Context_t *ctx)
 	uint32_t primask;
 
 	// Best-effort teardown: these driver calls cannot fail for the validated TIM5
-	// instance and constants; ignore their status so every cleanup step still runs.
+	// instance and constants; ignore their status so every cleanup step still
+	// runs. Keep the slot reserved until hardware teardown completes so another
+	// init cannot claim TIM5 while it is still being released.
 	primask = Driver_EnterCriticalSection();
 	(void)NVIC_IRQInterruptConfig((uint8_t)IRQ_NO_TIM5, DISABLE);
 	(void)TIM_InterruptControl(TIM5, TIM_IT_UPDATE, DISABLE);
 	(void)TIM_CounterControl(TIM5, DISABLE);
 	(void)TIM_ClearFlag(TIM5, TIM_FLAG_UPDATE);
+	(void)TIM_DeInit(TIM5);
+	(void)TIM_PeripheralClockControl(TIM5, DISABLE);
 	if (sActiveContext == ctx)
 	{
 		sActiveContext = NULL;
 	}
 	stm32f4_os_time_reset_context(ctx);
 	Driver_ExitCriticalSection(primask);
-
-	(void)TIM_DeInit(TIM5);
-	(void)TIM_PeripheralClockControl(TIM5, DISABLE);
 }
 
 FW_Status_t STM32F4_OsTime_Init(void *context)

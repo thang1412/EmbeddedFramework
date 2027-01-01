@@ -364,8 +364,10 @@ python Tools/hw/target.py blink
   `EF_STM32_PROGRAMMER_PATH`, `STM32_Programmer_CLI` on `PATH`,
   `EF_CUBEIDE_EXE` bundled plugins, or standard standalone/CubeIDE installs;
   no machine-specific path is required.
-- Reads (`info`, `read32`, `regs`, `blink`) use SWD HOTPLUG only and never
-  halt/reset the target. `flash` overwrites target flash only for an explicit
+- Reads (`info`, `read32`, `regs`, `blink`) use SWD HOTPLUG and issue no
+  halt/reset/write command; `info`/`regs` may still cause brief debug access
+  inside STM32CubeProgrammer/CoreSight on timing-sensitive targets. `flash`
+  overwrites target flash only for an explicit
   `.hex`/`.bin`/`.elf` file, requires `--address` for `.bin`, needs `--confirm`
   when non-interactive (or typing `yes` interactively), supports `--dry-run`,
   and never uses `--erase-all`, option-byte, RDP/unlock, or mass-erase

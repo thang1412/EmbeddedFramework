@@ -11,7 +11,7 @@ argument on Windows (using `uv` when installed, otherwise `python` on PATH).
 ## Quick start
 
 ```sh
-# Probe/device info (non-intrusive SWD HOTPLUG; no halt or reset)
+# Probe/device info (read-only SWD HOTPLUG; no halt/reset command issued)
 python Tools/hw/target.py --programmer-cli "<PATH_TO_STM32_Programmer_CLI>" info
 
 # Preview a flash command without touching the target
@@ -21,7 +21,7 @@ python Tools/hw/target.py flash "<PATH_TO_FIRMWARE>.hex" --dry-run
 python Tools/hw/target.py --programmer-cli "<PATH_TO_STM32_Programmer_CLI>" \
   flash "<PATH_TO_FIRMWARE>.hex" --confirm
 
-# Read 32-bit words and core registers (SWD HOTPLUG, non-intrusive)
+# Read 32-bit words and core registers (SWD HOTPLUG, read-only)
 python Tools/hw/target.py read32 0x40020014
 python Tools/hw/target.py read32 0x40020014 --count 4
 python Tools/hw/target.py regs
@@ -86,15 +86,18 @@ derivation when the file exists; otherwise discovery continues.
 
 | Command | Target access | What it does |
 | ------- | ------------- | ------------ |
-| `info` | SWD `HOTPLUG` read-only | Connect non-intrusively and print programmer/probe/device information |
+| `info` | SWD `HOTPLUG` read-only | Connect and print programmer/probe/device information |
 | `flash <file>` | Writes target flash | Explicit firmware download; see safety rules below |
 | `read32 <addr> [--count N]` | SWD `HOTPLUG` read-only | Read `N` 32-bit words (1-64, default 1); the CLI receives `N*4` bytes |
 | `regs` | SWD `HOTPLUG` read-only | Read core registers with `-coreReg` |
 | `blink` | SWD `HOTPLUG` read-only | Repeatedly sample a GPIO data register and classify a blink pattern |
 
 All read subcommands build `STM32_Programmer_CLI -c port=SWD mode=HOTPLUG ...`
-and never halt, reset, or write target memory/registers. `--dry-run` prints the
-resolved command and exits without starting the programmer or opening USB/SWD.
+and issue no halt, reset, or write command. STM32CubeProgrammer/CoreSight may
+still perform brief debug access for `info` or `regs`, so do not treat those
+commands as guaranteed halt-free on timing-sensitive targets. `--dry-run`
+prints the resolved command and exits without starting the programmer or
+opening USB/SWD.
 
 ### `flash`
 
@@ -179,8 +182,10 @@ This tool talks to real hardware. It is deliberately conservative:
   arbitrary programmer pass-through. Unknown or dangerous options and
   subcommands (for example `erase`, `write32`, `unlock`, `--erase-all`, `-ob`,
   `--rdp`) are rejected by argument parsing.
-- **Reads are non-intrusive.** `info`, `read32`, `regs`, and `blink` always use
-  `port=SWD mode=HOTPLUG` and never halt, reset, or write the target.
+- **Reads are read-only.** `info`, `read32`, `regs`, and `blink` always use
+  `port=SWD mode=HOTPLUG` and issue no halt, reset, or write command. The
+  programmer/CoreSight may still perform brief debug access for `info` or
+  `regs`; avoid those on timing-sensitive targets.
 - **Flashing is explicit and overwrites target flash.** `flash` only accepts an
   existing, non-empty `.hex`, `.bin`, or `.elf` file; `.bin` requires an
   aligned `--address`; addresses/counts/masks are range- and alignment-checked;

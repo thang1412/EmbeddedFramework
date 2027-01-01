@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Reusable STM32 target tool built on STM32CubeProgrammer CLI.
 
-Provides probe/device info, firmware flashing, non-intrusive SWD memory/core
-register reads, and a blink observation helper. No option-byte, read-out
+Provides probe/device info, firmware flashing, read-only SWD memory/core
+register access, and a blink observation helper. No option-byte, read-out
 protection, mass-erase, unlock, or register/memory write operation is
-implemented; reads use STM32CubeProgrammer ``mode=HOTPLUG`` so the target is
-not halted or reset.
+implemented; reads use STM32CubeProgrammer ``mode=HOTPLUG`` and issue no
+halt/reset/write command. STM32CubeProgrammer/CoreSight may still perform
+brief debug access for ``info`` or ``regs``, so do not treat those commands as
+guaranteed halt-free on timing-sensitive targets.
 
 Usage:
     python Tools/hw/target.py --programmer-cli <PATH_TO_STM32_Programmer_CLI> info
@@ -27,8 +29,9 @@ Programmer executable resolution (first match wins):
        CubeIDE-bundled plugins), newest natural version order
 
 Safety:
-    - Reads (info/read32/regs/blink) use SWD HOTPLUG only and never halt/reset
-      or write registers/memory.
+    - Reads (info/read32/regs/blink) use SWD HOTPLUG and issue no halt/reset/
+      write command; info/regs may still trigger brief debug access inside
+      STM32CubeProgrammer/CoreSight on timing-sensitive targets.
     - flash only writes an explicit firmware file (.hex, .bin, .elf); .bin
       requires a 4-byte aligned --address. It never erases the whole flash,
       changes option bytes/RDP, or unlocks the target. In non-interactive mode
@@ -1182,7 +1185,7 @@ def cmd_blink(args: argparse.Namespace) -> int:
         "Blink observation: "
         f"address=0x{options.address:08X} mask=0x{options.mask:08X} "
         f"duration={options.duration_ms} ms pass_half={options.pass_half_ms} ms "
-        f"fail_half={options.fail_half_ms} ms (SWD HOTPLUG, non-intrusive)"
+        f"fail_half={options.fail_half_ms} ms (SWD HOTPLUG, read-only)"
     )
     if args.verbose or args.dry_run:
         print(f"Sample command: {format_command(command)}")
@@ -1212,8 +1215,10 @@ def cmd_blink(args: argparse.Namespace) -> int:
 
 SAFETY_EPILOG = (
     "Safety rules:\n"
-    "  - info/read32/regs/blink only read the target; all use SWD HOTPLUG and\n"
-    "    never halt, reset, or write target registers/memory.\n"
+    "  - info/read32/regs/blink only read the target and issue no halt, reset,\n"
+    "    or write commands; all use SWD HOTPLUG. info/regs may still cause\n"
+    "    brief debug access inside STM32CubeProgrammer/CoreSight, so avoid\n"
+    "    them on timing-sensitive targets.\n"
     "  - flash only writes an explicit .hex/.bin/.elf firmware file. It never\n"
     "    uses --erase-all, option-byte (-ob), RDP/unlock, or mass-erase\n"
     "    operations; .bin requires --address; other extensions are rejected.\n"
@@ -1315,7 +1320,7 @@ def build_parser() -> argparse.ArgumentParser:
     read32 = subparsers.add_parser(
         "read32",
         parents=[common],
-        help="read 32-bit word(s) with SWD HOTPLUG (non-intrusive)",
+        help="read 32-bit word(s) with SWD HOTPLUG (read-only)",
     )
     read32.add_argument(
         "address",
@@ -1333,7 +1338,7 @@ def build_parser() -> argparse.ArgumentParser:
     regs = subparsers.add_parser(
         "regs",
         parents=[common],
-        help="read core registers with SWD HOTPLUG (non-intrusive)",
+        help="read core registers with SWD HOTPLUG (read-only; may briefly access core)",
     )
     regs.set_defaults(handler=cmd_regs)
 
@@ -1342,7 +1347,7 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help=(
             "sample a GPIO data register over time and classify a blink "
-            "pattern (non-intrusive)"
+            "pattern (read-only HOTPLUG)"
         ),
     )
     blink.add_argument(

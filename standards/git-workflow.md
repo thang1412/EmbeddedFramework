@@ -38,6 +38,8 @@
 - Merge body states the task, audit/close status, and any conflict resolution.
 - The merge commit is the integration record; the task plan is closed and
   removed in a separate cleanup commit on the task branch before the merge.
+- Merge only after the pre-merge verification gate in section 5 passes on the
+  exact task-branch HEAD to be merged.
 
 ## 2. Commit messages
 
@@ -195,8 +197,32 @@ maintainer-approved tag is not a completed milestone.
 - Do not rewrite history on the trunk.
 - A review approves the change, not the author. Reviewers check the checklist
   in [../Documents/06-development-workflow.md](../Documents/06-development-workflow.md#7-review-checklist).
-- CI must be green before merge. If CI does not exist yet, the local build and
-  hardware verification replace it and are noted in the PR.
+
+### Pre-merge verification gate
+
+Merging a task branch into `master` requires both local and remote verification
+on the exact task-branch HEAD commit to be merged (BR-20, TL-08):
+
+1. **Local verification:** run all required static/Python checks, host
+   CMake/CTest, maintained target builds with the two-run checksum gate, and
+   hardware verification when target behavior changed. Record real outputs and
+   checksums in the task plan.
+2. **Remote CI on the task branch:** when remote CI is configured and branch
+   push is authorized, push the task branch and wait until every required
+   GitHub Actions job on the exact task-branch HEAD commit completes with
+   success. Record the run ID/URL and job results. If the plan-cleanup commit or
+   a review-fix commit changes the branch HEAD, push again and wait for remote
+   success on that new exact HEAD.
+3. **Then merge:** only after local and remote verification pass, merge the task
+   branch with `--no-ff` and push `master`. Never merge into `master` first and
+   use the master push as the first remote CI run; master CI is post-merge
+   confirmation, not a substitute.
+4. **Failure:** fix on the task branch, repeat local verification, push, and
+   wait for remote success again. Do not bypass, disable, or weaken checks.
+5. **Local-only/offline exception:** if remote CI is unavailable or branch push
+   is not authorized, record remote status as not run/blocked in the plan and
+   obtain explicit maintainer waiver before merging; never claim remote CI
+   passed without an actual successful workflow run.
 
 ### Pre-merge / formal close cleanup
 
@@ -229,6 +255,12 @@ and [../rules/team-loop.md](../rules/team-loop.md).
 - [ ] Team-loop research, planning, review, and audit evidence recorded.
 - [ ] Docs and decision log updated.
 - [ ] Checksum/manifest evidence recorded when firmware artifacts change.
+- [ ] Local verification passed on the exact task-branch HEAD to be merged
+      (static/Python checks, host CTest, maintained builds/checksum gate,
+      hardware when relevant).
+- [ ] Remote CI passed on the exact task-branch HEAD to be merged (including
+      plan-cleanup commit) **before** merge; run ID/URL recorded, or explicit
+      maintainer local-only waiver recorded.
 - [ ] Pre-merge/formal-close plan deletion is recorded or explicitly deferred
       by the user.
 - [ ] No secrets, binaries, or local paths.

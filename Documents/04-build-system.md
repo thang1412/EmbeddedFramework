@@ -428,6 +428,13 @@ the repository must not be converted back to SHA-1.
 - GitHub Actions does not execute in local-only mode. Record CI as pending/not
   run unless a real GitHub workflow run succeeded; never treat local output as
   a GitHub Actions pass.
+- Before merging a task branch into `master`, run local verification and, when
+  remote CI is configured and branch push is authorized, push the task branch
+  and wait until every required workflow job succeeds on the exact task-branch
+  HEAD commit to be merged (including the plan-cleanup commit). Do not merge
+  into `master` and use the master push as the first remote CI run; a
+  local-only/offline merge without a remote run requires an explicit
+  maintainer waiver recorded in the task plan.
 
 **For agents:**
 
@@ -444,6 +451,10 @@ the repository must not be converted back to SHA-1.
   the compiler in the build tree).
 - If remote CI has not run, record it as pending/not run in the task evidence;
   if it ran, record the actual job result honestly.
+- Before merging, push the task branch and wait for remote CI success on the
+  exact task-branch HEAD to be merged (BR-20/TL-08); record run ID/URL and job
+  results in the task plan. Do not treat a `master` push as the first remote
+  verification; fix red runs on the task branch and re-verify there.
 
 ### 11.2 Local artifact staging (transition)
 

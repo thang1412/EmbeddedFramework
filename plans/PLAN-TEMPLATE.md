@@ -64,12 +64,18 @@ Repeat the same structure for every phase. Keep phases small enough to audit.
 Every phase passes:
 
 ```text
-Research -> Planning -> Implement -> Review -> Audit
+Task start -> Research -> Planning -> Implement -> Review -> Audit
+           -> Plan cleanup -> Pre-merge verification (local + remote)
+           -> Merge or formal close
 ```
 
 For a no-branch task, use the documented formal-close path. Record the evidence
 for each stage in the phase section. The task cannot be marked complete before
-audit.
+audit. Before merging, local verification and remote GitHub Actions CI on the
+exact task-branch HEAD to be merged (including the plan-cleanup commit) must
+pass; never merge into `master` first and run remote CI only afterward. A
+local-only/offline exception requires an explicit maintainer waiver recorded in
+this plan.
 
 ## 6. Deliverables and acceptance criteria
 

@@ -117,7 +117,8 @@ Every non-trivial task follows:
 ```text
 Task start -> Research -> Planning -> Implement -> Review -> Audit
                                                          -> Plan cleanup
-                                                            -> Merge or formal close
+                                                            -> Pre-merge verification (local + remote on exact HEAD)
+                                                               -> Merge or formal close
 ```
 
 - **Task start:** create or confirm the task branch (or document a no-branch
@@ -149,10 +150,22 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
   enter `master`. For a task with a documented no-branch exception, wait until
   the audit has PASSED and the maintainer approves formal close, then delete
   only this plan in a separate cleanup commit. Never delete another task's plan.
+- **Pre-merge verification gate (TL-08/BR-20):** before merging a task branch
+  into `master`, run local verification on the exact task-branch HEAD to be
+  merged (after the plan-cleanup commit) and, when remote CI is configured and
+  branch push is authorized, push the task branch and wait until every
+  required GitHub Actions job on that exact HEAD commit completes with success;
+  record the run ID/URL and results. Never merge into `master` first and use
+  the `master` push as the first remote CI run. If a later cleanup/review-fix
+  commit changes HEAD, repeat remote verification. If remote CI is unavailable
+  or pushing is not authorized, record not run/blocked and obtain explicit
+  maintainer waiver before merge; never claim remote CI passed without an
+  actual successful workflow run.
 - **Branches:** never delete a branch. Branch deletion is the user's decision.
 - Fast path is allowed only for trivial docs/formatting changes; never for
-  architecture, HAL, bootloader, or CI changes. Task start and plan cleanup
-  still apply.
+  architecture, HAL, bootloader, or CI changes. Task start, plan cleanup, and
+  the pre-merge verification gate still apply (unless a maintainer-waived
+  local-only exception is recorded).
 
 Do not create commits, tags, pushes, or history rewrites unless the user
 explicitly asks. When asked, follow
@@ -395,6 +408,14 @@ Activation is staged:
   approval. The repository uses Git SHA-256 object format; keep the
   `git config --global init.defaultObjectFormat sha256` pre-checkout step in
   every workflow job so `actions/checkout` fetches 64-character commit hashes.
+- **Merge gate (BR-20/TL-08):** before merging a task branch into `master`,
+  local verification MUST pass and, when remote CI is configured and branch
+  push is authorized, remote GitHub Actions on the exact task-branch HEAD commit
+  to be merged (including the plan-cleanup commit) MUST complete success. Never
+  merge into `master` and use the master push as the first remote CI run.
+  Record the run ID/URL/results in the task plan; a local-only/offline merge
+  without a remote run requires an explicit maintainer waiver recorded in the
+  plan.
 - **M4-C later:** maintain a CMake STM32 build and archive firmware artifacts.
 - **M10:** checksum and reproducibility gates activate once a maintained
   firmware CI build exists.
@@ -503,6 +524,9 @@ This applies to documentation-only changes as well.
 - [ ] Docs and decision log updated.
 - [ ] Hardware evidence recorded when the change affects target behavior.
 - [ ] Phase checkboxes/status updated; audit record completed when closing.
+- [ ] Local verification passed and remote CI on the exact task-branch HEAD
+      to be merged (including plan-cleanup commit) succeeded before merge, or
+      a maintainer-waived local-only exception is recorded; run ID/URL recorded.
 - [ ] Before merge or at formal close: only this task's plan deleted in a
       separate cleanup commit; branch untouched.
 - [ ] No commit/push/tag unless requested.

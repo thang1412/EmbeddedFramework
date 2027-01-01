@@ -16,13 +16,13 @@ style preference; detailed style lives in [../standards/](../standards/README.md
 
 | File                                             | Scope                                                                 |
 | ------------------------------------------------ | --------------------------------------------------------------------- |
-| [team-loop.md](team-loop.md)                     | Task start, research → planning → implement → review → audit, pre-merge plan cleanup |
+| [team-loop.md](team-loop.md)                     | Task start, research → planning → implement → review → audit, pre-merge plan cleanup and verification gate |
 | [plan-rules.md](plan-rules.md)                   | Detailed phase plans, official-doc separation, and cleanup lifecycle     |
 | [documentation-rules.md](documentation-rules.md) | Current/future documentation, no change logs, one source of truth        |
 | [architecture-rules.md](architecture-rules.md)   | Layers, dependency direction, platform isolation, composition         |
 | [coding-rules.md](coding-rules.md)               | C11, memory, globals, status, ISR safety, warnings, public APIs        |
 | [production-rules.md](production-rules.md)       | Production API contracts, capability and validation, testing tiers, traceability |
-| [build-rules.md](build-rules.md)                 | Build-system independence, toolchains, checksums, bootloader artifacts, CI parity |
+| [build-rules.md](build-rules.md)                 | Build-system independence, toolchains, checksums, bootloader artifacts, CI parity, pre-merge local + remote verification |
 
 Related material:
 
@@ -46,6 +46,7 @@ Related material:
 | Mechanism                          | Status                                                        |
 | ---------------------------------- | ------------------------------------------------------------- |
 | Team-loop stage gates              | Active; evidence recorded in plan phase files                  |
+| Pre-merge verification gate        | Active: BR-20/TL-08 require local verification and remote GitHub Actions success on the exact task-branch HEAD before merge; local-only waiver must be recorded |
 | Task plan lifecycle                | Active; detailed plan first; delete only own plan before merge/at formal close |
 | Code review checklist              | Active from the first code change                             |
 | Architecture baseline and PR index | Active: five Architecture documents and `rules/production-rules.md`; review-enforced |

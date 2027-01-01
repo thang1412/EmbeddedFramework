@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan | Status | Scope |
 | ---- | ------ | ----- |
-| [270101_m5c-spi](270101_m5c-spi/PLAN.md) | Active | M5-C portable SPI HAL contract, STM32F446RE backend, BSP wiring, host/target verification. |
+| _none_ | — | No active plan; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

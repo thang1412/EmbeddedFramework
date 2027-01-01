@@ -211,8 +211,8 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 | P0 | Task setup, research, approval, baseline | Branch/plan committed; baseline recorded | Done |
 | P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | Done |
 | P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | Done |
-| P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | In progress |
-| P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | Planned |
+| P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | Done |
+| P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | In progress |
 | P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; exact-HEAD local/remote CI green; merged | Planned |
 
 ### Phase P0 — Task setup, research, approval, baseline
@@ -376,7 +376,7 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   board pin/instance identities.
 - **Entry criteria:** P2 primitives available and tested.
 - **Work breakdown:**
-  - [ ] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_i2c.{h,c}`:
+  - [x] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_i2c.{h,c}`:
     - instance enum for I2C1..I2C3, context with driver handle/instance/flags;
     - `STM32F4_I2C_ContextInit` and exported `STM32F4_I2C_Ops`;
     - config mapping: master/7-bit validation, `clock_hz` -> highest supported
@@ -395,26 +395,56 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
       error clear/STOP on timeout/error; mark instance unconfigured requiring
       `HAL_I2C_Configure()` before reuse; partial counts semantics; zero-length
       no-op rules.
-  - [ ] Add `Tests/Platform/STM32F446RE/test_stm32f4_hal_i2c.c` with register/
+  - [x] Add `Tests/Platform/STM32F446RE/test_stm32f4_hal_i2c.c` with register/
         driver stubs and fake time harness covering validation, mapping,
         rollback, timeout/reconfigure rejection/recovery, NACK/error abort,
         busy-bus, write/read/write_read counts, zero-length, and isolation;
         register in `Tests/Platform/CMakeLists.txt`.
-  - [ ] Add BSP NUCLEO-F446RE I2C1 PB8/PB9 AF4 and I2C2 PB10/PB11 AF4 pin,
+  - [x] Add BSP NUCLEO-F446RE I2C1 PB8/PB9 AF4 and I2C2 PB10/PB11 AF4 pin,
         AF, and instance getters in `bsp_nucleo_f446re.{h,c}`; update header
         comments with UM1724 CN10 pin references and pull-up/wiring note.
-  - [ ] Add `stm32f4_hal_i2c.c` to `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx`
+  - [x] Add `stm32f4_hal_i2c.c` to `Projects/NUCLEO_F446RE/Keil/NUCLEO_F446RE.uvprojx`
         and CubeIDE `.cproject` as required; do not alter product `main.c`.
-  - [ ] Run host CTest, style/naming checks, and two-run CubeIDE/Keil builds
+  - [x] Run host CTest, style/naming checks, and two-run CubeIDE/Keil builds
         on the phase tree; record checksums.
 - **Deliverables:** HAL backend header/source, backend host tests, BSP getters,
   build wrapper updates.
-- **Evidence/verification:** CTest all pass; style/naming; CubeIDE/Keil
-  two-run clean builds with zero errors/warnings and recorded checksums.
+- **Evidence/verification:**
+  - Supporting driver primitives commit `ee29e50`
+    (`feat(platform): add I2C config validation and address primitives`):
+    `I2C_ValidateConfig` extracted from `I2C_Init`, `I2C_SendAddress` EV5
+    primitive shared with blocking/IT paths, validation tests, README update,
+    and `hal_i2c.h` timeout-0 pre-start documentation clarification. Host
+    CTest 23/23; two-run builds matched (CubeIDE 7E48 hex/376F elf; Keil
+    7C70 hex/90C9 axf).
+  - Backend commit `e89726e` (`feat(platform): add STM32F4 I2C HAL backend
+    and BSP pin map`): `stm32f4_hal_i2c.h`, `stm32f4_hal_i2c.c`,
+    `test_stm32f4_hal_i2c.c`, BSP I2C1/I2C2 getters, Keil HAL source entry,
+    CMake test registration. CubeIDE discovers HAL sources from the linked
+    `Platform/.../HAL` source entry; no `.cproject` edit needed for the HAL
+    source. `main.c` untouched.
+  - Backend behavior recorded in code/tests: `clock_hz` thresholds map
+    100000/150000 -> 100 kHz, 200000/399999 -> 200 kHz, 400000/800000 ->
+    400 kHz; `clock_hz < 100000` rejected; `I2C_ValidateConfig` prevalidation
+    failure preserves active config; bus-busy precheck returns BUSY;
+    apply-stage Init/ClearFlag/PE/ACK failures disable and unconfigure; ACK
+    enabled after PE; TIM5-backed deadline loops; timeout-0 pre-start TIMEOUT
+    with count 0 and config active; write/read/write_read success, partial
+    timeout counts, NACK abort/unconfigured, and reconfigure recovery all
+    covered by stub tests. Host `ctest --preset host --output-on-failure`
+    24/24 passed.
+  - `check_c_style.py` / `check_c_naming.py`: 114 files, 0 violations;
+    `check_docs.py`: 68 Markdown files / 540 links, 0 broken, 0 plan-policy
+    violations.
+  - CubeIDE/Keil two-run builds at P3 tree: `0 errors, 0 warnings`,
+    `CHECKSUM MATCH (content)`; CubeIDE `7E48` hex / `A904` elf; Keil `743C`
+    hex / `A547` axf (backend source compiled in both toolchains; CubeIDE hex
+    unchanged because unreferenced sections are discarded, Keil artifact
+    includes its linked image change).
 - **Exit criteria:** Backend compiles in both maintained toolchains; host tests
   pass; BSP pins match UM1724; no architecture/include violation.
 - **Rollback:** Revert phase commits; return to P2 if driver seam insufficient.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P4 — Target integration test, docs/D-047, hardware verification
 

@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_m5c-spi`
 - **Task:** Deliver the M5-C portable SPI HAL contract, STM32F446RE backend, BSP wiring, and host/target verification on top of the M5-A timebase.
-- **Status:** Active
+- **Status:** Review
 - **Owner:** maintainer
 - **Task branch:** `feature/m5c-spi`
 - **Stable trunk:** `master` (task branch starts from `2f5f696`)
@@ -184,11 +184,11 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | Done |
-| P1 | Portable HAL SPI contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Planned |
-| P2 | SPI driver review/primitives + non-blocking init decision | Driver/provider host tests and style pass | Planned |
-| P3 | STM32F4 SPI HAL backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Planned |
-| P4 | Target integration test, hardware evidence, docs | Real board SPI2 loopback evidence captured (or blocker recorded); docs/links pass | Planned |
-| P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; cleanup commit; local+remote CI green on exact HEAD; merge authorized | Planned |
+| P1 | Portable HAL SPI contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Done |
+| P2 | SPI driver review/primitives + non-blocking init decision | Driver/provider host tests and style pass | Done |
+| P3 | STM32F4 SPI HAL backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Done |
+| P4 | Target integration test, hardware evidence, docs | Real board SPI1 loopback evidence captured; docs/links pass | Done |
+| P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; cleanup commit; local+remote CI green on exact HEAD; merge authorized | In progress |
 
 ### Phase P0 — Task setup, research, decisions, baseline
 
@@ -235,24 +235,24 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   platform dependency.
 - **Entry criteria:** P0 exit criteria met; decisions D-046 approved.
 - **Work breakdown:**
-  - [ ] Add `Framework/Inc/hal/hal_spi.h` with opaque handle
+  - [x] Add `Framework/Inc/hal/hal_spi.h` with opaque handle
         `HAL_SPI_Handle_t` (`ops` + `context`), `HAL_SPI_Ops_t`
         (context-first `init`, `configure`, `transfer`), portable config,
         dispatch helpers with boundary validation, documented task/ISR/
         blocking behavior, timeout semantics, and output/partial-count rules.
-  - [ ] Define full-duplex transfer semantics: `tx_data`/`rx_data` buffers,
+  - [x] Define full-duplex transfer semantics: `tx_data`/`rx_data` buffers,
         NULL tx as dummy `0xFF` clocks, NULL rx discards received frames,
         not both NULL unless length 0; count completed bytes on OK/TIMEOUT and
         leave count unchanged on other errors.
-  - [ ] Add `Tests/Unit/fake_hal_spi.{h,c}` with call/config/status/count
+  - [x] Add `Tests/Unit/fake_hal_spi.{h,c}` with call/config/status/count
         injection and NULL op simulation.
-  - [ ] Add `Tests/Unit/test_hal_spi.c` for dispatch validation, NULL handle/
+  - [x] Add `Tests/Unit/test_hal_spi.c` for dispatch validation, NULL handle/
         ops, missing-op `NOT_SUPPORTED`, config/output pointer checks, and
         call ordering.
-  - [ ] Add shared `Tests/Contract/spi/test_hal_spi_contract.c` registered
+  - [x] Add shared `Tests/Contract/spi/test_hal_spi_contract.c` registered
         through `Tests/Contract/CMakeLists.txt`, covering validation,
         lifecycle, timeout/partial-count, error, and isolation behavior.
-  - [ ] Record decision D-046 in
+  - [x] Record decision D-046 in
         `Documents/Architecture/05-architectural-decisions.md`.
 - **Deliverables:** `hal_spi.h`, fake, unit tests, contract test, CMake
   registration, D-046 decision entry.
@@ -263,7 +263,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   outside P1 scope; contract/API review ready.
 - **Rollback:** revert P1 commit on the task branch; no platform files
   touched.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P2 — SPI driver review/primitives and non-blocking configuration
 
@@ -271,24 +271,24 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   millisecond-timeout HAL backend without fixed driver poll budgets.
 - **Entry criteria:** P1 complete; baseline recorded.
 - **Work breakdown:**
-  - [ ] Review `stm32f446xx_spi_driver.{h,c}` for M5-C: init BSY drain,
+  - [x] Review `stm32f446xx_spi_driver.{h,c}` for M5-C: init BSY drain,
         CR1/CR2 reset, SSM/SSI behavior, full-duplex read/write ordering,
         OVR clear sequence, BSY completion semantics, frame packing, error
         flags, status mapping, and IT/DMA/CRC interoperability.
-  - [ ] Add minimal non-blocking driver APIs: flag query and try-write/
+  - [x] Add minimal non-blocking driver APIs: flag query and try-write/
         try-read frame primitives with explicit BUSY when hardware is not
         ready, frame-width/capacity validation, local unpack so errored/
         overrun frames do not overwrite caller data, and OVR reporting/
         clearing as approved. Keep existing public API behavior unchanged
         unless a confirmed defect is found and documented with tests.
-  - [ ] Add a non-blocking driver configuration entry (or approved
+  - [x] Add a non-blocking driver configuration entry (or approved
         equivalent) so HAL configure returns `BUSY` instead of hiding the
         driver's fixed BSY poll budget; preserve existing `SPI_Init`
         behavior for existing examples.
-  - [ ] Add host tests under `Tests/Platform/STM32F446RE/` for new validation
+  - [x] Add host tests under `Tests/Platform/STM32F446RE/` for new validation
         paths and confirm existing host tests/builds remain green; document
         target-only register coverage.
-  - [ ] Update `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` for new
+  - [x] Update `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` for new
         primitives and configuration rules.
 - **Deliverables:** reviewed/updated SPI driver, host tests, driver README.
 - **Evidence/verification:** host CTest for platform tests; style/docs
@@ -296,7 +296,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 - **Exit criteria:** new driver primitives behave as specified; public API
   docs and tests agree; no architectural boundary violation.
 - **Rollback:** revert P2 commit; HAL contract from P1 remains independent.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P3 — STM32F4 SPI HAL backend, BSP, build wrappers
 
@@ -305,7 +305,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 - **Entry criteria:** P1 and P2 complete; baseline recorded; decisions D-046
   approved.
 - **Work breakdown:**
-  - [ ] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_spi.{h,c}`:
+  - [x] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_spi.{h,c}`:
         explicit SPI instance enum/context (SPI1..SPI4), exported
         `STM32F4_SPI_Ops`, context init helper, driver-to-HAL status mapping,
         validation/rollback, critical/busy serialization, configure
@@ -313,23 +313,23 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
         full-duplex poll loop with platform-private active-timebase helper,
         `timeout_ms` 0/forever/finite, BSY completion wait, partial counts,
         OVR/error handling, task-only/non-reentrant docs.
-  - [ ] Map portable `clock_hz` (maximum requested SCLK) to the highest
+  - [x] Map portable `clock_hz` (maximum requested SCLK) to the highest
         supported divider with SCLK <= requested using read-back PCLK1/PCLK2;
         reject unrepresentable/zero requests before hardware mutation;
         document actual clock selection.
-  - [ ] Update `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.{h,c}` with SPI2
+  - [x] Update `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.{h,c}` with SPI2
         PB13/PB14/PB15 AF5 and software CS PB12 pin identities, plus SPI1
         PA5/PA6/PA7 AF5 identities with the PA5/LD2 sharing note; no register
         access in BSP.
-  - [ ] Add stub-driven backend host tests
+  - [x] Add stub-driven backend host tests
         (`Tests/Platform/STM32F446RE/test_stm32f4_hal_spi.c`) covering
         context/instance validation, config mapping/prevalidation/rollback,
         full-duplex/partial timeouts, inactive timebase, OVR/error paths,
         busy serialization, and BSP-independent backend behavior.
-  - [ ] Update Keil/CubeIDE wrappers/source lists for new platform sources;
+  - [x] Update Keil/CubeIDE wrappers/source lists for new platform sources;
         restore active source to `main` after target builds; never touch
         vendor files.
-  - [ ] Run clean builds in both toolchains (`build_project.py --toolchain
+  - [x] Run clean builds in both toolchains (`build_project.py --toolchain
         all --runs 2`) and verify `Output/checksum-compare.txt` reports
         `CHECKSUM MATCH (content)` in both; record artifact/checksum evidence
         for D-015 trailers.
@@ -342,7 +342,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   pass; layer boundaries hold.
 - **Rollback:** revert P3 commit; P1/P2 stay usable; wrappers return to
   previous source list.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P4 — Target integration test, hardware verification, documentation
 
@@ -351,7 +351,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 - **Entry criteria:** P3 complete; board connected; loopback jumper PB14↔PB15
   installed (or approved alternative peer); no pin/board conflicts.
 - **Work breakdown:**
-  - [ ] Add `Tests/Integration/NUCLEO_F446RE/test_spi.c` selected via the
+  - [x] Add `Tests/Integration/NUCLEO_F446RE/test_spi.c` selected via the
         active-source workflow: initialize clock/timebase/GPIO/LED, configure
         BSP SPI2 pins as AF5, configure software CS PB12 idle high, initialize
         HAL SPI backend, run pre-init/invalid-config/configure/timeout checks
@@ -360,19 +360,19 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
         patterns/lengths and CPOL/CPHA/mode or clock selections as approved),
         check OVR/error paths as feasible, drive LD2 PASS/FAIL; keep main
         firmware baseline unchanged.
-  - [ ] Update active-source selection/wrappers for the new integration test;
+  - [x] Update active-source selection/wrappers for the new integration test;
         update `Tests/Integration/NUCLEO_F446RE/README.md` with test steps,
         jumper requirement, board wiring, expected output, and self-check vs
         loopback status.
-  - [ ] Flash the built integration test with `Tools/hw/target.py flash
+  - [x] Flash the built integration test with `Tools/hw/target.py flash
         ... --confirm`; capture real probe/flash output, target behavior, and
         register evidence (SPI2 CR1/CR2/SR/DR as read-only observations);
         verify PASS LED/state; if loopback jumper is unavailable, record the
         blocker honestly and do not claim data-loopback pass.
-  - [ ] Update durable docs: `Documents/Architecture/05-architectural-
+  - [x] Update durable docs: `Documents/Architecture/05-architectural-
         decisions.md` D-046 and driver README/integration README as needed;
         keep official files plan-agnostic and links valid.
-  - [ ] Run `python Tools/check_docs.py` and all static/style checks.
+  - [x] Run `python Tools/check_docs.py` and all static/style checks.
 - **Deliverables:** integration test, README procedure, hardware evidence,
   docs/decision updates.
 - **Evidence/verification:** target build logs, flash/verify output, host
@@ -382,7 +382,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 - **Exit criteria:** hardware evidence captured on real board; docs consistent
   and checks pass; no untracked build artifacts committed.
 - **Rollback:** revert P4 test/docs commit; P1-P3 code remains.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P5 — Review, audit, cleanup, pre-merge verification, merge
 
@@ -425,7 +425,41 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   on exact merged HEAD before merge; merge/tag authorization complete;
   branch kept.
 - **Rollback:** do not merge on any failure; fix on branch and rerun gates.
-- **Status:** Planned.
+- **Status:** In progress.
+
+## 4.1 Execution evidence (P1-P4)
+
+- **P1 commit `ba2d37c`:** `Framework/Inc/hal/hal_spi.h`, fake, unit tests,
+  shared contract tests, D-046. Host CTest 18/18 at that boundary; style 100
+  files 0 violations; naming/docs clean; maintained builds unchanged 0/0.
+- **P2 commit `3c93bdf`:** SPI driver review + `SPI_GetFlagStatus`,
+  `SPI_TryWriteFrame`, `SPI_TryReadFrame`, `SPI_TryInit`; host validation
+  tests `test_spi_driver`; driver README. Host CTest 19/19; style/naming/docs
+  clean; maintained builds 0/0.
+- **P3 commit `c2f9625`:** `stm32f4_hal_spi.{h,c}`, SPI1/SPI2 BSP pin maps,
+  Keil source entry, stub-driven backend tests `test_stm32f4_hal_spi`.
+  Host CTest 20/20; CubeIDE two-run `CHECKSUM MATCH (content)` `7E48` hex /
+  `1943` elf; Keil two-run match `7C70` hex / `90C9` axf; 0 errors/0 warnings;
+  style/naming/docs clean.
+- **P4 commits `f7593c1`, `c0f2056`:** integration test + README + D-046.
+  Maintainer direction recorded 2027-01-01: NUCLEO-F446RE board-default SPI1
+  (PA5/PA6/PA7 AF5, Arduino D13/D12/D11) is used for target verification,
+  not SPI2; one SPI pin set active at a time; PA5/LD2 shared and restored to
+  GPIO output after SPI tests. SPI1 test build: CubeIDE `7841` hex/`9406` elf
+  and Keil `0974` hex/`A982` axf, 0/0.
+  Hardware evidence on NUCLEO-F446RE (ST-LINK SN `066FFF484978525067023831`,
+  FW V2J48M35, Device ID 0x421): jumper PA6 (D12)↔PA7 (D11) verified
+  connected; flashed CubeIDE `NUCLEO_F446RE_26121700_7841.hex` with
+  `Tools/hw/target.py flash --confirm` (verify OK / software reset);
+  `Tools/hw/target.py blink --duration-ms 3000`: 6 transitions, half-periods
+  `476.5, 523.5, 538.5, 430.0, 508.0 ms`, **Blink result: PASS**;
+  SPI1 `CR1 (0x40013000) = 0x0000036F` (mode 3 final config: MSTR, SPE,
+  SSM/SSI, CPOL/CPHA set; DIV128), `CR2=0x00000000`, `SR=0x00000002`.
+  Earlier FAIL attempts were recorded honestly while no correct PA6↔PA7
+  jumper connection existed; direct GPIO continuity test showed PA7 high
+  with PA6 pull-down reading 0 until wiring was corrected.
+  Note: on SPI1, PA5/SCK shares LD2; LED reflects SCK/idle while SPI1 is
+  active and is reconfigured to GPIO output for the final PASS/FAIL pattern.
 
 ## 5. Stage gates
 
@@ -588,7 +622,7 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
 | D-046a | Contract naming/API | `HAL_SPI` / `hal_spi.h`; synchronous `init`, `configure`, `transfer(tx, rx, length, timeout_ms, transferred)` full-duplex byte exchange with NULL tx dummy 0xFF / NULL rx discard; no async/IT/DMA callbacks | Separate write/read/transfer APIs or include async callback API now |
 | D-046b | M5-C configuration scope | Master-only, 8-bit frames, MSB-first, software-managed NSS (HAL does not toggle CS; BSP/application controls CS GPIO), CPOL/CPHA modes 0-3, `clock_hz` selects highest supported SCLK <= request; defer slave, 16-bit, LSB-first, half-duplex/simplex, hardware NSS, CRC, TI, I2S | Support slave/16-bit/LSB/full driver modes now |
 | D-046c | Timeout/driver seam | Use platform-private active TIM5 helper (`stm32f4_hal_time.h`) and Common wrap-safe deadlines; add minimal non-blocking SPI flag/frame primitives and non-blocking init/configure entry (return BUSY instead of fixed BSY poll); finite timeout requires active timebase | Reuse existing fixed-loop blocking SPI functions/`SPI_Init` BSY drain |
-| D-046d | BSP/target verification | BSP adds SPI2 PB13/PB14/PB15 AF5 + software CS PB12 and SPI1 PA5/PA6/PA7 AF5 with PA5/LD2 note; target `test_spi.c` uses SPI2 with external loopback jumper PB14↔PB15 (single wire), LD2 PASS/FAIL, register/timeout checks | Use SPI1 PA6↔PA7 loopback (PA5/LD2 conflict) or self-check only without data-loopback claim |
+| D-046d | BSP/target verification | BSP adds SPI1 PA5/PA6/PA7 AF5 (default Arduino D13/D12/D11; PA5 shared with LD2) and SPI2 pins; target `test_spi.c` uses SPI1 with external loopback jumper PA6↔PA7, restores PA5 to GPIO output for LD2 PASS/FAIL, register/timeout checks (maintainer direction 2027-01-01: board-default SPI1, one SPI pin set active at a time) | SPI2 PB14↔PB15 or self-check only without data-loopback claim |
 
 Approval of D-046a..d is required before P1 implementation. After approval,
 record the durable decision in

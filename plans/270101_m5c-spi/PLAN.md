@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_m5c-spi`
 - **Task:** Deliver the M5-C portable SPI HAL contract, STM32F446RE backend, BSP wiring, and host/target verification on top of the M5-A timebase.
-- **Status:** Review
+- **Status:** Audit
 - **Owner:** maintainer
 - **Task branch:** `feature/m5c-spi`
 - **Stable trunk:** `master` (task branch starts from `2f5f696`)
@@ -24,8 +24,8 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   configuration mapping, timeout/partial-count behavior, and error paths, and
   builds in both maintained toolchains (CubeIDE and Keil) with the checksum
   reproducibility gate.
-- A NUCLEO-F446RE integration test exercises the HAL over SPI2 with a
-  documented loopback jumper (PB14 MISO to PB15 MOSI), and the host captures
+- A NUCLEO-F446RE integration test exercises the HAL over board-default SPI1
+  with a documented loopback jumper (PA6 MISO to PA7 MOSI), and the host captures
   real register/data/timeout evidence on the connected board.
 - Architecture/decision documentation records the accepted SPI HAL contract
   and timeout/driver-seam decision.
@@ -46,11 +46,11 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   - STM32F4 HAL SPI backend `stm32f4_hal_spi.{h,c}` with explicit instance
     contexts, validation, rollback, mapped statuses, and platform-private
     timebase helper for finite deadlines.
-  - BSP NUCLEO-F446RE SPI2 (PB13 SCK / PB14 MISO / PB15 MOSI, AF5, plus PB12
-    software chip-select identity) and SPI1 (PA5/PA6/PA7, AF5, noting PA5 is
-    shared with LD2) pin identities.
+  - BSP NUCLEO-F446RE SPI1 (PA5 SCK / PA6 MISO / PA7 MOSI, AF5, board-default
+    Arduino D13/D12/D11; PA5 shared with LD2) and SPI2 (PB13 SCK / PB14 MISO /
+    PB15 MOSI AF5 plus PB12 software chip-select identity) pin identities.
   - Host tests for driver validation and backend logic (stub-driven) where
-    separable; target integration test on real hardware through SPI2 loopback.
+    separable; target integration test on real hardware through SPI1 loopback.
   - Wrapper/build updates for new platform sources, two-run checksum gate in
     both toolchains, documentation and decision log updates.
 - **Out of scope (deferred):**
@@ -158,14 +158,15 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
    behavior and IT/DMA/CRC/TI contracts.
 6. SPI hardware has no internal loopback path and NUCLEO-F446RE has no
    on-board SPI slave. Data-level target verification needs an external
-   loopback jumper between MISO and MOSI (SPI2 PB14 to PB15) or another
-   maintainer-approved peer; without it, data-level hardware verification is
+   loopback jumper between MISO and MOSI (board-default SPI1 PA6 to PA7,
+   Arduino D12/D11) or another maintainer-approved peer; without it, data-level hardware verification is
    blocked and must be reported honestly. Register/timeout/self-check paths
    can still be exercised, but must not be claimed as loopback proof.
-7. SPI1 pins PA5 (SCK), PA6 (MISO), PA7 (MOSI) overlap Arduino headers and
-   PA5 is shared with LD2; SPI2 PB13/PB14/PB15 AF5 with software CS PB12
-   matches the existing example and leaves LD2 free for PASS/FAIL indication.
-   BSP will expose both pin sets and document the PA5/LD2 sharing.
+7. SPI1 pins PA5 (SCK), PA6 (MISO), PA7 (MOSI) on Arduino D13/D12/D11 are the
+   board-default SPI pin set; PA5 is shared with LD2. Target verification uses
+   SPI1 and restores PA5 to a GPIO output for PASS/FAIL after SPI tests. SPI2
+   PB13/PB14/PB15 AF5 with software CS PB12 remains exposed in BSP for morpho
+   wiring (existing example); only one SPI pin set is active at a time.
 
 ### 3.4 Environment and baseline prerequisites
 
@@ -173,8 +174,8 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   via `Tools/build/build_project.py` / `Tools/build/build_project.bat`.
 - Host toolchain: CMake/CTest/Ninja, host C compiler, Python on PATH.
 - Hardware: connected NUCLEO-F446RE with ST-LINK/V2-1; for loopback test, a
-  jumper wire between SPI2 MISO (PB14) and MOSI (PB15); no external SPI
-  slave required for loopback.
+  jumper wire between SPI1 MISO (PA6, D12) and MOSI (PA7, D11); no external
+  SPI slave required for loopback.
 - BR-19 baseline: before editing `Platform/`, `Framework/`, or `Projects/`,
   build the unchanged branch tree in both maintained toolchains and record
   logs/checksums in P0 evidence.
@@ -207,8 +208,9 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
         `HAL_SPI` sync full-duplex `init/configure/transfer`; focused
         master-only 8-bit MSB-first full-duplex with software NSS and
         `clock_hz`; platform-private active TIM5 helper + non-blocking driver
-        primitives/non-blocking configure entry; SPI2 PB13/PB14/PB15 AF5 +
-        PB12 software CS BSP with PB14↔PB15 loopback jumper target test.
+        primitives/non-blocking configure entry; BSP exposes SPI1/SPI2 and
+        target verification uses board-default SPI1 PA6↔PA7 loopback with
+        PA5/LD2 restore (maintainer direction 2027-01-01).
   - [x] Record BR-19 unchanged baseline build result and checksums in both
         toolchains.
   - [x] Commit this plan as the first commit of the task branch (`fe44820`).
@@ -346,15 +348,15 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
 
 ### Phase P4 — Target integration test, hardware verification, documentation
 
-- **Objective:** prove the HAL on real NUCLEO-F446RE hardware through SPI2
+- **Objective:** prove the HAL on real NUCLEO-F446RE hardware through SPI1
   loopback and finish durable documentation.
-- **Entry criteria:** P3 complete; board connected; loopback jumper PB14↔PB15
+- **Entry criteria:** P3 complete; board connected; loopback jumper PA6↔PA7
   installed (or approved alternative peer); no pin/board conflicts.
 - **Work breakdown:**
   - [x] Add `Tests/Integration/NUCLEO_F446RE/test_spi.c` selected via the
         active-source workflow: initialize clock/timebase/GPIO/LED, configure
-        BSP SPI2 pins as AF5, configure software CS PB12 idle high, initialize
-        HAL SPI backend, run pre-init/invalid-config/configure/timeout checks
+        BSP SPI1 pins as AF5, initialize HAL SPI backend, run
+        pre-init/invalid-config/configure/timeout checks
         (empty/unavailable loopback/timeout behavior), then with loopback
         jumper verify known TX bytes return identically on RX (multiple
         patterns/lengths and CPOL/CPHA/mode or clock selections as approved),
@@ -366,7 +368,7 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
         loopback status.
   - [x] Flash the built integration test with `Tools/hw/target.py flash
         ... --confirm`; capture real probe/flash output, target behavior, and
-        register evidence (SPI2 CR1/CR2/SR/DR as read-only observations);
+        register evidence (SPI1 CR1/CR2/SR/DR as read-only observations);
         verify PASS LED/state; if loopback jumper is unavailable, record the
         blocker honestly and do not claim data-loopback pass.
   - [x] Update durable docs: `Documents/Architecture/05-architectural-
@@ -391,14 +393,14 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   exact HEAD, then merge with maintainer authorization.
 - **Entry criteria:** P4 complete; implementation checkboxes complete.
 - **Work breakdown:**
-  - [ ] Prefer independent reviewer; otherwise perform a separate solo
+  - [x] Prefer independent reviewer; otherwise perform a separate solo
         self-review pass and label it "solo self-review" (never independent).
         Focus: layer/dependency rules, status/timeout/partial-count semantics,
         task/ISR context, ownership/rollback, driver changes, BSP, tests,
         docs, build wrappers.
-  - [ ] Resolve or explicitly accept review findings with maintainer; rerun
+  - [x] Resolve or explicitly accept review findings with maintainer; rerun
         affected checks after fixes.
-  - [ ] Audit every acceptance criterion in section 6 with captured evidence;
+  - [x] Audit every acceptance criterion in section 6 with captured evidence;
         record `PASS`/`FAIL` and evidence pointers in this plan (before
         cleanup).
   - [ ] Promote final durable decisions/docs; delete only this task's plan
@@ -454,12 +456,24 @@ its first backend on STM32F446RE, using the M5-A platform timebase for
   `Tools/hw/target.py blink --duration-ms 3000`: 6 transitions, half-periods
   `476.5, 523.5, 538.5, 430.0, 508.0 ms`, **Blink result: PASS**;
   SPI1 `CR1 (0x40013000) = 0x0000036F` (mode 3 final config: MSTR, SPE,
-  SSM/SSI, CPOL/CPHA set; DIV128), `CR2=0x00000000`, `SR=0x00000002`.
+  SSM/SSI, CPOL/CPHA set; BR=101 DIV64), `CR2=0x00000000`, `SR=0x00000002`.
   Earlier FAIL attempts were recorded honestly while no correct PA6↔PA7
   jumper connection existed; direct GPIO continuity test showed PA7 high
   with PA6 pull-down reading 0 until wiring was corrected.
   Note: on SPI1, PA5/SCK shares LD2; LED reflects SCK/idle while SPI1 is
   active and is reconfigured to GPIO output for the final PASS/FAIL pattern.
+
+- **Review fixes `6940c5d` and final hardware rerun:** independent review
+  findings resolved (separate TX/RX dummy buffers; timeout/post-start error
+  marks instance unconfigured requiring `HAL_SPI_Configure` before reuse;
+  BSP comment/docs/nit fixes). Post-fix host CTest 20/20; style 105 files 0
+  violations; naming OK; docs 68 files/532 links clean; maintained main
+  two-run builds match: CubeIDE `7E48` hex/`1941` elf, Keil `7C70` hex/`90C9`
+  axf, 0/0. Final SPI1 target test builds: CubeIDE `3675` hex/`9A6D` elf and
+  Keil `3201` hex/`DC87` axf, 0/0; flashed `3675.hex` verify OK, reset; LD2
+  blink PASS (6 transitions, half-periods `601.5, 469.0, 500.0, 468.5,
+  492.0 ms`); SPI1 `CR1=0x0000036F` (mode 3, BR=101 DIV64), `CR2=0`,
+  `SR=0x02`.
 
 ## 5. Stage gates
 
@@ -530,7 +544,7 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
 9. Both maintained toolchains build 0 errors with accepted warning baseline;
    two independent clean builds produce `CHECKSUM MATCH (content)` in both
    `Output/checksum-compare.txt` files.
-10. Real NUCLEO-F446RE SPI2 test with loopback jumper captures register/
+10. Real NUCLEO-F446RE SPI1 test with loopback jumper captures register/
     timeout evidence and exact TX/RX loopback bytes with PASS indication; if
     the jumper/hardware is unavailable, the blocker is recorded and loopback
     is not claimed.
@@ -561,10 +575,10 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
   --toolchain all --runs 2` before edits (baseline) and after P3/P4 changes;
   capture artifact names, `checksum-compare.txt` content, build logs, and
   D-015 checksum trailers.
-- Hardware: loopback jumper PB14-MISO to PB15-MOSI; `python
+- Hardware: loopback jumper PA6-MISO (D12) to PA7-MOSI (D11); `python
   Tools/hw/target.py flash <hex/elf> --confirm`; capture flash verify output,
   target test LD2 PASS/FAIL observation, and optionally read-only register
-  values (SPI2 CR1/CR2/SR/DR without disturbing the transfer). If jumper is
+  values (SPI1 CR1/CR2/SR/DR without disturbing the transfer). If jumper is
   absent, record blocked and do not claim loopback pass.
 - CI: push task branch only when authorized; capture GitHub Actions run
   ID/URL, commit SHA, jobs and conclusions on exact final branch HEAD; record
@@ -589,8 +603,9 @@ Task start -> Research -> Planning -> Implement -> Review -> Audit
   per-frame write/read exchange and always draining RX even when `rx == NULL`.
 - **Clock/divider approximation:** portable `clock_hz` maps to discrete
   dividers; document conservative floor selection and host-test boundary cases.
-- **Hardware pin conflicts:** SPI1 PA5 shares LD2; target test uses SPI2 and
-  BSP documents SPI1 sharing; do not drive conflicting outputs.
+- **Hardware pin conflicts:** SPI1 PA5 shares LD2; target test uses SPI1,
+  restores PA5 to GPIO output for PASS/FAIL, and only one SPI pin set is
+  active at a time.
 - **Timebase dependency:** finite HAL timeouts require initialized TIM5
   provider; target test/lifecycle order must initialize timebase before timed
   SPI calls; if not active, operations return documented error rather than
@@ -646,7 +661,62 @@ affected docs.
 
 ## 10. Audit record
 
-- **Audit status:** PENDING
-- **Reviewer:** not yet assigned
-- **Findings:** none recorded yet
-- **Acceptance criteria evidence:** to be filled in P5
+- **Audit status:** PASS
+- **Reviewer:** independent reviewer agent `a4962dea9a5b01524`, fresh context,
+  reviewed `master..feature/m5c-spi` at HEAD `0e5c0d2`; verdict CHANGES
+  REQUIRED with 3 important findings and 5 nits; author is not the reviewer.
+- **Findings and disposition (all fixed in `6940c5d`):**
+  1. **Important — shared TX/RX dummy in backend:** replaced with separate
+     `tx_dummy`/`rx_dummy` buffers defensively. Note the cited combination
+     `tx_data == NULL && rx_data == NULL` for non-zero length is already
+     rejected by both contract and backend with `FW_STATUS_INVALID_PARAM`;
+     added direct backend rejection test in `test_stm32f4_hal_spi`.
+  2. **Important — timeout/post-start error left frame in flight:** backend
+     now marks the instance unconfigured on any timeout or error once frame
+     exchange begins; HAL and D-046 document that the caller must reconfigure
+     with `HAL_SPI_Configure` before reuse. Added host tests for reuse
+     rejection and reconfigure recovery after timeout and after overrun.
+  3. **Important — stale BSP comment said target tests use SPI2:** updated to
+     describe SPI1 board-default target test and PA5/LD2 restore; D-046
+     documentation claim now matches.
+  4. **Nits —** removed configure "time source fails" retval from
+     `hal_spi.h`; removed SPI from README examples-only list; changed
+     `SPI_GetFlagStatus` wording from Blocking to non-blocking; added CR-05
+     comment to test blink helper; corrected stale SPI2/SPI1 plan references
+     and CR1 divider note (BR=101 is DIV64).
+- **Post-fix local verification:** host CTest 20/20; `check_c_style.py` 105
+  files 0 violations; naming 14 OK; `check_docs.py` 68 files/532 links clean;
+  Python tool tests all pass (recorded in pre-merge gate); CubeIDE/Keil
+  two-run builds 0/0 with `CHECKSUM MATCH (content)` (`7E48` hex/`1941` elf;
+  `7C70` hex/`90C9` axf); SPI1 target test final rebuilds 0/0 and hardware
+  loopback/PASS pattern re-verified on the final code (`3675.hex`, blink PASS
+  601.5/469.0/500.0/468.5/492.0 ms; `CR1=0x36F`, `CR2=0`, `SR=0x02`).
+- **Acceptance criteria evidence (section 6):**
+  1. Framework-only SPI contract, Common includes, dispatch validation:
+     P1 `ba2d37c`; `test_hal_spi`/`test_hal_spi_contract` in host 20/20.
+  2. Task/ISR/blocking/abort-docs: `hal_spi.h` ops/dispatch docs, D-046,
+     backend abort tests and busy-serialization tests.
+  3. `timeout_ms` 0/forever/finite wrap-safe and inactive timebase: backend
+     stub tests (0/partial/BSY/finite/forever/inactive) and target
+     `test_spi.c` timeout_ms=0 check.
+  4. Full-duplex semantics/partial counts/OVR/BSY: unit/contract/platform
+     tests; hardware mode0/mode3/loopback; D-031 BSY wait in backend/tests.
+  5. Backend validation/serialization/rollback/clock mapping: P3 `c2f9625` +
+     `6940c5d` host tests; final hardware CR1/CR2/SR evidence.
+  6. Driver primitives/behavior preservation/docs: P2 `3c93bdf`; driver
+     validation tests; SPI_Init refactor checked; coexists with TIM5/UART.
+  7. BSP SPI1/SPI2 pin maps, PA5/LD2 sharing, no register access: P3 +
+     comment fix `6940c5d`; target test PA5 restore.
+  8. Host CTest/style/naming/docs/Python/layer checks: all listed above and
+     pre-merge gate.
+  9. Both toolchains 0/0 and two-run checksum match: P3 and post-fix builds.
+  10. Real NUCLEO-F446RE SPI1 loopback register/timeout/PASS evidence:
+      hardware evidence `3675.hex`/`7841.hex`, PA6↔PA7 jumper verified,
+      blink PASS, CR1/CR2/SR captured.
+  11. Review/audit/cleanup/pre-merge/merge/tags: review and audit PASS
+      recorded; cleanup commit, local + remote CI on exact cleanup HEAD, and
+      authorized merge/tag result recorded in merge commit/final report since
+      this plan is deleted in the cleanup commit before the pre-merge gate.
+- **Open/blocking items:** none for implementation; plan cleanup, BR-20/TL-08
+  exact-HEAD local + remote verification, and maintainer-approved merge/tag
+  creation remain.

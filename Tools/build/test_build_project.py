@@ -163,6 +163,303 @@ class DiscoveryTests(unittest.TestCase):
             self.assertIn("Projects/MISSING", str(caught.exception))
 
 
+class ToolDiscoveryTests(unittest.TestCase):
+    def _exe(self, root: Path, relative: str) -> Path:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+        return path
+
+    def test_cubeide_exe_override_is_used_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = self._exe(root, "tools/stm32cubeidec.exe")
+            self.assertEqual(
+                builder.find_cubeide_exe(
+                    {"EF_CUBEIDE_EXE": str(exe)},
+                    which=lambda name: None,
+                    roots=[],
+                ),
+                exe,
+            )
+            with self.assertRaises(ValueError) as caught:
+                builder.find_cubeide_exe(
+                    {"EF_CUBEIDE_EXE": str(root / "missing.exe")},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            self.assertIn("EF_CUBEIDE_EXE", str(caught.exception))
+
+    def test_cubeide_home_override_is_used_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            install = root / "install"
+            exe = self._exe(
+                install, "STM32CubeIDE/stm32cubeidec.exe"
+            )
+            self.assertEqual(
+                builder.find_cubeide_exe(
+                    {"EF_CUBEIDE_HOME": str(install)},
+                    which=lambda name: None,
+                    roots=[],
+                ),
+                exe,
+            )
+            with self.assertRaises(ValueError) as caught:
+                builder.find_cubeide_exe(
+                    {"EF_CUBEIDE_HOME": str(root / "missing")},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            self.assertIn("EF_CUBEIDE_HOME", str(caught.exception))
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaises(ValueError) as caught:
+                builder.find_cubeide_exe(
+                    {"EF_CUBEIDE_HOME": str(empty)},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            message = str(caught.exception)
+            self.assertIn("EF_CUBEIDE_HOME", message)
+            self.assertIn("stm32cubeidec", message)
+
+    def test_cubeide_path_lookup_uses_which(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = self._exe(Path(tmp), "bin/stm32cubeidec.exe")
+            self.assertEqual(
+                builder.find_cubeide_exe(
+                    {},
+                    which=lambda name: (
+                        str(exe) if name == "stm32cubeidec" else None
+                    ),
+                    roots=[],
+                ),
+                exe,
+            )
+
+    def test_cubeide_auto_discovers_newest_windows_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "ST"
+            self._exe(
+                base,
+                "STM32CubeIDE_2.9.0/STM32CubeIDE/stm32cubeidec.exe",
+            )
+            newest = self._exe(
+                base,
+                "STM32CubeIDE_2.10.0/STM32CubeIDE/stm32cubeidec.exe",
+            )
+            self.assertEqual(
+                builder.find_cubeide_exe(
+                    {},
+                    platform_name="win32",
+                    home=root / "home",
+                    which=lambda name: None,
+                    roots=[base],
+                ),
+                newest,
+            )
+
+    def test_cubeide_auto_discovers_newest_posix_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "st"
+            self._exe(base, "stm32cubeide_1.9.0/stm32cubeide")
+            newest = self._exe(base, "stm32cubeide_1.16.0/stm32cubeide")
+            self.assertEqual(
+                builder.find_cubeide_exe(
+                    {},
+                    platform_name="linux",
+                    home=root / "home",
+                    which=lambda name: None,
+                    roots=[base],
+                ),
+                newest,
+            )
+
+    def test_cubeide_missing_error_mentions_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaises(ValueError) as caught:
+                builder.find_cubeide_exe(
+                    {},
+                    platform_name="win32",
+                    home=root / "home",
+                    which=lambda name: None,
+                    roots=[empty],
+                )
+            message = str(caught.exception)
+            for token in ("EF_CUBEIDE_EXE", "EF_CUBEIDE_HOME", "PATH"):
+                self.assertIn(token, message)
+
+    def test_cubeide_standard_patterns_cover_platform_roots(self) -> None:
+        windows = [
+            pattern.replace("\\", "/")
+            for pattern in builder.cubeide_candidate_patterns(
+                env={
+                    "ProgramFiles": "D:/PF",
+                    "ProgramFiles(x86)": "D:/PF86",
+                },
+                platform_name="win32",
+                home=Path("D:/home"),
+            )
+        ]
+        self.assertIn(
+            "C:/ST/STM32CubeIDE_*/STM32CubeIDE/stm32cubeidec.exe",
+            windows,
+        )
+        self.assertIn(
+            "D:/PF/STMicroelectronics/STM32Cube/STM32CubeIDE_*/"
+            "STM32CubeIDE/stm32cubeidec.exe",
+            windows,
+        )
+        self.assertIn(
+            "D:/home/ST/STM32CubeIDE_*/STM32CubeIDE/stm32cubeidec.exe",
+            windows,
+        )
+        linux = [
+            pattern.replace("\\", "/")
+            for pattern in builder.cubeide_candidate_patterns(
+                env={"ProgramFiles": "D:/PF"},
+                platform_name="linux",
+                home=Path("/home/u"),
+            )
+        ]
+        self.assertIn("/opt/st/stm32cubeide_*/stm32cubeide", linux)
+        self.assertIn("/opt/ST/stm32cubeide_*/stm32cubeide", linux)
+        self.assertIn("/home/u/ST/stm32cubeide_*/stm32cubeide", linux)
+        macos = [
+            pattern.replace("\\", "/")
+            for pattern in builder.cubeide_candidate_patterns(
+                env={}, platform_name="darwin", home=Path("/Users/u")
+            )
+        ]
+        self.assertIn(
+            "/Applications/STM32CubeIDE.app/Contents/MacOS/stm32cubeidec",
+            macos,
+        )
+        self.assertIn(
+            "/Users/u/Applications/STM32CubeIDE.app/Contents/MacOS/stm32cubeidec",
+            macos,
+        )
+
+    def test_uv4_env_override_and_home_are_used_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = self._exe(root, "Keil_v5/UV4/UV4.exe")
+            self.assertEqual(
+                builder.find_uv4_exe(
+                    {"EF_UV4_EXE": str(exe)},
+                    which=lambda name: None,
+                    roots=[],
+                ),
+                exe,
+            )
+            with self.assertRaises(ValueError) as caught:
+                builder.find_uv4_exe(
+                    {"EF_UV4_EXE": str(root / "missing.exe")},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            self.assertIn("EF_UV4_EXE", str(caught.exception))
+            install = root / "Keil_v5"
+            self.assertEqual(
+                builder.find_uv4_exe(
+                    {"EF_KEIL_HOME": str(install)},
+                    which=lambda name: None,
+                    roots=[],
+                ),
+                exe,
+            )
+            with self.assertRaises(ValueError) as caught:
+                builder.find_uv4_exe(
+                    {"EF_KEIL_HOME": str(root / "missing")},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            self.assertIn("EF_KEIL_HOME", str(caught.exception))
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaises(ValueError) as caught:
+                builder.find_uv4_exe(
+                    {"EF_KEIL_HOME": str(empty)},
+                    which=lambda name: None,
+                    roots=[],
+                )
+            self.assertIn("EF_KEIL_HOME", str(caught.exception))
+
+    def test_uv4_path_lookup_uses_which(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = self._exe(Path(tmp), "bin/UV4.exe")
+            self.assertEqual(
+                builder.find_uv4_exe(
+                    {},
+                    which=lambda name: str(exe) if name == "UV4" else None,
+                    roots=[],
+                ),
+                exe,
+            )
+
+    def test_uv4_auto_discovers_newest_keil_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "drives"
+            self._exe(base, "Keil_v5/UV4/UV4.exe")
+            newest = self._exe(base, "Keil_v10/UV4/UV4.exe")
+            self.assertEqual(
+                builder.find_uv4_exe(
+                    {},
+                    platform_name="win32",
+                    home=root / "home",
+                    which=lambda name: None,
+                    roots=[base],
+                ),
+                newest,
+            )
+
+    def test_uv4_missing_error_mentions_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaises(ValueError) as caught:
+                builder.find_uv4_exe(
+                    {},
+                    platform_name="win32",
+                    home=root / "home",
+                    which=lambda name: None,
+                    roots=[empty],
+                )
+            message = str(caught.exception)
+            for token in ("EF_UV4_EXE", "EF_KEIL_HOME", "PATH"):
+                self.assertIn(token, message)
+
+    def test_uv4_standard_patterns_cover_platform_roots(self) -> None:
+        windows = [
+            pattern.replace("\\", "/")
+            for pattern in builder.keil_candidate_patterns(
+                env={"ProgramFiles": "D:/PF"},
+                platform_name="win32",
+                home=Path("D:/home"),
+            )
+        ]
+        self.assertIn("C:/Keil_v*/UV4/UV4.exe", windows)
+        self.assertIn("D:/PF/Keil_v*/UV4/UV4.exe", windows)
+        self.assertIn("D:/home/Keil_v*/UV4/UV4.exe", windows)
+        posix = [
+            pattern.replace("\\", "/")
+            for pattern in builder.keil_candidate_patterns(
+                env={"ProgramFiles": "D:/PF"},
+                platform_name="linux",
+                home=Path("/home/u"),
+            )
+        ]
+        self.assertIn("/home/u/Keil_v*/UV4/UV4.exe", posix)
+
+
 class CommandTests(unittest.TestCase):
     def test_cubeide_command_imports_only_when_workspace_lacks_project(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

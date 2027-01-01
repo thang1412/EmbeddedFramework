@@ -204,17 +204,48 @@ second run must report `CHECKSUM MATCH (content)` in
 and human users, including arbitrary project/workspace/config parameters, are
 in [Tools/build/README.md](Tools/build/README.md).
 
+Preferred one-command flow (discovers product, configuration, target,
+workspace, and tool paths from the checkout and environment):
+
+```bat
+Tools\build\build_project.bat --product NUCLEO_F446RE --toolchain all --runs 2
+```
+
+Tool paths are never hardcoded to one workstation. Override a non-standard
+install with environment variables (do not commit machine-specific paths):
+- `EF_CUBEIDE_EXE` = full path to `stm32cubeidec.exe` (or `stm32cubeidec`);
+  `EF_CUBEIDE_HOME` = CubeIDE installation directory; `EF_CUBEIDE_WORKSPACE` =
+  writable Eclipse workspace directory. Without overrides,
+  `build_project.py` uses `stm32cubeidec` on `PATH`, then standard CubeIDE
+  install locations (Windows `C:\ST`, `Program Files` STMicroelectronics
+  STM32Cube roots, `%USERPROFILE%\ST`; Linux/macOS `/opt/st`, `/opt/ST`,
+  `~/ST`, macOS app bundle), newest natural version.
+- `EF_UV4_EXE` = full path to `UV4.exe`; `EF_KEIL_HOME` = Keil installation
+  directory containing `UV4/UV4.exe`. Without overrides, `build_project.py`
+  uses `UV4` on `PATH`, then standard Keil install locations (`C:\Keil_v*`,
+  `Program Files` `Keil_v*`, `%USERPROFILE%\Keil_v*`), newest natural version.
+- `EF_KEIL_TARGET` = Keil target name when a project has several.
+- `EF_STM32_PROGRAMMER_CLI` / `EF_STM32_PROGRAMMER_PATH` = STM32CubeProgrammer
+  CLI executable or install directory for the target tool below;
+  `--programmer-cli` overrides both. No machine-specific path is required.
+
+`build_project.py --dry-run` prints the resolved executables and commands
+without building. `EF_CUBEIDE_EXE`/`EF_UV4_EXE` set to a missing file fail with
+an error naming the variable.
+
 For any project under `Projects/<PRODUCT>/`, discover the parameters from the
 project files instead of copying the NUCLEO example blindly:
 - `<PROJECT_DIR>` = `Projects/<PRODUCT>/CubeIDE`; `<PROJECT_NAME>` = `<name>` in
   `.project`; `<CONFIG>` = the single `<configuration name="...">` read from
   `.cproject` (do not record or assume a profile label); `<WORKSPACE>` = any
-  writable workspace directory.
+  writable workspace directory (or use `build_project.py` /
+  `EF_CUBEIDE_WORKSPACE`).
 - CubeIDE generic clean build:
   `stm32cubeidec.exe -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -cleanBuild "<PROJECT_NAME>/<CONFIG>"`.
   For a new/empty workspace add `-import "<PROJECT_DIR>"` using a native Windows
-  path from cmd/PowerShell (or import once in the GUI); `-import D:/...` from
-  Git Bash fails. There is one build configuration: `Debug/` is the toolchain
+  path from cmd/PowerShell (or import once in the GUI, or let
+  `build_project.py` import it on first build); `-import D:/...` from Git Bash
+  fails. There is one build configuration: `Debug/` is the toolchain
   intermediate/flash-load directory; `Output/` is the versioned distribution
   directory; no build-profile label is recorded in artifacts or metadata.
 - Keil generic clean rebuild from `<KEIL_DIR>` in a Windows working directory:
@@ -230,63 +261,64 @@ project files instead of copying the NUCLEO example blindly:
   [Tools/build/README.md](Tools/build/README.md) for the complete Git Bash,
   cmd.exe, PowerShell, and IDE-GUI matrix and troubleshooting.
 
-On the current Windows workstation:
-- CubeIDE build executable:
-  `C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe`;
-  pre-imported workspace:
-  `C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1`.
-- Keil MDK executable: `C:\Keil_v5\UV4\UV4.exe`.
+Optional workstation examples (not required; use overrides or auto-discovery):
+- CubeIDE build executable: `<CUBEIDE_EXE>` (for example
+  `C:\ST\STM32CubeIDE_<VERSION>\STM32CubeIDE\stm32cubeidec.exe`);
+  workspace: `<WORKSPACE>` (for example `%TEMP%\ef_cubeide_ws_NUCLEO_F446RE`).
+- Keil MDK executable: `<UV4_EXE>` (for example `C:\Keil_v<VERSION>\UV4\UV4.exe`
+  or `<KEIL_HOME>\UV4\UV4.exe`).
 - `Build_STM32F446RE.bat` runs automatically as the post-build step.
 - `<CONFIG>` in the CubeIDE commands is the single `<configuration name="...">`
   read from `.cproject`; do not record a profile label in documentation or
   metadata.
 
-CubeIDE clean build — Git Bash:
+CubeIDE clean build — Git Bash (generic placeholders):
 
 ```sh
-"/c/ST/STM32CubeIDE_2.1.1/STM32CubeIDE/stm32cubeidec.exe" -nosplash \
+"<CUBEIDE_EXE>" -nosplash \
   -application org.eclipse.cdt.managedbuilder.core.headlessbuild \
-  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" \
+  -data "<WORKSPACE>" \
   -cleanBuild "NUCLEO_F446RE/<CONFIG>"
 ```
 
 CubeIDE clean build — cmd.exe (one line):
 
 ```bat
-"C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_m1" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
+"<CUBEIDE_EXE>" -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data "<WORKSPACE>" -cleanBuild "NUCLEO_F446RE/<CONFIG>"
 ```
 
 CubeIDE clean build — PowerShell:
 
 ```powershell
-& "C:\ST\STM32CubeIDE_2.1.1\STM32CubeIDE\stm32cubeidec.exe" -nosplash `
+& "<CUBEIDE_EXE>" -nosplash `
   -application org.eclipse.cdt.managedbuilder.core.headlessbuild `
-  -data "C:/Users/Welcome/AppData/Local/Temp/ef_cubeide_ws_m1" `
+  -data "<WORKSPACE>" `
   -cleanBuild "NUCLEO_F446RE/<CONFIG>"
 ```
 
-- The workspace must already contain the imported `NUCLEO_F446RE` project. If
-  it is missing, import `Projects/NUCLEO_F446RE/CubeIDE` once in CubeIDE GUI
-  or a native Windows shell; do not pass `-import D:/...` from Git Bash
-  (Eclipse parses `D:` as a URI scheme and aborts with rc 13).
+- The workspace must already contain the imported `NUCLEO_F446RE` project
+  unless `build_project.py` imports it on first use. To import manually, use
+  `-import "<PROJECT_DIR>"` once in CubeIDE GUI or a native Windows shell; do
+  not pass `-import D:/...` from Git Bash (Eclipse parses `D:` as a URI scheme
+  and aborts with rc 13).
 - Do not run headless while the project is open in the CubeIDE GUI.
 - Bound the run with a timeout; a failed headless build can linger after
   `Saving workspace`. Stop only the process you started.
 - From Git Bash calling `cmd.exe`, use `//c` (not `/c`) to avoid MSYS path
   conversion; put commands with spaces/quotes in a `.bat`.
 
-Keil clean rebuild — cmd.exe:
+Keil clean rebuild — cmd.exe (generic placeholders):
 
 ```bat
-cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil
-"C:\Keil_v5\UV4\UV4.exe" -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
+cd /d "<KEIL_DIR>"
+"<UV4_EXE>" -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
 ```
 
 Keil clean rebuild — Git Bash (bridge through `cmd.exe //c`; paths have no
 spaces in this form):
 
 ```sh
-cmd.exe //c 'cd /d D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil && C:\Keil_v5\UV4\UV4.exe -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log'
+cmd.exe //c 'cd /d <KEIL_DIR> && <UV4_EXE> -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log'
 ```
 
 For paths with spaces, write a temporary `.bat` with the two lines above and
@@ -295,8 +327,8 @@ run `cmd.exe //c '<path-to-bat>'`.
 Keil clean rebuild — PowerShell:
 
 ```powershell
-Set-Location 'D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil'
-& 'C:\Keil_v5\UV4\UV4.exe' -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
+Set-Location '<KEIL_DIR>'
+& '<UV4_EXE>' -r NUCLEO_F446RE.uvprojx -t NUCLEO_F446RE -j0 -o build.log
 ```
 
 - Do not invoke `UV4.exe` directly from Git Bash: MSYS path conversion and
@@ -311,6 +343,35 @@ Set-Location 'D:\UserData\Project\EmbeddedFramework\Projects\NUCLEO_F446RE\Keil'
   `Projects/NUCLEO_F446RE/Keil/Output/checksum-compare.txt`. For NUCLEO_F446RE,
   Keil accepts `-t NUCLEO_F446RE`; fresh workspace import with a native Windows
   `-import` path is verified.
+
+### Probe, flash, and observe target hardware
+
+Use the reusable tool [Tools/hw/target.py](Tools/hw/target.py) (Windows wrapper
+`Tools/hw/target.bat`; see [Tools/hw/README.md](Tools/hw/README.md)) instead of
+ad-hoc `STM32_Programmer_CLI` commands:
+
+```sh
+python Tools/hw/target.py info --dry-run
+python Tools/hw/target.py --programmer-cli "<PATH_TO_STM32_Programmer_CLI>" info
+python Tools/hw/target.py flash "<FIRMWARE>.hex" --dry-run
+python Tools/hw/target.py flash "<FIRMWARE>.hex" --confirm
+python Tools/hw/target.py read32 0x40020014
+python Tools/hw/target.py regs
+python Tools/hw/target.py blink
+```
+
+- Programmer discovery: `--programmer-cli`, `EF_STM32_PROGRAMMER_CLI`,
+  `EF_STM32_PROGRAMMER_PATH`, `STM32_Programmer_CLI` on `PATH`,
+  `EF_CUBEIDE_EXE` bundled plugins, or standard standalone/CubeIDE installs;
+  no machine-specific path is required.
+- Reads (`info`, `read32`, `regs`, `blink`) use SWD HOTPLUG only and never
+  halt/reset the target. `flash` overwrites target flash only for an explicit
+  `.hex`/`.bin`/`.elf` file, requires `--address` for `.bin`, needs `--confirm`
+  when non-interactive (or typing `yes` interactively), supports `--dry-run`,
+  and never uses `--erase-all`, option-byte, RDP/unlock, or mass-erase
+  operations. It stops on probe/target failure or non-zero exit; never report
+  hardware success without running the command on a connected board and
+  capturing its actual output.
 
 Never fabricate a tool result. If a toolchain is missing, report that and
 either install it with permission or leave the phase blocked.

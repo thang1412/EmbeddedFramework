@@ -1,7 +1,9 @@
 # Tools
 
 Host-side utilities for EmbeddedFramework. Python tools use the repository-level
-`pyproject.toml` and `uv.lock`; they do not run on target hardware.
+`pyproject.toml` and `uv.lock`; they run on the development machine. The
+`hw/` target tool talks to an STM32 probe over SWD to probe, flash, read, and
+observe a board; the other scripts are pure host tooling.
 
 ## Documentation check
 
@@ -92,6 +94,33 @@ SPI, I2C, and CAN decoders are skeletons for future implementation.
 
 See [build/README.md](build/README.md) for the per-MCU `Build_<MCU>.bat`
 entry point, `Tools/build` child scripts, model-versioned artifact naming, the
-`Debug/` intermediate + versioned `Output/` layout, and the verified local CubeIDE/Keil build commands
-for agents. These scripts are local build tooling; the formal reproducibility
-gate remains an M10 decision.
+`Debug/` intermediate + versioned `Output/` layout, and the local CubeIDE/Keil
+build commands for agents. `Tools/build/build_project.py` discovers project
+configuration and tool paths flexibly (overrides `EF_CUBEIDE_EXE`,
+`EF_CUBEIDE_HOME`, `EF_CUBEIDE_WORKSPACE`, `EF_UV4_EXE`, `EF_KEIL_HOME`,
+`EF_KEIL_TARGET`, `PATH`, and standard install locations). These scripts are
+local build tooling; the formal reproducibility gate remains an M10 decision.
+
+## Target hardware tool (probe, flash, observe)
+
+[target.py](hw/target.py) (Windows wrapper `Tools/hw/target.bat`) wraps
+STM32CubeProgrammer CLI for reusable target operations: `info`, `flash`,
+`read32`, `regs`, and `blink`. It discovers the programmer executable through
+`--programmer-cli`, `EF_STM32_PROGRAMMER_CLI`, `EF_STM32_PROGRAMMER_PATH`,
+`PATH`, `EF_CUBEIDE_EXE` plugins, and standard install locations, so no
+machine-specific path is required.
+
+Typical workflow: build with `Tools/build/build_project.bat`, preview a flash
+with `target.py flash <image> --dry-run`, then flash with `--confirm` (or
+interactive `yes`), verify with `info`/`read32`/`regs` over non-intrusive SWD
+HOTPLUG, and observe a blink pattern with `blink`. Reads never halt or reset
+the target; option-byte writes, RDP/unlock, mass erase, `--erase-all`, and
+register/memory writes are intentionally not implemented. See
+[hw/README.md](hw/README.md) for discovery precedence, safety rules, exit
+codes, examples, and limitations.
+
+Tests (no hardware access):
+
+```sh
+python -m unittest discover -s Tools/hw -p "test_*.py"
+```

@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan | Status | Scope |
 | ---- | ------ | ----- |
-| `261230_platform-timebase` | Active | M5-A platform timebase foundation and roadmap/architecture alignment (prerequisite branch) |
+| _none_ | — | No active plan; the next task creates a dated plan directory. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

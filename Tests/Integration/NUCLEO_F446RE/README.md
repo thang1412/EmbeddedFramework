@@ -5,7 +5,7 @@ devices.
 
 ## 1. Purpose
 
-This directory contains four integration tests selected through the active
+This directory contains five integration tests selected through the active
 application target in each maintained wrapper:
 
 - `test_baseline.c` verifies the shared platform tree builds from one source
@@ -19,6 +19,9 @@ application target in each maintained wrapper:
 - `test_uart.c` verifies the portable UART HAL, STM32F4 UART backend, BSP
   USART2 VCP pins, TIM5-based `timeout_ms` behavior, and host echo exchange
   over the ST-LINK Virtual COM Port.
+- `test_spi.c` verifies the portable SPI HAL, STM32F4 SPI backend, BSP SPI2
+  pins, TIM5-based `timeout_ms` behavior, and mode-0/mode-3 full-duplex
+  loopback through an external PB14 (MISO) to PB15 (MOSI) jumper.
 
 Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
 Any other `.c` file in this directory that does not define `main()` is a
@@ -148,6 +151,48 @@ Procedure:
    - FAIL: 100 ms on / 100 ms off (self-check, timeout, handshake, payload, or
      echo failed; no host start byte within 15 s also selects FAIL).
 
+### SPI integration test (`test_spi.c`)
+
+The test uses SPI2 on the NUCLEO-F446RE ST morpho/Arduino-adjacent pins: PB13
+(SCK), PB14 (MISO), PB15 (MOSI) configured as AF5, plus PB12 as a software
+GPIO chip-select driven low around each transfer and idle high otherwise. The
+HAL never toggles CS. There is no on-board SPI peer, so **install a jumper wire
+between PB14 (MISO) and PB15 (MOSI)** before running the loopback checks.
+
+The test initializes the platform clock, SysTick, and TIM5/OS Time timebase,
+binds LD2 and the SPI2 GPIO pins through the GPIO HAL/BSP, binds the STM32F4
+SPI backend, and checks:
+
+- configure/transfer before init return `ERROR` with output unchanged;
+- init succeeds, active re-init returns `BUSY`, invalid configuration is
+  rejected, and 1 MHz mode 0 (CPOL low, CPHA first) configures successfully;
+- a nonblocking `timeout_ms=0` 8-byte transfer returns `TIMEOUT` with a partial
+  count smaller than the requested length (the SPI state is then reconfigured);
+- with the PB14↔PB15 jumper, mode-0 loopback returns the exact single-byte
+  `0xA5` and 8-byte pattern `00 FF 55 AA 01 80 7E C3`, NULL TX clocks dummy
+  `0xFF` bytes, and NULL RX completes while discarding bytes;
+- reconfiguration to mode 3 (CPOL high, CPHA second edge, 2 MHz) passes the
+  exact 4-byte loopback pattern `12 34 56 78`;
+- LD2 PASS/FAIL result pattern.
+
+Procedure:
+
+1. Connect a jumper between PB14 and PB15 on the NUCLEO-F446RE board (common
+   ground is already on-board); do not connect external high voltage.
+2. Flash `test_spi` firmware (for example
+   `Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_*.hex` via
+   CubeIDE, Keil, or `python Tools/hw/target.py flash <hex> --confirm`).
+3. Reset the board and observe LD2:
+   - PASS: 500 ms on / 500 ms off (all self-checks and loopback patterns
+     succeeded).
+   - FAIL: 100 ms on / 100 ms off (self-check, timeout, or loopback data
+     failed; verify the PB14↔PB15 jumper and wiring before treating it as a
+     firmware failure).
+4. Optional read-only evidence via SWD: `python Tools/hw/target.py blink`
+   classifies the LD2 pattern; SPI2 registers at `0x40003800` (CR1),
+   `0x40003804` (CR2), `0x40003808` (SR) can be read without issuing a halt
+   or write. If the jumper is absent, do not claim data-loopback pass.
+
 ## 2. Prerequisites
 
 - NUCLEO-F446RE board and its on-board ST-LINK. Record the board revision.
@@ -157,6 +202,8 @@ Procedure:
   only: PA9 (USART1_TX) to adapter RX, PA10 (USART1_RX) to adapter TX, common
   GND. The `test_uart.c` test uses the on-board ST-LINK VCP (USART2 PA2/PA3)
   and needs no adapter or external wiring.
+- Jumper wire between PB14 (SPI2_MISO) and PB15 (SPI2_MOSI) for `test_spi.c`
+  loopback data verification.
 - Bench wiring limited to the LED, user button, and optional USART. Do not
   connect external high voltage or motor hardware for this test.
 
@@ -186,9 +233,10 @@ following:
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
 - Exactly one selected application target is compiled: `test_baseline.c`,
-  `test_gpio.c`, `test_timebase.c`, or `test_uart.c` (plus any helper `.c`
-  files in this directory that do not define `main()`), the product
-  `Src/main.c` composition root, or one example when running an example check.
+  `test_gpio.c`, `test_timebase.c`, `test_uart.c`, or `test_spi.c` (plus any
+  helper `.c` files in this directory that do not define `main()`), the
+  product `Src/main.c` composition root, or one example when running an
+  example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -218,9 +266,10 @@ driver; framework code may not.
 
 The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
 the GPIO integration test procedure in section 1, for `test_timebase.c`
-follow the timebase integration test procedure in section 1, and for
-`test_uart.c` follow the UART integration test procedure in section 1 with the
-host serial peer attached.
+follow the timebase integration test procedure in section 1, for `test_uart.c`
+follow the UART integration test procedure in section 1 with the host serial
+peer attached, and for `test_spi.c` follow the SPI integration test procedure
+in section 1 with the PB14↔PB15 loopback jumper installed.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash
@@ -370,8 +419,9 @@ Notes:
 - Integration test sources:
   `Tests/Integration/NUCLEO_F446RE/test_baseline.c`,
   `Tests/Integration/NUCLEO_F446RE/test_gpio.c`,
-  `Tests/Integration/NUCLEO_F446RE/test_timebase.c`, and
-  `Tests/Integration/NUCLEO_F446RE/test_uart.c`. A test is any flat `.c`
+  `Tests/Integration/NUCLEO_F446RE/test_timebase.c`,
+  `Tests/Integration/NUCLEO_F446RE/test_uart.c`, and
+  `Tests/Integration/NUCLEO_F446RE/test_spi.c`. A test is any flat `.c`
   file in this directory that defines `main()`.
 - Any other `.c` file in `Tests/Integration/NUCLEO_F446RE/` without `main()`
   is a helper: it is compiled with whichever test is active and must not
@@ -387,8 +437,9 @@ Notes:
   files (the current target is marked `(active)`), then
   `python Tools/build/select_active_source.py test_gpio`,
   `python Tools/build/select_active_source.py test_baseline`,
-  `python Tools/build/select_active_source.py test_timebase`, or
-  `python Tools/build/select_active_source.py test_uart`.
+  `python Tools/build/select_active_source.py test_timebase`,
+  `python Tools/build/select_active_source.py test_uart`, or
+  `python Tools/build/select_active_source.py test_spi`.
   The tool updates both CubeIDE and Keil together, includes the selected test
   plus helper `.c` files, and excludes the product source and the other tests;
   when the test run is over, restore the default with

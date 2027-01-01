@@ -208,8 +208,8 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, approval, baseline | Branch/plan committed; baseline recorded | In progress |
-| P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | Planned |
+| P0 | Task setup, research, approval, baseline | Branch/plan committed; baseline recorded | Done |
+| P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | In progress |
 | P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | Planned |
 | P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | Planned |
 | P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | Planned |
@@ -226,18 +226,32 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   - [x] Read rules, standards, architecture/decisions, existing I2C driver,
         examples, and UM1724 pin/pull-up references.
   - [x] Record maintainer decisions (section 3.3).
-  - [ ] Create this plan and update `plans/README.md`; commit plan first.
-  - [ ] Run baseline two-run clean builds for NUCLEO_F446RE in CubeIDE and
+  - [x] Create this plan and update `plans/README.md`; commit plan first.
+  - [x] Run baseline two-run clean builds for NUCLEO_F446RE in CubeIDE and
         Keil on the unchanged tree; record logs and checksums.
 - **Deliverables:** Task branch; first plan commit; baseline evidence.
-- **Evidence/verification:** Plan commit hash; `Tools\build\build_project.bat
-  --product NUCLEO_F446RE --toolchain all --runs 2` output; `Output/` manifests
-  and checksums.
+- **Evidence/verification:**
+  - Plan commit: `5407f21` (`docs(plans): start M5-D I2C HAL task plan`);
+    `check_docs.py`: 68 Markdown files, 540 relative links, 0 broken,
+    0 plan-policy violations.
+  - Baseline command:
+    `EF_CUBEIDE_WORKSPACE='C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_NUCLEO_F446RE_270101'`
+    then `cmd.exe //c "Tools\build\build_project.bat --product NUCLEO_F446RE
+    --toolchain all --runs 2"` on unchanged tree `5407f21` -> exit 0.
+  - CubeIDE runs 1/2 and 2/2: `0 errors, 0 warnings` and `CHECKSUM MATCH
+    (content)`; Keil runs 1/2 and 2/2: `0 Error(s), 0 Warning(s)` and
+    `CHECKSUM MATCH (content)`.
+  - Baseline checksums: `cubeide NUCLEO_F446RE_26121700_7E48.hex xor16=7E48`,
+    `cubeide NUCLEO_F446RE_26121700_1941.elf xor16=1941`,
+    `keil NUCLEO_F446RE_26121700_7C70.hex xor16=7C70`,
+    `keil NUCLEO_F446RE_26121700_90C9.axf xor16=90C9`.
+  - Research notes recorded in section 3.2/3.3; `git ls-files` artifact check
+    repeated on task start: no tracked binary/build artifacts.
 - **Exit criteria:** Baseline builds pass 0 errors/0 warnings with recorded
   checksums; research/planning complete.
 - **Rollback:** Remove only this new task branch if maintainer decides; do not
   touch other branches/plans.
-- **Status:** In progress
+- **Status:** Done
 
 ### Phase P1 — Portable HAL I2C contract, fake, unit/contract tests
 

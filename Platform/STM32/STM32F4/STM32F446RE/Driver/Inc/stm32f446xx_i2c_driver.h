@@ -199,6 +199,24 @@ Status_t I2C_PeripheralClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable);
 Status_t I2C_Init(I2C_Handle_t *i2c_handle);
 
 /*********************************************************************
+ * @fn                I2C_ValidateConfig
+ *
+ * @brief             Validates an I2C configuration and computes whether its
+ *                    CCR divisor is representable, without touching hardware.
+ *
+ * @param[in]         config: configuration to validate; must not be NULL
+ *
+ * @return            STATUS_OK when valid, STATUS_INVALID_PARAM on NULL config,
+ *                    unsupported speed, address/ACK/duty/CCR range, STATUS_ERROR
+ *                    when the APB1 clock value is unavailable (0)
+ *
+ * @Note              Same checks I2C_Init performs before its first register
+ *                    access, exposed for HAL pre-apply validation so a failed
+ *                    configuration never mutates the active hardware state.
+ */
+Status_t I2C_ValidateConfig(const I2C_Config_t *config);
+
+/*********************************************************************
  * @fn                I2C_SlaveInit
  *
  * @brief             Configures one I2C instance as a 7-bit slave: enables the
@@ -827,6 +845,25 @@ Status_t I2C_ClearAddrFlag(I2C_RegDef_t *i2c_regs);
  *                    repeated-START protocol and its timeout deadline.
  */
 Status_t I2C_TryWriteByte(I2C_RegDef_t *i2c_regs, uint8_t data);
+
+/*********************************************************************
+ * @fn                I2C_SendAddress
+ *
+ * @brief             Writes the 7-bit slave address plus R/W bit to DR as the
+ *                    EV5 address byte (after SB is set). Non-blocking.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ * @param[in]         slave_addr: 7-bit slave address (0x00..0x7F)
+ * @param[in]         is_read: 0 for write, 1 for read
+ *
+ * @return            STATUS_OK when the address byte was written,
+ *                    STATUS_INVALID_PARAM on a NULL/invalid instance, address
+ *                    above 0x7F, or is_read other than 0/1
+ *
+ * @Note              The caller owns START/SB/ADDR/AF polling and deadline.
+ *                    Reading SR1 followed by this DR write clears SB.
+ */
+Status_t I2C_SendAddress(I2C_RegDef_t *i2c_regs, uint8_t slave_addr, uint8_t is_read);
 
 /*********************************************************************
  * @fn                I2C_TryReadByte

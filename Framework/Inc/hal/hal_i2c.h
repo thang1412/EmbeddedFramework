@@ -140,9 +140,11 @@ typedef struct HAL_I2C_Handle_t HAL_I2C_Handle_t;
  *   unconfigured handle, busy handle or bus, or finite timeout with no active
  *   platform timebase) leave hardware and configuration untouched. Finite
  *   timeouts require an active platform timebase and return FW_STATUS_ERROR
- *   before bus access if unavailable. timeout_ms == 0 makes a single
- *   non-blocking attempt at each wait; if the transaction cannot complete
- *   immediately it returns FW_STATUS_TIMEOUT. Once a transaction has started
+ *   before bus access if unavailable. timeout_ms == 0 performs one non-blocking
+ *   pre-start check (including bus-free); because a complete I2C transaction
+ *   requires waiting on hardware events, a ready bus returns FW_STATUS_TIMEOUT
+ *   with count 0 without generating START, leaving the configuration active.
+ *   Once a transaction has started
  *   (START generated), any FW_STATUS_TIMEOUT or any error (NACK/address error,
  *   bus error, overrun, or a mid-transfer time-source failure) makes a
  *   best-effort error-clear/STOP recovery and leaves the instance

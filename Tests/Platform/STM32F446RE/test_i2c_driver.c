@@ -25,14 +25,19 @@ uint32_t RCC_GetPCLK1Value(void)
 	return sPclk1;
 }
 
+static void init_config(I2C_Config_t *config)
+{
+	config->scl_speed = I2C_SCL_SPEED_SM;
+	config->device_address = 0x61U;
+	config->ack_control = I2C_ACK_ENABLE;
+	config->fm_duty_cycle = I2C_FM_DUTY_2;
+	config->reserved = 0U;
+}
+
 static void init_handle(I2C_Handle_t *handle, I2C_RegDef_t *regs)
 {
 	handle->i2c_regs = regs;
-	handle->config.scl_speed = I2C_SCL_SPEED_SM;
-	handle->config.device_address = 0x61U;
-	handle->config.ack_control = I2C_ACK_ENABLE;
-	handle->config.fm_duty_cycle = I2C_FM_DUTY_2;
-	handle->config.reserved = 0U;
+	init_config(&handle->config);
 	handle->tx_buffer = NULL;
 	handle->rx_buffer = NULL;
 	handle->tx_len = 0U;
@@ -50,6 +55,7 @@ int main(void)
 	I2C_Handle_t handle;
 	I2C_Handle_t invalid_handle;
 	I2C_RegDef_t invalid_regs;
+	I2C_Config_t config;
 	uint8_t value = 0x5AU;
 
 	/* I2C_Init validation rejects bad handles/instances/config before MMIO. */
@@ -180,6 +186,88 @@ int main(void)
 	if (I2C_IsBusBusy(NULL) != (uint8_t)FLAG_RESET)
 	{
 		return 26;
+	}
+
+	/* Non-hardware config prevalidation accepts representable configs. */
+	if (I2C_ValidateConfig(NULL) != STATUS_INVALID_PARAM)
+	{
+		return 27;
+	}
+	init_config(&config);
+	if (I2C_ValidateConfig(&config) != STATUS_OK)
+	{
+		return 28;
+	}
+	config.scl_speed = I2C_SCL_SPEED_FM2K;
+	if (I2C_ValidateConfig(&config) != STATUS_OK)
+	{
+		return 29;
+	}
+	config.scl_speed = I2C_SCL_SPEED_FM4K;
+	if (I2C_ValidateConfig(&config) != STATUS_OK)
+	{
+		return 30;
+	}
+	init_config(&config);
+	config.scl_speed = 12345U;
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 31;
+	}
+	init_config(&config);
+	config.device_address = 0x80U;
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 32;
+	}
+	init_config(&config);
+	config.ack_control = 2U;
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 33;
+	}
+	init_config(&config);
+	config.fm_duty_cycle = 2U;
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 34;
+	}
+	init_config(&config);
+	sPclk1 = 0U;
+	if (I2C_ValidateConfig(&config) != STATUS_ERROR)
+	{
+		return 35;
+	}
+	sPclk1 = 100000U;
+	config.scl_speed = I2C_SCL_SPEED_FM4K;
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 36;
+	}
+	sPclk1 = 0xFFFFFFFFU;
+	init_config(&config);
+	if (I2C_ValidateConfig(&config) != STATUS_INVALID_PARAM)
+	{
+		return 37;
+	}
+	sPclk1 = 42000000U;
+
+	/* Address primitive rejects invalid arguments before MMIO. */
+	if (I2C_SendAddress(NULL, 0x3CU, 0U) != STATUS_INVALID_PARAM)
+	{
+		return 38;
+	}
+	if (I2C_SendAddress(&invalid_regs, 0x3CU, 0U) != STATUS_INVALID_PARAM)
+	{
+		return 39;
+	}
+	if (I2C_SendAddress(I2C1, 0x80U, 0U) != STATUS_INVALID_PARAM)
+	{
+		return 40;
+	}
+	if (I2C_SendAddress(I2C1, 0x3CU, 2U) != STATUS_INVALID_PARAM)
+	{
+		return 41;
 	}
 
 	return 0;

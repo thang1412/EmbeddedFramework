@@ -135,9 +135,12 @@ millisecond deadline, SPE enable, chip-select GPIO, and BSY completion wait.
 
 The I2C driver exposes the analogous non-blocking polling seam:
 `I2C_GetFlagStatus`, `I2C_GenerateStartCondition`, `I2C_ClearAddrFlag`,
-`I2C_TryWriteByte`, `I2C_TryReadByte`, and `I2C_AbortMaster`. The try
-primitives succeed only when TXE/RXNE is already set and return `STATUS_BUSY`
-otherwise; `I2C_TryReadByte` checks error flags before publishing data, and
+`I2C_TryWriteByte`, `I2C_TryReadByte`, `I2C_SendAddress`, `I2C_ValidateConfig`,
+and `I2C_AbortMaster`. The try primitives succeed only when TXE/RXNE is
+already set and return `STATUS_BUSY` otherwise; `I2C_TryReadByte` checks error
+flags before publishing data, `I2C_SendAddress` writes the EV5 7-bit
+address/R-W byte, and `I2C_ValidateConfig` performs the same speed/address/
+ACK/duty/CCR validation as `I2C_Init` without touching hardware.
 `I2C_AbortMaster` clears BERR/ARLO/AF/OVR/TIMEOUT, issues STOP when still
 master, and restores ACK without waiting. Existing blocking, IT, and slave
 APIs keep their documented behavior and fixed `I2C_TIMEOUT_LOOPS` budgets; an

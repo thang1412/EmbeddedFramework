@@ -8,8 +8,7 @@
 
 #include <stdbool.h>
 
-static void i2c_send_address_write(I2C_RegDef_t *i2c_regs, uint8_t slave_addr);
-static void i2c_send_address_read(I2C_RegDef_t *i2c_regs, uint8_t slave_addr);
+static Status_t i2c_config_ccr(const I2C_Config_t *config, uint32_t *pclk1_out, uint32_t *ccr_out);
 static Status_t i2c_master_addr_phase(I2C_Handle_t *i2c_handle, uint8_t slave_addr, uint8_t is_read);
 static Status_t i2c_send_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uint32_t len, uint8_t sr);
 static Status_t i2c_receive_bytes(I2C_Handle_t *i2c_handle, uint8_t *buffer, uint32_t len, uint8_t sr);
@@ -43,30 +42,28 @@ Status_t I2C_PeripheralClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable)
 	return PERIPHERAL_CLOCK_CONTROL(sI2cClockTable, i2c_regs, enable);
 }
 
-Status_t I2C_Init(I2C_Handle_t *i2c_handle)
+static Status_t i2c_config_ccr(const I2C_Config_t *config, uint32_t *pclk1_out, uint32_t *ccr_out)
 {
-	Status_t ret;
-	uint32_t tempreg = 0U;
 	uint32_t pclk1;
 	uint32_t ccr_value;
 	uint32_t speed;
 	uint32_t duty;
 
-	if ((i2c_handle == NULL) || !i2c_instance_valid(i2c_handle->i2c_regs))
+	if ((config == NULL) || (pclk1_out == NULL) || (ccr_out == NULL))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	speed = i2c_handle->config.scl_speed;
-	duty = i2c_handle->config.fm_duty_cycle;
+	speed = config->scl_speed;
+	duty = config->fm_duty_cycle;
 	if ((speed != I2C_SCL_SPEED_SM) && (speed != I2C_SCL_SPEED_FM2K) &&
 			(speed != I2C_SCL_SPEED_FM4K))
 	{
 		return STATUS_INVALID_PARAM;
 	}
 
-	if ((i2c_handle->config.device_address > 0x7FU) ||
-			(i2c_handle->config.ack_control > I2C_ACK_ENABLE) ||
+	if ((config->device_address > 0x7FU) ||
+			(config->ack_control > I2C_ACK_ENABLE) ||
 			(duty > I2C_FM_DUTY_16_9))
 	{
 		return STATUS_INVALID_PARAM;
@@ -97,6 +94,41 @@ Status_t I2C_Init(I2C_Handle_t *i2c_handle)
 	{
 		return STATUS_INVALID_PARAM;
 	}
+
+	*pclk1_out = pclk1;
+	*ccr_out = ccr_value;
+	return STATUS_OK;
+}
+
+Status_t I2C_ValidateConfig(const I2C_Config_t *config)
+{
+	uint32_t pclk1;
+	uint32_t ccr_value;
+
+	return i2c_config_ccr(config, &pclk1, &ccr_value);
+}
+
+Status_t I2C_Init(I2C_Handle_t *i2c_handle)
+{
+	Status_t ret;
+	uint32_t tempreg = 0U;
+	uint32_t pclk1;
+	uint32_t ccr_value;
+	uint32_t speed;
+	uint32_t duty;
+
+	if ((i2c_handle == NULL) || !i2c_instance_valid(i2c_handle->i2c_regs))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	ret = i2c_config_ccr(&i2c_handle->config, &pclk1, &ccr_value);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+	speed = i2c_handle->config.scl_speed;
+	duty = i2c_handle->config.fm_duty_cycle;
 
 	//1. The clock must run before any register write.
 	ret = I2C_PeripheralClockControl(i2c_handle->i2c_regs, ENABLE);
@@ -615,11 +647,11 @@ void I2C_EV_IRQHandling(I2C_Handle_t *i2c_handle)
 	{
 		if (i2c_handle->tx_rx_state == I2C_BUSY_IN_TX)
 		{
-			i2c_send_address_write(i2c_handle->i2c_regs, i2c_handle->dev_addr);
+			(void)I2C_SendAddress(i2c_handle->i2c_regs, i2c_handle->dev_addr, 0U);
 		}
 		else if (i2c_handle->tx_rx_state == I2C_BUSY_IN_RX)
 		{
-			i2c_send_address_read(i2c_handle->i2c_regs, i2c_handle->dev_addr);
+			(void)I2C_SendAddress(i2c_handle->i2c_regs, i2c_handle->dev_addr, 1U);
 		}
 	}
 
@@ -881,6 +913,17 @@ Status_t I2C_TryWriteByte(I2C_RegDef_t *i2c_regs, uint8_t data)
 	return STATUS_OK;
 }
 
+Status_t I2C_SendAddress(I2C_RegDef_t *i2c_regs, uint8_t slave_addr, uint8_t is_read)
+{
+	if (!i2c_instance_valid(i2c_regs) || (slave_addr > 0x7FU) || (is_read > 1U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	i2c_regs->DR = (uint8_t)(((uint32_t)slave_addr << 1U) | (uint32_t)is_read);
+	return STATUS_OK;
+}
+
 Status_t I2C_TryReadByte(I2C_RegDef_t *i2c_regs, uint8_t *data)
 {
 	uint32_t sr1;
@@ -952,18 +995,6 @@ Status_t I2C_AbortMaster(I2C_Handle_t *i2c_handle)
 	return result;
 }
 
-/* @brief Sends the slave address with the R/W bit cleared (write half). */
-static void i2c_send_address_write(I2C_RegDef_t *i2c_regs, uint8_t slave_addr)
-{
-	i2c_regs->DR = (uint8_t)(((uint32_t)slave_addr << 1U) & ~0x01U);
-}
-
-/* @brief Sends the slave address with the R/W bit set (read half). */
-static void i2c_send_address_read(I2C_RegDef_t *i2c_regs, uint8_t slave_addr)
-{
-	i2c_regs->DR = (uint8_t)(((uint32_t)slave_addr << 1U) | 0x01U);
-}
-
 /* @brief Waits for ADDR while detecting an address NACK (AF). */
 static Status_t i2c_wait_addr(I2C_Handle_t *i2c_handle)
 {
@@ -1012,11 +1043,11 @@ static Status_t i2c_master_addr_phase(I2C_Handle_t *i2c_handle, uint8_t slave_ad
 
 	if (is_read != 0U)
 	{
-		i2c_send_address_read(i2c_handle->i2c_regs, slave_addr);
+		(void)I2C_SendAddress(i2c_handle->i2c_regs, slave_addr, 1U);
 	}
 	else
 	{
-		i2c_send_address_write(i2c_handle->i2c_regs, slave_addr);
+		(void)I2C_SendAddress(i2c_handle->i2c_regs, slave_addr, 0U);
 	}
 
 	return i2c_wait_addr(i2c_handle);

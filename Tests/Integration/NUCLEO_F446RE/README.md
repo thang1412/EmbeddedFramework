@@ -65,9 +65,12 @@ checks:
   sample and over the 100 ms total;
 - a 50 ms finite timeout through `FW_TimeReached()` completes within the +/-5
   ms tolerance;
-- a 1000 ms `SysTick_DelayMs()` reference delay advances `OS_Time_GetMs()` by
+- a 1000 ms `SysTick_DelayMs()` reference delay advances `OS_Time_Get()` by
   1000 ms within the same +/-5 ms tolerance, demonstrating TIM5/SysTick
   coexistence under D-039;
+- an ISR-context `OS_Time_Get()` read through a software-triggered unused
+  TIM7 vector returns `FW_STATUS_OK` with a timestamp inside the surrounding
+  task-context reads;
 - LD2 driven through `HAL_GPIO`/`Dev_LED` still turns on and off while TIM5
   is active.
 
@@ -123,10 +126,10 @@ following:
 
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
-- Exactly one selected application target is compiled: `test_baseline.c` or
-  `test_gpio.c` (plus any helper `.c` files in this directory that do not define
-  `main()`), the product `Src/main.c` composition root, or one example when
-  running an example check.
+- Exactly one selected application target is compiled: `test_baseline.c`,
+  `test_gpio.c`, or `test_timebase.c` (plus any helper `.c` files in this
+  directory that do not define `main()`), the product `Src/main.c` composition
+  root, or one example when running an example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -155,7 +158,8 @@ driver; framework code may not.
 ## 4. Flash gate
 
 The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
-the GPIO integration test procedure in section 1.
+the GPIO integration test procedure in section 1, and for `test_timebase.c`
+follow the timebase integration test procedure in section 1.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash

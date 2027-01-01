@@ -254,8 +254,9 @@ on CubeIDE, with no three-way parity requirement.
 - `Tests/Unit/` — host-compiled tests. Include fake HAL ops tables and the test
   framework. No target headers.
 - `Tests/Contract/` — shared port conformance suites for HAL and OS backends
-  (planned target). A backend is marked supported only after passing its
-  contract suite; executable tests arrive with implementation tasks.
+  under `Tests/Contract/<port>/`. A backend is marked supported only after
+  passing its contract suite; executable tests arrive with implementation
+  tasks (the OS Time suite is `Tests/Contract/os_time/`).
 - `Tests/Integration/` — tests that require the board (drivers, timing,
   electrical behavior), under `Tests/Integration/<BOARD>/` as flat
   `<test>.c` files that define `main()`. Any other `.c` file in that directory

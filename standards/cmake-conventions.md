@@ -57,6 +57,7 @@ Platform/STM32/STM32F4/STM32F446RE/CMakeLists.txt  # platform_stm32f4 (M4-C)
 BSP/NUCLEO_F446RE/CMakeLists.txt        # bsp_nucleo_f446re (M4-C)
 Projects/NUCLEO_F446RE/CMake/CMakeLists.txt  # app_nucleo_f446re (M4-C)
 Tests/Unit/CMakeLists.txt               # host unit tests + test_fakes
+Tests/Contract/CMakeLists.txt           # shared port conformance tests
 Tests/Platform/CMakeLists.txt           # host-only driver tests until M4-C
 cmake/ef_warnings.cmake                 # target-scoped warning helper
 cmake/toolchains/*.cmake                # toolchain definitions only
@@ -227,6 +228,7 @@ ctest --preset host --output-on-failure
 if(EF_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     add_subdirectory(Tests/Unit)
+    add_subdirectory(Tests/Contract)
     add_subdirectory(Tests/Platform)
 endif()
 ```
@@ -238,6 +240,10 @@ Rules:
 - Register each with `add_test(NAME <name> COMMAND <target>)`.
 - Unit tests link `framework_core`, `framework_headers`, and `test_fakes`; no
   platform target.
+- `Tests/Contract/CMakeLists.txt` builds host-only shared port conformance
+  tests from `Tests/Contract/<port>/`; they link `framework_headers` and only
+  the host-runnable backend sources they exercise, with no project model
+  configuration.
 - `Tests/Platform/CMakeLists.txt` builds host-only STM32F446RE driver test
   executables with explicit driver sources and a private `Driver/Inc` include
   directory; they receive no project model configuration and no production

@@ -1349,6 +1349,19 @@ flash erase/program).
   section; failed init rolls back and clears it; reads snapshot overflow and
   counter coherently under the critical section. M6 TIM HAL reserves TIM5;
   TIM2/TIM6/TIM7 remain available subject to their allocation rules.
+- RM0390 Rev 9 (February 2026) references: section 6.3.25 RCC_DCKCFGR
+  (pp. 165-166, TIMPRE bit 24) and section 6.2 clock tree notes (pp. 118-119)
+  for the APB timer-clock rule; section 6.3.3 RCC_CFGR (pp. 130-132, PPRE1
+  bits 12:10); sections 17.1-17.2 (p. 510, TIM2/TIM5 32-bit counter and 16-bit
+  prescaler); section 17.4.5 TIMx_SR (pp. 554-555, UIF set on overflow and
+  cleared by software) and section 17.4.6 TIMx_EGR (p. 556, UG update
+  generation); section 10.1.3 Table 38 (p. 237, TIM5 global interrupt vector).
+  DBGMCU_APB1_FZ (section 33.16.4, pp. 1299-1300) resets to 0 so TIM5 keeps
+  counting during a debugger halt unless DBG_TIM5_STOP (bit 3) is set, which
+  freezes TIM5 while halted; because hardware has one UIF bit, a halt with
+  TIM5 running or interrupt masking longer than one 32-bit counter wrap
+  (~71.58 min at 1 MHz) cannot recover missed wraps. The provider documents
+  this bound and the debugger-halt behavior.
 - Clarify D-028: SysTick helpers remain exclusive to SysTick and must not run
   concurrently with an RTOS tick or a timebase implementation that owns
   SysTick. A hardware timebase on a separate timer (TIM5) may coexist with

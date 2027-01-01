@@ -55,7 +55,7 @@ static int check_read_ms(fake_os_time_t *fake, OS_Time_Handle_t *handle, uint32_
 	uint32_t now_ms = 0U;
 	FW_Status_t st;
 
-	st = OS_Time_GetMs(handle, &now_ms);
+	st = OS_Time_Get(handle, &now_ms);
 	if (st != FW_STATUS_OK)
 	{
 		return report_fail("read ok");
@@ -99,7 +99,7 @@ static int test_dispatch_validation(void)
 		return report_fail("init null handle");
 	}
 
-	st = OS_Time_GetMs(NULL, &now_ms);
+	st = OS_Time_Get(NULL, &now_ms);
 	if (st != FW_STATUS_INVALID_PARAM)
 	{
 		return report_fail("get null handle");
@@ -111,13 +111,13 @@ static int test_dispatch_validation(void)
 		return report_fail("init null ops");
 	}
 
-	st = OS_Time_GetMs(&null_handle, &now_ms);
+	st = OS_Time_Get(&null_handle, &now_ms);
 	if (st != FW_STATUS_INVALID_PARAM)
 	{
 		return report_fail("get null ops");
 	}
 
-	st = OS_Time_GetMs(&handle, NULL);
+	st = OS_Time_Get(&handle, NULL);
 	if (st != FW_STATUS_INVALID_PARAM)
 	{
 		return report_fail("get null output");
@@ -165,7 +165,7 @@ static int test_not_supported_null_ops(void)
 
 	handle.ops = &sTimeOpsNullGetMs;
 	handle.context = &fake;
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_NOT_SUPPORTED)
 	{
 		return report_fail("get null op");
@@ -200,7 +200,7 @@ static int test_before_init_and_failed_init(void)
 
 	/* Before init: ERROR and output unchanged, even with another status set. */
 	fake.get_ms_status = FW_STATUS_BUSY;
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_ERROR)
 	{
 		return report_fail("get before init");
@@ -245,7 +245,7 @@ static int test_before_init_and_failed_init(void)
 
 	/* A failed init still rejects get_ms with ERROR and unchanged output. */
 	now_ms = 0xDEADBEEFU;
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_ERROR)
 	{
 		return report_fail("get after failed init");
@@ -388,7 +388,7 @@ static int test_get_status_propagation_and_output_unchanged(void)
 	{
 		now_ms = 0x0BADF00DU;
 		fake.get_ms_status = statuses[i];
-		st = OS_Time_GetMs(&handle, &now_ms);
+		st = OS_Time_Get(&handle, &now_ms);
 		if (st != statuses[i])
 		{
 			return report_fail("get status propagation");
@@ -407,7 +407,7 @@ static int test_get_status_propagation_and_output_unchanged(void)
 	/* Restore OK: output is written only now. */
 	fake.get_ms_status = FW_STATUS_OK;
 	now_ms = 0U;
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_OK)
 	{
 		return report_fail("get ok after errors");

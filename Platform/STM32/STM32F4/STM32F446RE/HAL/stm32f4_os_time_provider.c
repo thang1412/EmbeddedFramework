@@ -93,11 +93,27 @@ static void stm32f4_os_time_reset_context(STM32F4_OsTime_Context_t *ctx)
 	ctx->is_initialized = false;
 }
 
+/* @brief Releases the reserved active slot and resets the caller-owned context without touching TIM5. */
+static void stm32f4_os_time_release_unstarted(STM32F4_OsTime_Context_t *ctx)
+{
+	uint32_t primask;
+
+	primask = Driver_EnterCriticalSection();
+	if (sActiveContext == ctx)
+	{
+		sActiveContext = NULL;
+	}
+	stm32f4_os_time_reset_context(ctx);
+	Driver_ExitCriticalSection(primask);
+}
+
 /* @brief Disables TIM5 interrupts and counter, clears flags, releases the active slot, and resets state. */
 static void stm32f4_os_time_rollback(STM32F4_OsTime_Context_t *ctx)
 {
 	uint32_t primask;
 
+	// Best-effort teardown: these driver calls cannot fail for the validated TIM5
+	// instance and constants; ignore their status so every cleanup step still runs.
 	primask = Driver_EnterCriticalSection();
 	(void)NVIC_IRQInterruptConfig((uint8_t)IRQ_NO_TIM5, DISABLE);
 	(void)TIM_InterruptControl(TIM5, TIM_IT_UPDATE, DISABLE);
@@ -107,11 +123,11 @@ static void stm32f4_os_time_rollback(STM32F4_OsTime_Context_t *ctx)
 	{
 		sActiveContext = NULL;
 	}
+	stm32f4_os_time_reset_context(ctx);
 	Driver_ExitCriticalSection(primask);
 
 	(void)TIM_DeInit(TIM5);
 	(void)TIM_PeripheralClockControl(TIM5, DISABLE);
-	stm32f4_os_time_reset_context(ctx);
 }
 
 FW_Status_t STM32F4_OsTime_Init(void *context)
@@ -131,13 +147,15 @@ FW_Status_t STM32F4_OsTime_Init(void *context)
 		return FW_STATUS_INVALID_PARAM;
 	}
 
-	//1. reject a second active instance without disturbing it
+	//1. atomically reject a second active instance and reserve the singleton slot before touching TIM5
 	primask = Driver_EnterCriticalSection();
 	if ((sActiveContext != NULL) || (ctx->is_initialized))
 	{
 		Driver_ExitCriticalSection(primask);
 		return FW_STATUS_BUSY;
 	}
+	stm32f4_os_time_reset_context(ctx);
+	sActiveContext = ctx;
 	Driver_ExitCriticalSection(primask);
 
 	//2. read back the running clock tree and TIMPRE; reject unsupported clocks before touching TIM5
@@ -148,15 +166,16 @@ FW_Status_t STM32F4_OsTime_Init(void *context)
 	if (STM32F4_OsTime_ComputeTimerClock(hclk_hz, pclk1_hz, apb1_ppre1, timpre,
 		&timer_clock_hz) != FW_STATUS_OK)
 	{
+		stm32f4_os_time_release_unstarted(ctx);
 		return FW_STATUS_ERROR;
 	}
 	if (STM32F4_OsTime_ComputePrescaler(timer_clock_hz, &prescaler) != FW_STATUS_OK)
 	{
+		stm32f4_os_time_release_unstarted(ctx);
 		return FW_STATUS_ERROR;
 	}
 
 	//3. configure TIM5 as a free-running 32-bit 1 MHz up-counter with the counter disabled
-	stm32f4_os_time_reset_context(ctx);
 	ctx->tim_handle.config.prescaler = prescaler;
 	driver_status = TIM_Init(&ctx->tim_handle);
 	if (driver_status != STATUS_OK)
@@ -167,10 +186,11 @@ FW_Status_t STM32F4_OsTime_Init(void *context)
 
 	//4. clear the counter and any stale update flag before the interrupt path is armed
 	TIM5->CNT = 0U;
-	if (TIM_ClearFlag(TIM5, TIM_FLAG_UPDATE) != STATUS_OK)
+	driver_status = TIM_ClearFlag(TIM5, TIM_FLAG_UPDATE);
+	if (driver_status != STATUS_OK)
 	{
 		stm32f4_os_time_rollback(ctx);
-		return FW_STATUS_ERROR;
+		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
 	//5. register the per-handle callback and arm the TIM5 update interrupt while NVIC stays disabled
@@ -193,18 +213,7 @@ FW_Status_t STM32F4_OsTime_Init(void *context)
 		return STM32F4_HAL_StatusFromDriver(driver_status);
 	}
 
-	//6. publish the active context before enabling NVIC or the counter so the fixed vector always finds it
-	primask = Driver_EnterCriticalSection();
-	if (sActiveContext != NULL)
-	{
-		Driver_ExitCriticalSection(primask);
-		stm32f4_os_time_rollback(ctx);
-		return FW_STATUS_BUSY;
-	}
-	sActiveContext = ctx;
-	Driver_ExitCriticalSection(primask);
-
-	//7. enable the TIM5 vector and start the free-running counter
+	//6. the singleton slot was reserved before hardware setup; enable the vector and start the counter
 	driver_status = NVIC_IRQInterruptConfig((uint8_t)IRQ_NO_TIM5, ENABLE);
 	if (driver_status != STATUS_OK)
 	{
@@ -228,13 +237,10 @@ FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms)
 	uint32_t primask;
 	uint32_t counter_us;
 	uint32_t overflow_count;
+	Status_t driver_status;
 
 	//1. validate boundary arguments and provider state
-	if (ctx == NULL)
-	{
-		return FW_STATUS_INVALID_PARAM;
-	}
-	if (now_ms == NULL)
+	if ((ctx == NULL) || (now_ms == NULL))
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
@@ -254,7 +260,12 @@ FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms)
 	{
 		if (TIM_GetFlagStatus(TIM5, TIM_FLAG_UPDATE) == (uint8_t)FLAG_SET)
 		{
-			(void)TIM_ClearFlag(TIM5, TIM_FLAG_UPDATE);
+			driver_status = TIM_ClearFlag(TIM5, TIM_FLAG_UPDATE);
+			if (driver_status != STATUS_OK)
+			{
+				Driver_ExitCriticalSection(primask);
+				return STM32F4_HAL_StatusFromDriver(driver_status);
+			}
 			ctx->overflow_count++;
 		}
 		counter_us = TIM5->CNT;

@@ -74,7 +74,7 @@ typedef struct
  *
  * Dispatches to handle->ops->init(handle->context). Must be called from task
  * context once during ordered initialization, after platform clock
- * initialization and OS lifecycle preparation and before any OS_Time_GetMs()
+ * initialization and OS lifecycle preparation and before any OS_Time_Get()
  * use.
  *
  * @param[in,out] handle Bound OS Time handle; must not be NULL.
@@ -89,7 +89,7 @@ typedef struct
  * @retval Other backend status otherwise, returned unchanged.
  *
  * @note Task context only. Not ISR-safe. Do not call concurrently with
- *       OS_Time_GetMs() from another context.
+ *       OS_Time_Get() from another context.
  * @note The handle and backend context are caller-owned and must outlive all
  *       uses. A failed initialization must not leave the handle initialized.
  */
@@ -135,7 +135,7 @@ static inline FW_Status_t OS_Time_Init(OS_Time_Handle_t *handle)
  *       briefly mask interrupts to snapshot its time source.
  * @note @p now_ms is written only on success; failure leaves it unchanged.
  */
-static inline FW_Status_t OS_Time_GetMs(OS_Time_Handle_t *handle, uint32_t *now_ms)
+static inline FW_Status_t OS_Time_Get(OS_Time_Handle_t *handle, uint32_t *now_ms)
 {
 	if ((handle == NULL) || (handle->ops == NULL) || (now_ms == NULL))
 	{

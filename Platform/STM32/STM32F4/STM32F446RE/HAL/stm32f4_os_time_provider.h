@@ -13,6 +13,29 @@
  * platform code; upper layers use OS Interface Time. It never includes
  * Framework OS Interface public headers, Hardware HAL Interface contracts, or
  * RTOS/SDK headers.
+ *
+ * References (RM0390 Rev 9, February 2026):
+ * - Section 6.3.25 RCC_DCKCFGR (pp. 165-166): TIMPRE bit 24 and timer clock
+ *   selection; section 6.2 clock tree notes (pp. 118-119) give the same rule.
+ * - Section 6.3.3 RCC_CFGR (pp. 130-132): PPRE1 bits 12:10 encoding (0xx /1,
+ *   100 /2, 101 /4, 110 /8, 111 /16).
+ * - Sections 17.1-17.2 (p. 510): TIM2/TIM5 are 32-bit counters and the
+ *   prescaler is 16-bit (1..65536 division).
+ * - Section 17.4.5 TIMx_SR (pp. 554-555): UIF is set on counter overflow and
+ *   cleared by software; section 17.4.6 TIMx_EGR (p. 556): UG generates an
+ *   update and reinitializes the counter.
+ * - Section 10.1.3 Table 38 (p. 237): TIM5 global interrupt vector entry.
+ * - Section 33.16.4 DBGMCU_APB1_FZ (pp. 1299-1300): POR value 0x0000 0000;
+ *   DBG_TIMx_STOP bits 8:0 default 0 (timer clock is fed while the core is
+ *   halted), and TIM5 is controlled by DBG_TIM5_STOP bit 3.
+ *
+ * Interrupt-masking/debugger bound: DBGMCU_APB1_FZ resets to 0, so TIM5 keeps
+ * counting while the core is halted unless a debugger sets DBG_TIM5_STOP
+ * (bit 3), which freezes TIM5 during the halt. The timer has a single hardware
+ * UIF bit, so a halt with TIM5 running or an interrupt-masked interval longer
+ * than one 32-bit counter wrap (~71.58 min at 1 MHz) cannot recover missed
+ * wraps; reads service at most one pending overflow per call. Normal task/ISR
+ * operation and bounded critical sections stay far below this limit.
  */
 
 #ifndef STM32F4_OS_TIME_PROVIDER_H
@@ -53,13 +76,15 @@ extern const OS_BareMetal_Time_Source_Ops_t STM32F4_OsTime_Ops;
 /**
  * @brief Initialize the TIM5 timebase and establish the millisecond origin.
  *
- * Reads back HCLK, PCLK1, the RCC_CFGR APB1 prescaler field, and the
- * RCC_DCKCFGR.TIMPRE bit, derives the APB1 timer clock per RM0390, and computes
- * the prescaler that yields an exact 1 MHz counter clock. Configures TIM5
- * through the TIM driver as a 32-bit free-running up-counter (derived PSC,
- * ARR 0xFFFFFFFF), registers the update callback, enables the update interrupt
- * and the TIM5 NVIC line, publishes the documented singleton active context,
- * clears the counter, and starts the counter.
+ * Atomically reserves the documented singleton active-context slot before any
+ * TIM5 register access, then reads back HCLK, PCLK1, the RCC_CFGR APB1
+ * prescaler field, and the RCC_DCKCFGR.TIMPRE bit, derives the APB1 timer
+ * clock per RM0390, and computes the prescaler that yields an exact 1 MHz
+ * counter clock. Configures TIM5 through the TIM driver as a 32-bit
+ * free-running up-counter (derived PSC, ARR 0xFFFFFFFF), clears the counter
+ * and stale update flag, registers the update callback, enables the update
+ * interrupt, configures the TIM5 NVIC priority, enables the TIM5 NVIC line,
+ * and starts the counter.
  *
  * @param[in,out] context Caller-owned STM32F4_OsTime_Context_t; must not be
  *                        NULL and must outlive every read.
@@ -67,7 +92,8 @@ extern const OS_BareMetal_Time_Source_Ops_t STM32F4_OsTime_Ops;
  * @return FW_STATUS_OK on success; the time origin is 0.
  * @retval FW_STATUS_INVALID_PARAM if @p context is NULL.
  * @retval FW_STATUS_BUSY if another context is active or @p context is already
- *         initialized; the active timebase is not disturbed.
+ *         initialized; the active timebase and TIM5 registers are not
+ *         disturbed.
  * @retval FW_STATUS_ERROR if the running clock/TIMPRE combination cannot
  *         provide an exact 1 MHz tick; TIM5 is not started and @p context
  *         stays uninitialized.
@@ -76,9 +102,10 @@ extern const OS_BareMetal_Time_Source_Ops_t STM32F4_OsTime_Ops;
  * @pre Task context only, called once after STM32F4_ClockInit() and before any
  *      read. Do not call concurrently with reads or another initialization.
  * @post On success TIM5 is active as the platform timebase and the context
- *       persists until reset. On failure TIM5 interrupts, counter, and pending
- *       flags are cleared, the active pointer is cleared, and @p context is
- *       safe to retry.
+ *       persists until reset. On failure after TIM5 access, interrupts,
+ *       counter, and pending flags are cleared, the active pointer is
+ *       released, and @p context is reset and safe to retry; an unsupported
+ *       clock releases the reserved slot without touching TIM5.
  *
  * @note Task context only. Not ISR-safe. Not reentrant.
  */
@@ -111,9 +138,10 @@ FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms);
 /**
  * @brief TIM5 update interrupt handler for the timebase overflow extension.
  *
- * Acknowledges the update interrupt flag through the TIM driver and extends the
- * 64-bit microsecond time when the 32-bit counter wraps. No application work
- * runs here.
+ * Acknowledges the update interrupt flag (RM0390 section 17.4.5 pp. 554-555)
+ * through the TIM driver and extends the 64-bit microsecond time when the
+ * 32-bit counter wraps. The fixed vector maps to TIM5 global interrupt
+ * (RM0390 section 10.1.3 Table 38 p. 237). No application work runs here.
  *
  * @note ISR context only, generated by the fixed TIM5 vector. Does nothing when
  *       no active provider context is published.
@@ -123,10 +151,12 @@ void TIM5_IRQHandler(void);
 /**
  * @brief Derive the APB1 timer clock from read-back clock tree values.
  *
- * Applies the RM0390 timer clock rule: with TIMPRE = 0 the timer clock is PCLK1
- * when the APB1 prescaler is 1 and 2 x PCLK1 otherwise; with TIMPRE = 1 the
- * timer clock is HCLK when the APB1 prescaler is 1, 2, or 4 and 4 x PCLK1
- * otherwise.
+ * Applies the RM0390 Rev 9 timer clock rule (section 6.3.25 pp. 165-166;
+ * section 6.2 clock tree notes pp. 118-119): with TIMPRE = 0 the timer clock
+ * is PCLK1 when the APB1 prescaler is 1 and 2 x PCLK1 otherwise; with
+ * TIMPRE = 1 the timer clock is HCLK when the APB1 prescaler is 1, 2, or 4
+ * and 4 x PCLK1 otherwise. The PPRE1 field encoding is RM0390 section 6.3.3
+ * (p. 132).
  *
  * @param[in]  hclk_hz         Read-back HCLK in Hz; must not be 0.
  * @param[in]  pclk1_hz        Read-back PCLK1 in Hz; must not be 0.
@@ -176,7 +206,10 @@ FW_Status_t STM32F4_OsTime_ComputePrescaler(uint32_t timer_clock_hz, uint32_t *p
  *
  * Forms the 64-bit microsecond time
  * `((uint64_t)overflow_count << 32) | counter_us` and returns
- * `(uint32_t)(time_us / 1000U)`, which wraps modulo 2^32 ms.
+ * `(uint32_t)(time_us / 1000U)`, which wraps modulo 2^32 ms. A single UIF
+ * pending bit extends at most one missed counter wrap per call (RM0390
+ * section 17.4.5 p. 555); see the provider-level interrupt-masking/debugger
+ * bound at the top of this header.
  *
  * @param[in] overflow_count Number of 32-bit counter overflows since init.
  * @param[in] counter_us     Current 1 MHz TIM5 counter value in microseconds.

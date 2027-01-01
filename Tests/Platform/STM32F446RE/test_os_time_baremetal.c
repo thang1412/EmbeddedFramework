@@ -176,7 +176,7 @@ static int test_dispatch_validation(void)
 	{
 		return 1;
 	}
-	if (OS_Time_GetMs(NULL, &now_ms) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(NULL, &now_ms) != FW_STATUS_INVALID_PARAM)
 	{
 		return 2;
 	}
@@ -184,7 +184,7 @@ static int test_dispatch_validation(void)
 	{
 		return 3;
 	}
-	if (OS_Time_GetMs(&null_handle, &now_ms) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(&null_handle, &now_ms) != FW_STATUS_INVALID_PARAM)
 	{
 		return 4;
 	}
@@ -192,11 +192,11 @@ static int test_dispatch_validation(void)
 	{
 		return 5;
 	}
-	if (OS_Time_GetMs(&null_context_handle, &now_ms) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(&null_context_handle, &now_ms) != FW_STATUS_INVALID_PARAM)
 	{
 		return 6;
 	}
-	if (OS_Time_GetMs(&handle, NULL) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(&handle, NULL) != FW_STATUS_INVALID_PARAM)
 	{
 		return 7;
 	}
@@ -220,7 +220,7 @@ static int test_dispatch_validation(void)
 	{
 		return 11;
 	}
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_INVALID_PARAM)
 	{
 		return 12;
@@ -232,7 +232,7 @@ static int test_dispatch_validation(void)
 	{
 		return 13;
 	}
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_INVALID_PARAM)
 	{
 		return 14;
 	}
@@ -285,7 +285,7 @@ static int test_missing_source_callbacks(void)
 	{
 		return 5;
 	}
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_NOT_SUPPORTED)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_NOT_SUPPORTED)
 	{
 		return 6;
 	}
@@ -312,7 +312,7 @@ static int test_before_init_error(void)
 	source.now_ms = 1234U;
 	test_bind(&adapter, &handle, &sValidSourceOps, &source);
 
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_ERROR)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_ERROR)
 	{
 		return 1;
 	}
@@ -376,7 +376,7 @@ static int test_init_failure_propagation_and_rollback(void)
 
 		/* Any failed init leaves the adapter inactive and output untouched. */
 		now_ms = TEST_SOURCE_SENTINEL_MS;
-		if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_ERROR)
+		if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_ERROR)
 		{
 			return 5;
 		}
@@ -412,7 +412,7 @@ static int test_init_failure_propagation_and_rollback(void)
 		return 11;
 	}
 	now_ms = TEST_SOURCE_SENTINEL_MS;
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_OK)
 	{
 		return 12;
 	}
@@ -469,7 +469,7 @@ static int test_init_reinit_busy_and_time(void)
 	}
 
 	/* Source init establishes origin 0. */
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_OK)
 	{
 		return 7;
 	}
@@ -479,7 +479,7 @@ static int test_init_reinit_busy_and_time(void)
 	}
 
 	source.now_ms = TEST_SOURCE_FIRST_MS;
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_OK)
 	{
 		return 9;
 	}
@@ -502,7 +502,7 @@ static int test_init_reinit_busy_and_time(void)
 	{
 		return 13;
 	}
-	if (OS_Time_GetMs(&handle, &now_ms) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle, &now_ms) != FW_STATUS_OK)
 	{
 		return 14;
 	}
@@ -551,7 +551,7 @@ static int test_get_status_propagation_and_output(void)
 	{
 		now_ms = TEST_SOURCE_SENTINEL_MS;
 		source.get_ms_status = statuses[i];
-		st = OS_Time_GetMs(&handle, &now_ms);
+		st = OS_Time_Get(&handle, &now_ms);
 		if (st != statuses[i])
 		{
 			return 2;
@@ -574,7 +574,7 @@ static int test_get_status_propagation_and_output(void)
 	source.get_ms_status = FW_STATUS_OK;
 	source.now_ms = TEST_SOURCE_ALT_MS;
 	now_ms = TEST_SOURCE_SENTINEL_MS;
-	st = OS_Time_GetMs(&handle, &now_ms);
+	st = OS_Time_Get(&handle, &now_ms);
 	if (st != FW_STATUS_OK)
 	{
 		return 6;
@@ -618,7 +618,7 @@ static int test_two_instances_context_isolation(void)
 
 	source_a.now_ms = 100U;
 	source_b.now_ms = 200U;
-	if (OS_Time_GetMs(&handle_a, &now_a) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle_a, &now_a) != FW_STATUS_OK)
 	{
 		return 3;
 	}
@@ -626,7 +626,7 @@ static int test_two_instances_context_isolation(void)
 	{
 		return 4;
 	}
-	if (OS_Time_GetMs(&handle_b, &now_b) != FW_STATUS_OK)
+	if (OS_Time_Get(&handle_b, &now_b) != FW_STATUS_OK)
 	{
 		return 5;
 	}

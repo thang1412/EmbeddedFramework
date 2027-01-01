@@ -14,6 +14,8 @@
  *   - 1000 ms measured accuracy against SysTick_DelayMs() as the independent
  *     wall-clock reference under D-039, with a +/-5 ms tolerance covering the
  *     1 ms timestamp granularity and polling/call overhead;
+ *   - an ISR-context OS_Time_Get() read through a software-triggered unused
+ *     TIM7 vector while TIM5 is active;
  *   - continued SysTick and GPIO/LED operation while TIM5 is active.
  *
  * The test does not wait for the 32-bit counter or 32-bit millisecond wrap;
@@ -40,6 +42,7 @@
 #include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
 #include "stm32f4_os_time_provider.h"
+#include "stm32f446xx.h"
 #include "stm32f446xx_common_driver.h"
 
 /*
@@ -61,6 +64,9 @@
 #define TEST_TIMEBASE_SETTLE_MS				1U
 #define TEST_TIMEBASE_SENTINEL_MS			0xA5A55A5AU
 #define TEST_TIMEBASE_TIMEOUT_SAFETY_MS		1000U
+#define TEST_TIMEBASE_ISR_PRIORITY			15U
+#define TEST_TIMEBASE_ISR_TOLERANCE_MS		10U
+#define TEST_TIMEBASE_NVIC_STIR				(*(volatile uint32_t *)0xE000EF00U)
 
 /*
  * @TestTimebaseContext_t
@@ -106,6 +112,40 @@ static const OS_BareMetal_Time_Source_Ops_t sTestNullGetMsOps =
 	.init = test_timebase_unused_init,
 	.get_ms = NULL,
 };
+
+/*
+ * @TEST_TIMEBASE_ISR_STATE
+ * Software-triggered ISR observation state: TIM7 is unused in this test and is
+ * triggered only through NVIC_STIR to verify OS_Time_Get() from ISR context.
+ * Shared fields are accessed under Driver_EnterCriticalSection().
+ */
+static OS_Time_Handle_t *sIsrTimeHandle = NULL;
+static FW_Status_t sIsrGetStatus = FW_STATUS_ERROR;
+static uint32_t sIsrGetMs = TEST_TIMEBASE_SENTINEL_MS;
+static uint32_t sIsrCallCount = 0U;
+
+/**
+ * @brief Software-triggered TIM7 vector: performs one OS Time read from ISR context.
+ *
+ * Called only from the TIM7 NVIC vector after a test-triggered NVIC_STIR write;
+ * it is not callable from task code.
+ */
+void TIM7_IRQHandler(void);
+
+/* @brief Software-triggered TIM7 vector: performs one OS Time read from ISR context. */
+void TIM7_IRQHandler(void)
+{
+	uint32_t now_ms = TEST_TIMEBASE_SENTINEL_MS;
+	uint32_t primask;
+	FW_Status_t status;
+
+	status = OS_Time_Get(sIsrTimeHandle, &now_ms);
+	primask = Driver_EnterCriticalSection();
+	sIsrGetStatus = status;
+	sIsrGetMs = now_ms;
+	sIsrCallCount++;
+	Driver_ExitCriticalSection(primask);
+}
 
 /* @brief Bind the LD2 GPIO backend and Dev_LED for board result indication. */
 static bool test_timebase_bind_led(TestTimebaseContext_t *ctx)
@@ -216,17 +256,17 @@ static bool test_timebase_preinit_validation(TestTimebaseContext_t *ctx)
 	{
 		return false;
 	}
-	if (OS_Time_GetMs(NULL, &now_ms) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(NULL, &now_ms) != FW_STATUS_INVALID_PARAM)
 	{
 		return false;
 	}
-	if (OS_Time_GetMs(&ctx->handle, NULL) != FW_STATUS_INVALID_PARAM)
+	if (OS_Time_Get(&ctx->handle, NULL) != FW_STATUS_INVALID_PARAM)
 	{
 		return false;
 	}
 
 	/* Before init the adapter returns ERROR and does not modify output. */
-	st = OS_Time_GetMs(&ctx->handle, &now_ms);
+	st = OS_Time_Get(&ctx->handle, &now_ms);
 	if (st != FW_STATUS_ERROR)
 	{
 		return false;
@@ -324,7 +364,7 @@ static bool test_timebase_init_and_busy(TestTimebaseContext_t *ctx)
 	{
 		return false;
 	}
-	if (OS_Time_GetMs(&second_handle, &now_ms) != FW_STATUS_ERROR)
+	if (OS_Time_Get(&second_handle, &now_ms) != FW_STATUS_ERROR)
 	{
 		return false;
 	}
@@ -334,7 +374,7 @@ static bool test_timebase_init_and_busy(TestTimebaseContext_t *ctx)
 	}
 
 	/* Rejected operations did not disturb the active timebase. */
-	if (OS_Time_GetMs(&ctx->handle, &now_ms) != FW_STATUS_OK)
+	if (OS_Time_Get(&ctx->handle, &now_ms) != FW_STATUS_OK)
 	{
 		return false;
 	}
@@ -353,7 +393,7 @@ static bool test_timebase_timing(TestTimebaseContext_t *ctx)
 	uint32_t start = 0U;
 	uint32_t sample = 0U;
 
-	if (OS_Time_GetMs(&ctx->handle, &t0) != FW_STATUS_OK)
+	if (OS_Time_Get(&ctx->handle, &t0) != FW_STATUS_OK)
 	{
 		return false;
 	}
@@ -367,7 +407,7 @@ static bool test_timebase_timing(TestTimebaseContext_t *ctx)
 	for (sample = 0U; sample < TEST_TIMEBASE_SAMPLE_COUNT; sample++)
 	{
 		SysTick_DelayMs(TEST_TIMEBASE_SAMPLE_PERIOD_MS);
-		if (OS_Time_GetMs(&ctx->handle, &now) != FW_STATUS_OK)
+		if (OS_Time_Get(&ctx->handle, &now) != FW_STATUS_OK)
 		{
 			return false;
 		}
@@ -387,14 +427,14 @@ static bool test_timebase_timing(TestTimebaseContext_t *ctx)
 	}
 
 	/* Finite timeout behavior through FW_TimeReached with a bounded safety guard. */
-	if (OS_Time_GetMs(&ctx->handle, &start) != FW_STATUS_OK)
+	if (OS_Time_Get(&ctx->handle, &start) != FW_STATUS_OK)
 	{
 		return false;
 	}
 	now = start;
 	while (!FW_TimeReached(start, now, TEST_TIMEBASE_TIMEOUT_MS))
 	{
-		if (OS_Time_GetMs(&ctx->handle, &now) != FW_STATUS_OK)
+		if (OS_Time_Get(&ctx->handle, &now) != FW_STATUS_OK)
 		{
 			return false;
 		}
@@ -412,18 +452,80 @@ static bool test_timebase_timing(TestTimebaseContext_t *ctx)
 	}
 
 	/* 1000 ms accuracy with SysTick_DelayMs as the independent reference (D-039). */
-	if (OS_Time_GetMs(&ctx->handle, &start) != FW_STATUS_OK)
+	if (OS_Time_Get(&ctx->handle, &start) != FW_STATUS_OK)
 	{
 		return false;
 	}
 	SysTick_DelayMs(TEST_TIMEBASE_LONG_DELAY_MS);
-	if (OS_Time_GetMs(&ctx->handle, &now) != FW_STATUS_OK)
+	if (OS_Time_Get(&ctx->handle, &now) != FW_STATUS_OK)
 	{
 		return false;
 	}
 	delta = FW_TimeElapsedMs(start, now);
 	if ((delta < (TEST_TIMEBASE_LONG_DELAY_MS - TEST_TIMEBASE_TOLERANCE_MS)) ||
 		(delta > (TEST_TIMEBASE_LONG_DELAY_MS + TEST_TIMEBASE_TOLERANCE_MS)))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+/* @brief Verify OS_Time_Get() from a software-triggered ISR while TIM5 is active. */
+static bool test_timebase_isr_read(TestTimebaseContext_t *ctx)
+{
+	uint32_t before = 0U;
+	uint32_t after = 0U;
+	uint32_t isr_now = 0U;
+	uint32_t isr_calls = 0U;
+	uint32_t primask;
+	FW_Status_t isr_status = FW_STATUS_ERROR;
+
+	if (OS_Time_Get(&ctx->handle, &before) != FW_STATUS_OK)
+	{
+		return false;
+	}
+
+	sIsrTimeHandle = &ctx->handle;
+	primask = Driver_EnterCriticalSection();
+	sIsrGetStatus = FW_STATUS_ERROR;
+	sIsrGetMs = TEST_TIMEBASE_SENTINEL_MS;
+	sIsrCallCount = 0U;
+	Driver_ExitCriticalSection(primask);
+
+	if (NVIC_IRQPriorityConfig((uint8_t)IRQ_NO_TIM7, TEST_TIMEBASE_ISR_PRIORITY) != STATUS_OK)
+	{
+		return false;
+	}
+	if (NVIC_IRQInterruptConfig((uint8_t)IRQ_NO_TIM7, ENABLE) != STATUS_OK)
+	{
+		return false;
+	}
+	TEST_TIMEBASE_NVIC_STIR = (uint32_t)IRQ_NO_TIM7;
+	SysTick_DelayMs(TEST_TIMEBASE_SETTLE_MS);
+	if (NVIC_IRQInterruptConfig((uint8_t)IRQ_NO_TIM7, DISABLE) != STATUS_OK)
+	{
+		return false;
+	}
+
+	primask = Driver_EnterCriticalSection();
+	isr_status = sIsrGetStatus;
+	isr_now = sIsrGetMs;
+	isr_calls = sIsrCallCount;
+	sIsrTimeHandle = NULL;
+	Driver_ExitCriticalSection(primask);
+
+	if ((isr_calls != 1U) || (isr_status != FW_STATUS_OK))
+	{
+		return false;
+	}
+	if (OS_Time_Get(&ctx->handle, &after) != FW_STATUS_OK)
+	{
+		return false;
+	}
+	if ((FW_TimeElapsedMs(before, isr_now) > TEST_TIMEBASE_ISR_TOLERANCE_MS) ||
+		(FW_TimeElapsedMs(isr_now, after) > TEST_TIMEBASE_ISR_TOLERANCE_MS) ||
+		(FW_TimeElapsedMs(before, after) > TEST_TIMEBASE_ISR_TOLERANCE_MS))
 	{
 		return false;
 	}
@@ -480,6 +582,11 @@ int main(void)
 	}
 
 	if (passed && !test_timebase_timing(&ctx))
+	{
+		passed = false;
+	}
+
+	if (passed && !test_timebase_isr_read(&ctx))
 	{
 		passed = false;
 	}

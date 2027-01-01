@@ -19,7 +19,7 @@ static FW_Status_t fake_os_time_op_init(void *context)
 
 	if (fake == NULL)
 	{
-		return FW_STATUS_ERROR;
+		return FW_STATUS_INVALID_PARAM;
 	}
 
 	fake->init_call_count++;
@@ -50,7 +50,7 @@ static FW_Status_t fake_os_time_op_get_ms(void *context, uint32_t *now_ms)
 
 	if (fake == NULL)
 	{
-		return FW_STATUS_ERROR;
+		return FW_STATUS_INVALID_PARAM;
 	}
 
 	fake->get_ms_call_count++;

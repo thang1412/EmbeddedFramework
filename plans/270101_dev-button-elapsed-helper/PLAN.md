@@ -101,8 +101,8 @@ Success is observable when:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task start, research, planning, and baseline build | Branch/plan committed; baseline builds/checksums recorded | Done |
-| P1 | Implement the helper reuse and verify host/build checksums | Code formatted, tests/checks pass, two-run checksums match | In progress |
-| P2 | Independent review, findings resolution, audit | Review closed; audit PASS recorded | Planned |
+| P1 | Implement the helper reuse and verify host/build checksums | Code formatted, tests/checks pass, two-run checksums match | Done |
+| P2 | Independent review, findings resolution, audit | Review closed; audit PASS recorded | In progress |
 | P3 | Plan cleanup, pre-merge verification, merge | Cleanup commit local + remote CI green on exact HEAD; merged | Planned |
 
 ### Phase P0 — Task start, research, planning, and baseline build
@@ -156,30 +156,57 @@ Success is observable when:
   capture post-change verification evidence.
 - **Entry criteria:** P0 baseline builds pass and are recorded.
 - **Work breakdown:**
-  - [ ] In `Framework/Src/dev/dev_button.c`, add
+  - [x] In `Framework/Src/dev/dev_button.c`, add
         `#include "common/common_time.h"` in the Framework include group.
-  - [ ] Remove static `elapsed_ms()`; call
+  - [x] Remove static `elapsed_ms()`; call
         `FW_TimeElapsedMs(button->last_change_time_ms, current_time_ms)` in
         `Dev_Button_Process()`.
-  - [ ] Run `python Tools/standards/fmt_c_style.py --write` and
+  - [x] Run `python Tools/standards/fmt_c_style.py --write` and
         `python Tools/standards/check_c_style.py --fix` on changed C code, then
         re-run checks without fix; run naming and docs checks.
-  - [ ] Run host CMake configure/build/CTest and relevant unit test; verify the
+  - [x] Run host CMake configure/build/CTest and relevant unit test; verify the
         wrap test still passes.
-  - [ ] Run two-run clean builds in CubeIDE and Keil; verify 0 errors/0 warnings,
+  - [x] Run two-run clean builds in CubeIDE and Keil; verify 0 errors/0 warnings,
         `CHECKSUM MATCH (content)`, and record checksums for the code commit.
-  - [ ] Commit the code change with real CubeIDE and Keil `Checksum:` trailers;
+  - [x] Commit the code change with real CubeIDE and Keil `Checksum:` trailers;
         keep plan evidence updates in the plan commit(s).
 - **Deliverables:** Edited `dev_button.c`; code commit; verification outputs and
   checksums recorded.
-- **Evidence/verification:** `git diff`; style/naming/docs outputs; CTest
-  output; both toolchain build outputs, `checksum-compare.txt`,
-  `checksums.xor16`, `checksum_trailer` output.
+- **Evidence/verification:**
+  - Code commit: `15865b3` (`refactor(dev): reuse FW_TimeElapsedMs in button
+    debounce`). Diff: 2 insertions, 8 deletions in
+    `Framework/Src/dev/dev_button.c`: adds `#include "common/common_time.h"`,
+    removes static `elapsed_ms()`, and replaces its call with
+    `FW_TimeElapsedMs(button->last_change_time_ms, current_time_ms)`.
+  - `python Tools/standards/check_c_style.py --fix` and
+    `python Tools/standards/check_c_style.py`: `Checked 105 files: 0
+    violation(s).`
+  - `python Tools/standards/check_c_naming.py`: `Checked 105 files: 0
+    violation(s).`; `python Tools/check_docs.py`: `Checked 68 Markdown files
+    and 521 relative links: 0 broken, 0 plan-policy violations.`
+  - Python tool tests: `Tools/standards` 86 tests OK; `Tools/build` 63 tests
+    OK; `Tools/hw` 61 tests OK.
+  - Host CMake/CTest (`cmake --preset host && cmake --build --preset host &&
+    ctest --preset host --output-on-failure`): `100% tests passed out of 20`,
+    including `test_dev_button` (existing wrap test passes).
+  - Post-change two-run clean builds:
+    `EF_CUBEIDE_WORKSPACE='C:\Users\Welcome\AppData\Local\Temp\ef_cubeide_ws_NUCLEO_F446RE_270101'`
+    then `cmd.exe //c "Tools\build\build_project.bat --product NUCLEO_F446RE
+    --toolchain all --runs 2"` -> exit 0; CubeIDE runs 1/2 and 2/2 `0 errors,
+    0 warnings` + `CHECKSUM MATCH (content)`; Keil runs 1/2 and 2/2
+    `0 Error(s), 0 Warning(s)` + `CHECKSUM MATCH (content)`.
+  - Post-change checksums (identical to baseline, behavior-preserving):
+    `cubeide NUCLEO_F446RE_26121700_7E48.hex xor16=7E48`,
+    `cubeide NUCLEO_F446RE_26121700_1941.elf xor16=1941`,
+    `keil NUCLEO_F446RE_26121700_7C70.hex xor16=7C70`,
+    `keil NUCLEO_F446RE_26121700_90C9.axf xor16=90C9`.
+  - No unrelated files edited; `git diff master..HEAD` holds only the plan
+    files and `Framework/Src/dev/dev_button.c`.
 - **Exit criteria:** Code compiles/tests cleanly in host and both maintained
   toolchains; checksums recorded; no unrelated files edited.
 - **Rollback:** Revert the code commit on the task branch; baseline checksums
   remain recorded in P0.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P2 — Review and audit
 

@@ -209,8 +209,8 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, approval, baseline | Branch/plan committed; baseline recorded | Done |
-| P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | In progress |
-| P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | Planned |
+| P1 | Portable HAL I2C contract, fake, unit/contract tests | Contract/unit/contract tests pass | Done |
+| P2 | Driver review + non-blocking primitives + driver tests | Driver primitives tested; existing behavior preserved | In progress |
 | P3 | STM32F4 HAL I2C backend + BSP + backend tests/wrappers | Backend tests and maintained builds pass | Planned |
 | P4 | Target integration test, docs/D-047, hardware verification | Hardware evidence and checksum gates recorded | Planned |
 | P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; exact-HEAD local/remote CI green; merged | Planned |
@@ -259,7 +259,7 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   platform backend.
 - **Entry criteria:** P0 complete.
 - **Work breakdown:**
-  - [ ] Add `Framework/Inc/hal/hal_i2c.h`:
+  - [x] Add `Framework/Inc/hal/hal_i2c.h`:
     - types `HAL_I2C_Role_t` (master), `HAL_I2C_Addressing_t` (7-bit),
       `HAL_I2C_Config_t` (`clock_hz`, role, addressing, explicit padding);
     - `HAL_I2C_Ops_t` with `init`, `configure`, `write`, `read`,
@@ -272,26 +272,37 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
     - full Doxygen semantics: task-only/non-reentrant, timeout convention,
       partial count outputs, timeout/error abort + `HAL_I2C_Configure()`
       re-use covenant, status retvals.
-  - [ ] Add `Tests/Unit/fake_hal_i2c.{h,c}` with recording/fault injection for
+  - [x] Add `Tests/Unit/fake_hal_i2c.{h,c}` with recording/fault injection for
         init/configure/write/read/write_read.
-  - [ ] Add `Tests/Unit/test_hal_i2c.c` covering every dispatch validation,
+  - [x] Add `Tests/Unit/test_hal_i2c.c` covering every dispatch validation,
         zero-length rules, count propagation, status propagation, timeout/error
         cases, and NULL ops.
-  - [ ] Add `Tests/Contract/i2c/test_hal_i2c_contract.c` exercising shared
+  - [x] Add `Tests/Contract/i2c/test_hal_i2c_contract.c` exercising shared
         conformance behavior against the fake ops (same staging rationale as
         D-045/D-046: backend conformance via platform stub tests plus target
         test).
-  - [ ] Register sources/tests in `Tests/Unit/CMakeLists.txt` and
+  - [x] Register sources/tests in `Tests/Unit/CMakeLists.txt` and
         `Tests/Contract/CMakeLists.txt`; run style/naming checks and host
         build/CTest.
 - **Deliverables:** `hal_i2c.h`, fake, unit tests, contract tests, CMake
   updates.
-- **Evidence/verification:** style/naming outputs; host CTest all pass with new
-  tests; `git diff` review.
+- **Evidence/verification:**
+  - Code commit `0b0f940` (`feat(hal): add portable I2C HAL contract and
+    tests`): adds `Framework/Inc/hal/hal_i2c.h`,
+    `Tests/Unit/fake_hal_i2c.{h,c}`, `Tests/Unit/test_hal_i2c.c`,
+    `Tests/Contract/i2c/test_hal_i2c_contract.c`, CMake registrations.
+  - `check_c_style.py --fix` then `check_c_style.py`: `Checked 110 files: 0
+    violation(s).`; `check_c_naming.py`: `Checked 110 files: 0 violation(s).`;
+    `check_docs.py`: 68 Markdown files, 540 relative links, 0 broken,
+    0 plan-policy violations.
+  - Host CMake/CTest: `100% tests passed out of 22` including new
+    `test_hal_i2c` and `test_hal_i2c_contract`.
+  - Two-run CubeIDE/Keil builds at P1 tree: `0 errors, 0 warnings`, `CHECKSUM
+    MATCH (content)` `7E48/1941` and `7C70/90C9` (firmware source set unchanged).
 - **Exit criteria:** Contract compiles on host with warnings clean; all unit
   and contract tests pass; no platform/vendor includes in Framework.
 - **Rollback:** Revert phase commits on task branch.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P2 — Driver review + non-blocking primitives + driver tests
 

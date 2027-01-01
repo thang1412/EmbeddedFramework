@@ -1,13 +1,13 @@
 /**
  * @file    test_spi.c
- * @brief   NUCLEO-F446RE SPI HAL integration test over SPI2 with a loopback jumper.
+ * @brief   NUCLEO-F446RE SPI HAL integration test over SPI1 with a loopback jumper.
  * @ingroup tests_nucleo_f446re
  *
- * Runs in task context on the target board with a jumper wire between SPI2
- * MISO (PB14) and MOSI (PB15). The test initializes the platform clock,
- * SysTick, the TIM5 timebase through OS Time, binds LD2 and SPI2 GPIO pins
- * through the GPIO HAL/BSP (PB13 SCK/PB14 MISO/PB15 MOSI AF5, PB12 software
- * chip-select idle high), and checks:
+ * Runs in task context on the target board with a jumper wire between SPI1
+ * MISO (PA6) and MOSI (PA7) (Arduino D12/D11, the board-default SPI1 pins).
+ * The test initializes the platform clock, SysTick, the TIM5 timebase through
+ * OS Time, binds the GPIOA handle for PA5/PA6/PA7 and LD2, configures SPI1
+ * SCK/MISO/MOSI as AF5, and checks:
  *   - configure/transfer before init ERROR paths with output unchanged;
  *   - init success, active re-init BUSY, invalid configuration rejection, and
  *     1 MHz mode 0 configure success;
@@ -17,7 +17,10 @@
  *     and NULL rx discards received bytes;
  *   - reconfiguration to mode 3 (CPOL high, CPHA second edge, 2 MHz) passes a
  *     4-byte loopback transfer;
- *   - LD2 indicates PASS (500 ms on/off) or FAIL (100 ms on/off).
+ *   - PA5 is restored from SPI1 SCK alternate function to GPIO output after
+ *     the SPI tests and LD2 indicates PASS (500 ms on/off) or FAIL
+ *     (100 ms on/off). While SPI1 is active, PA5/SCK shares the LD2 pin, so
+ *     the LED reflects SCK activity until the final restore.
  *
  * The host procedure is documented in Tests/Integration/NUCLEO_F446RE/README.md.
  */
@@ -61,7 +64,7 @@ static const uint8_t sTestSpiMode3Pattern[] = { 0x12U, 0x34U, 0x56U, 0x78U };
 
 /*
  * @TestSpiContext_t
- * Test-owned timebase, GPIO handles, LED, and SPI backend/handle bound at the
+ * Test-owned timebase, GPIOA handle, LED, and SPI backend/handle bound at the
  * composition level of this test.
  */
 typedef struct
@@ -71,16 +74,13 @@ typedef struct
 	OS_Time_Handle_t			time_handle;
 	STM32F4_GPIO_Context_t		gpioa_ctx;
 	HAL_GPIO_Handle_t			gpioa_handle;
-	STM32F4_GPIO_Context_t		gpiob_ctx;
-	HAL_GPIO_Handle_t			gpiob_handle;
 	HAL_GPIO_Pin_t				led_pin;
-	HAL_GPIO_Pin_t				cs_pin;
 	Dev_LED_t					led;
 	STM32F4_SPI_Context_t		spi_ctx;
 	HAL_SPI_Handle_t			spi_handle;
 } TestSpiContext_t;
 
-/* @brief Bind LD2 on GPIOA and configure it as push-pull output off. */
+/* @brief Bind GPIOA and configure LD2 as push-pull output off. */
 static bool test_spi_bind_led(TestSpiContext_t *ctx)
 {
 	HAL_GPIO_Config_t led_config =
@@ -119,7 +119,7 @@ static bool test_spi_bind_led(TestSpiContext_t *ctx)
 	return Dev_LED_Off(&ctx->led) == FW_STATUS_OK;
 }
 
-/* @brief Configure SPI2 SCK/MISO/MOSI as AF5 and PB12 as software CS idle high. */
+/* @brief Configure SPI1 SCK/MISO/MOSI (PA5/PA6/PA7) as AF5. */
 static bool test_spi_configure_pins(TestSpiContext_t *ctx)
 {
 	HAL_GPIO_Config_t af_config =
@@ -128,53 +128,26 @@ static bool test_spi_configure_pins(TestSpiContext_t *ctx)
 		.pull = HAL_GPIO_PULL_NONE,
 		.speed = HAL_GPIO_SPEED_HIGH,
 		.output_type = HAL_GPIO_OUTPUT_TYPE_PUSH_PULL,
-		.alternate_function = BSP_NUCLEO_F446RE_SPI2_AlternateFunction(),
-	};
-	HAL_GPIO_Config_t cs_config =
-	{
-		.mode = HAL_GPIO_MODE_OUTPUT,
-		.pull = HAL_GPIO_PULL_NONE,
-		.speed = HAL_GPIO_SPEED_LOW,
-		.output_type = HAL_GPIO_OUTPUT_TYPE_PUSH_PULL,
-		.alternate_function = 0U,
+		.alternate_function = BSP_NUCLEO_F446RE_SPI1_AlternateFunction(),
 	};
 
-	if (STM32F4_GPIO_ContextInit(&ctx->gpiob_ctx,
-		BSP_NUCLEO_F446RE_SPI2_SCK_PORT) != FW_STATUS_OK)
+	if (HAL_GPIO_Configure(&ctx->gpioa_handle,
+		BSP_NUCLEO_F446RE_SPI1_SCK_Pin(), &af_config) != FW_STATUS_OK)
 	{
 		return false;
 	}
-	ctx->gpiob_handle.ops = &STM32F4_GPIO_Ops;
-	ctx->gpiob_handle.context = &ctx->gpiob_ctx;
-	ctx->cs_pin = BSP_NUCLEO_F446RE_SPI2_CS_Pin();
-
-	if (HAL_GPIO_Init(&ctx->gpiob_handle) != FW_STATUS_OK)
+	if (HAL_GPIO_Configure(&ctx->gpioa_handle,
+		BSP_NUCLEO_F446RE_SPI1_MISO_Pin(), &af_config) != FW_STATUS_OK)
 	{
 		return false;
 	}
-	if (HAL_GPIO_Configure(&ctx->gpiob_handle,
-		BSP_NUCLEO_F446RE_SPI2_SCK_Pin(), &af_config) != FW_STATUS_OK)
-	{
-		return false;
-	}
-	if (HAL_GPIO_Configure(&ctx->gpiob_handle,
-		BSP_NUCLEO_F446RE_SPI2_MISO_Pin(), &af_config) != FW_STATUS_OK)
-	{
-		return false;
-	}
-	if (HAL_GPIO_Configure(&ctx->gpiob_handle,
-		BSP_NUCLEO_F446RE_SPI2_MOSI_Pin(), &af_config) != FW_STATUS_OK)
-	{
-		return false;
-	}
-	if (HAL_GPIO_Configure(&ctx->gpiob_handle, ctx->cs_pin, &cs_config) !=
-		FW_STATUS_OK)
+	if (HAL_GPIO_Configure(&ctx->gpioa_handle,
+		BSP_NUCLEO_F446RE_SPI1_MOSI_Pin(), &af_config) != FW_STATUS_OK)
 	{
 		return false;
 	}
 
-	return HAL_GPIO_Write(&ctx->gpiob_handle, ctx->cs_pin, HAL_GPIO_HIGH) ==
-		FW_STATUS_OK;
+	return true;
 }
 
 /* @brief Bind TIM5 provider, bare-metal adapter, and OS Time handle. */
@@ -187,21 +160,18 @@ static void test_spi_bind_timebase(TestSpiContext_t *ctx)
 	ctx->time_handle.context = &ctx->adapter;
 }
 
-/* @brief Bind STM32F4 SPI2 backend context and HAL handle. */
+/* @brief Bind STM32F4 SPI1 backend context and HAL handle. */
 static bool test_spi_bind_backend(TestSpiContext_t *ctx)
 {
-	STM32F4_SPI_ContextInit(&ctx->spi_ctx, BSP_NUCLEO_F446RE_SPI2_Instance());
+	if (STM32F4_SPI_ContextInit(&ctx->spi_ctx,
+		BSP_NUCLEO_F446RE_SPI1_Instance()) != FW_STATUS_OK)
+	{
+		return false;
+	}
 	ctx->spi_handle.ops = &STM32F4_SPI_Ops;
 	ctx->spi_handle.context = &ctx->spi_ctx;
 
-	return ctx->spi_ctx.spi_handle.spi_regs == SPI2;
-}
-
-/* @brief Select the software chip-select line (active low). */
-static void test_spi_cs(TestSpiContext_t *ctx, bool select)
-{
-	HAL_GPIO_State_t level = select ? HAL_GPIO_LOW : HAL_GPIO_HIGH;
-	(void)HAL_GPIO_Write(&ctx->gpiob_handle, ctx->cs_pin, level);
+	return ctx->spi_ctx.spi_handle.spi_regs == SPI1;
 }
 
 /* @brief Compare two byte buffers without pulling a libc memcmp dependency. */
@@ -219,7 +189,7 @@ static bool test_spi_bytes_equal(const uint8_t *a, const uint8_t *b, size_t leng
 	return true;
 }
 
-/* @brief Make one mode-0 configuration for SPI2. */
+/* @brief Make one mode-0 configuration for SPI1. */
 static HAL_SPI_Config_t test_spi_mode0_config(void)
 {
 	HAL_SPI_Config_t config =
@@ -297,9 +267,7 @@ static bool test_spi_nonblocking_timeout(TestSpiContext_t *ctx)
 		tx[i] = (uint8_t)(0x10U + i);
 		rx[i] = 0U;
 	}
-	test_spi_cs(ctx, true);
 	st = HAL_SPI_Transfer(&ctx->spi_handle, tx, rx, sizeof(tx), 0U, &count);
-	test_spi_cs(ctx, false);
 	if (st != FW_STATUS_TIMEOUT)
 	{
 		return false;
@@ -321,35 +289,29 @@ static bool test_spi_nonblocking_timeout(TestSpiContext_t *ctx)
 	}) == FW_STATUS_OK;
 }
 
-/* @brief Run mode-0 loopback patterns over the SPI2 MISO/MOSI jumper. */
+/* @brief Run mode-0 loopback patterns over the SPI1 MISO/MOSI jumper. */
 static bool test_spi_mode0_loopback(TestSpiContext_t *ctx)
 {
 	uint8_t rx[sizeof(sTestSpiPattern)];
 	uint8_t dummy_rx[4] = { 0U, 0U, 0U, 0U };
 	size_t count = 0U;
 
-	test_spi_cs(ctx, true);
 	if (HAL_SPI_Transfer(&ctx->spi_handle, sTestSpiSingle, rx,
 		sizeof(sTestSpiSingle), TEST_SPI_TIMEOUT_MS, &count) != FW_STATUS_OK)
 	{
-		test_spi_cs(ctx, false);
 		return false;
 	}
-	test_spi_cs(ctx, false);
 	if ((count != sizeof(sTestSpiSingle)) ||
 		!test_spi_bytes_equal(rx, sTestSpiSingle, sizeof(sTestSpiSingle)))
 	{
 		return false;
 	}
 
-	test_spi_cs(ctx, true);
 	if (HAL_SPI_Transfer(&ctx->spi_handle, sTestSpiPattern, rx,
 		sizeof(sTestSpiPattern), TEST_SPI_TIMEOUT_MS, &count) != FW_STATUS_OK)
 	{
-		test_spi_cs(ctx, false);
 		return false;
 	}
-	test_spi_cs(ctx, false);
 	if ((count != sizeof(sTestSpiPattern)) ||
 		!test_spi_bytes_equal(rx, sTestSpiPattern, sizeof(sTestSpiPattern)))
 	{
@@ -357,14 +319,11 @@ static bool test_spi_mode0_loopback(TestSpiContext_t *ctx)
 	}
 
 	// NULL tx clocks dummy 0xFF bytes through the loopback jumper
-	test_spi_cs(ctx, true);
 	if (HAL_SPI_Transfer(&ctx->spi_handle, NULL, dummy_rx, sizeof(dummy_rx),
 		TEST_SPI_TIMEOUT_MS, &count) != FW_STATUS_OK)
 	{
-		test_spi_cs(ctx, false);
 		return false;
 	}
-	test_spi_cs(ctx, false);
 	if ((count != sizeof(dummy_rx)) ||
 		(dummy_rx[0] != 0xFFU) || (dummy_rx[1] != 0xFFU) ||
 		(dummy_rx[2] != 0xFFU) || (dummy_rx[3] != 0xFFU))
@@ -373,15 +332,12 @@ static bool test_spi_mode0_loopback(TestSpiContext_t *ctx)
 	}
 
 	// NULL rx discards the looped-back bytes
-	test_spi_cs(ctx, true);
 	if (HAL_SPI_Transfer(&ctx->spi_handle, sTestSpiMode3Pattern, NULL,
 		sizeof(sTestSpiMode3Pattern), TEST_SPI_TIMEOUT_MS, &count) !=
 		FW_STATUS_OK)
 	{
-		test_spi_cs(ctx, false);
 		return false;
 	}
-	test_spi_cs(ctx, false);
 	if (count != sizeof(sTestSpiMode3Pattern))
 	{
 		return false;
@@ -409,15 +365,12 @@ static bool test_spi_mode3_loopback(TestSpiContext_t *ctx)
 	{
 		return false;
 	}
-	test_spi_cs(ctx, true);
 	if (HAL_SPI_Transfer(&ctx->spi_handle, sTestSpiMode3Pattern, rx,
 		sizeof(sTestSpiMode3Pattern), TEST_SPI_TIMEOUT_MS, &count) !=
 		FW_STATUS_OK)
 	{
-		test_spi_cs(ctx, false);
 		return false;
 	}
-	test_spi_cs(ctx, false);
 	if ((count != sizeof(sTestSpiMode3Pattern)) ||
 		!test_spi_bytes_equal(rx, sTestSpiMode3Pattern,
 			sizeof(sTestSpiMode3Pattern)))
@@ -426,6 +379,32 @@ static bool test_spi_mode3_loopback(TestSpiContext_t *ctx)
 	}
 
 	return true;
+}
+
+/* @brief Restore PA5/LD2 from SPI1 SCK alternate function to GPIO output. */
+static bool test_spi_restore_led_pin(TestSpiContext_t *ctx)
+{
+	HAL_GPIO_Config_t led_config =
+	{
+		.mode = HAL_GPIO_MODE_OUTPUT,
+		.pull = HAL_GPIO_PULL_NONE,
+		.speed = HAL_GPIO_SPEED_LOW,
+		.output_type = HAL_GPIO_OUTPUT_TYPE_PUSH_PULL,
+		.alternate_function = 0U,
+	};
+
+	if (HAL_GPIO_Configure(&ctx->gpioa_handle, ctx->led_pin, &led_config) !=
+		FW_STATUS_OK)
+	{
+		return false;
+	}
+	if (Dev_LED_Init(&ctx->led, &ctx->gpioa_handle, ctx->led_pin,
+		BSP_NUCLEO_F446RE_LED_LD2_ACTIVE) != FW_STATUS_OK)
+	{
+		return false;
+	}
+
+	return Dev_LED_Off(&ctx->led) == FW_STATUS_OK;
 }
 
 /* @brief Drive one LD2 on/off indication cycle with SysTick timing. */
@@ -485,13 +464,9 @@ int main(void)
 	{
 		passed = false;
 	}
-	if (passed && (Dev_LED_Off(&ctx.led) != FW_STATUS_OK))
+	if (!test_spi_restore_led_pin(&ctx))
 	{
 		passed = false;
-	}
-	if (passed)
-	{
-		SysTick_DelayMs(TEST_SPI_SETTLE_MS);
 	}
 	if (!passed)
 	{

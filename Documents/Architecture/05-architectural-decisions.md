@@ -2003,12 +2003,16 @@ honest about the NUCLEO-F446RE having no on-board SPI peer.
   remain compatible. Full-duplex polling writes one frame and reads one frame
   per exchange (reading and discarding even when `rx_data` is NULL) to avoid
   overrun, and waits for BSY to clear before success per D-031.
-- **BSP and target verification.** NUCLEO-F446RE BSP exposes SPI2 (PB13
-  SCK/PB14 MISO/PB15 MOSI AF5, PB12 software CS) and SPI1 (PA5/PA6/PA7 AF5,
-  with PA5 shared with LD2). Target verification uses SPI2 with an external
-  loopback jumper between PB14 and PB15 (no NUCLEO on-board SPI peer exists);
-  if the jumper is unavailable the data-loopback gate is blocked and not
-  claimed.
+- **BSP and target verification.** NUCLEO-F446RE BSP exposes SPI1 (PA5
+  SCK/PA6 MISO/PA7 MOSI AF5, the board-default Arduino D13/D12/D11 SPI pin
+  set; PA5 is shared with LD2) and SPI2 (PB13 SCK/PB14 MISO/PB15 MOSI AF5,
+  PB12 software CS). Target verification uses SPI1 with an external loopback
+  jumper between PA6 (MISO) and PA7 (MOSI) (maintainer direction 2027-01-01:
+  SPI1 is the board-default populated Arduino SPI pin set; only one SPI pin
+  set is used at a time). PA5 is configured as AF5 during the SPI tests and
+  restored to a GPIO output afterwards for LD2 PASS/FAIL indication. No
+  NUCLEO on-board SPI peer exists; if the jumper is unavailable the
+  data-loopback gate is blocked and not claimed.
 
 **Consequences.**
 
@@ -2019,6 +2023,10 @@ honest about the NUCLEO-F446RE having no on-board SPI peer.
   target integration in M5-C; binding the shared suite directly to the backend
   is deferred until host-compilable driver seams exist (same rationale as
   D-045).
+- Target verification follows the board-default SPI1 pin set; SPI2 BSP
+  identities remain available for products that route those pins, but only
+  one SPI pin set is active at a time and PA5/LD2 sharing is documented in
+  BSP, README, and test code.
 - Hardware target verification requires one documented loopback jumper or an
   approved peer; register/timeout checks alone are not reported as data-level
   loopback proof.

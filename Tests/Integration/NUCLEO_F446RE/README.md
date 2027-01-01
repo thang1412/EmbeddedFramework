@@ -19,9 +19,10 @@ application target in each maintained wrapper:
 - `test_uart.c` verifies the portable UART HAL, STM32F4 UART backend, BSP
   USART2 VCP pins, TIM5-based `timeout_ms` behavior, and host echo exchange
   over the ST-LINK Virtual COM Port.
-- `test_spi.c` verifies the portable SPI HAL, STM32F4 SPI backend, BSP SPI2
-  pins, TIM5-based `timeout_ms` behavior, and mode-0/mode-3 full-duplex
-  loopback through an external PB14 (MISO) to PB15 (MOSI) jumper.
+- `test_spi.c` verifies the portable SPI HAL, STM32F4 SPI backend, BSP SPI1
+  pins (board-default Arduino D13/D12/D11), TIM5-based `timeout_ms` behavior,
+  and mode-0/mode-3 full-duplex loopback through an external PA6 (MISO) to
+  PA7 (MOSI) jumper.
 
 Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
 Any other `.c` file in this directory that does not define `main()` is a
@@ -153,44 +154,48 @@ Procedure:
 
 ### SPI integration test (`test_spi.c`)
 
-The test uses SPI2 on the NUCLEO-F446RE ST morpho/Arduino-adjacent pins: PB13
-(SCK), PB14 (MISO), PB15 (MOSI) configured as AF5, plus PB12 as a software
-GPIO chip-select driven low around each transfer and idle high otherwise. The
-HAL never toggles CS. There is no on-board SPI peer, so **install a jumper wire
-between PB14 (MISO) and PB15 (MOSI)** before running the loopback checks.
+The test uses the board-default SPI1 pins on the Arduino header: **PA5 (SCK,
+Arduino D13)**, **PA6 (MISO, D12)**, and **PA7 (MOSI, D11)** configured as
+AF5. PA5 is shared with LD2 on NUCLEO-F446RE: while SPI1 is active the LED
+follows SCK/idle level, and after the SPI tests the firmware reconfigures PA5
+back to a GPIO output to display the PASS/FAIL pattern. The HAL never toggles
+chip-select; no external CS is needed for this loopback test. There is no
+on-board SPI peer, so **install a jumper wire between PA6 (MISO) and PA7
+(MOSI)** (Arduino D12 to D11) before running the loopback checks.
 
 The test initializes the platform clock, SysTick, and TIM5/OS Time timebase,
-binds LD2 and the SPI2 GPIO pins through the GPIO HAL/BSP, binds the STM32F4
-SPI backend, and checks:
+binds GPIOA and LD2, configures SPI1 GPIO pins through the GPIO HAL/BSP,
+binds the STM32F4 SPI backend, and checks:
 
 - configure/transfer before init return `ERROR` with output unchanged;
 - init succeeds, active re-init returns `BUSY`, invalid configuration is
   rejected, and 1 MHz mode 0 (CPOL low, CPHA first) configures successfully;
 - a nonblocking `timeout_ms=0` 8-byte transfer returns `TIMEOUT` with a partial
   count smaller than the requested length (the SPI state is then reconfigured);
-- with the PB14↔PB15 jumper, mode-0 loopback returns the exact single-byte
+- with the PA6↔PA7 jumper, mode-0 loopback returns the exact single-byte
   `0xA5` and 8-byte pattern `00 FF 55 AA 01 80 7E C3`, NULL TX clocks dummy
   `0xFF` bytes, and NULL RX completes while discarding bytes;
 - reconfiguration to mode 3 (CPOL high, CPHA second edge, 2 MHz) passes the
   exact 4-byte loopback pattern `12 34 56 78`;
-- LD2 PASS/FAIL result pattern.
+- PA5 is restored to GPIO output and LD2 shows the PASS/FAIL result pattern.
 
 Procedure:
 
-1. Connect a jumper between PB14 and PB15 on the NUCLEO-F446RE board (common
-   ground is already on-board); do not connect external high voltage.
+1. Connect a jumper between **PA6 (SPI1_MISO, D12)** and **PA7
+   (SPI1_MOSI, D11)** on the NUCLEO-F446RE board; do not connect external high
+   voltage. SPI1 is the board-default Arduino SPI pin set.
 2. Flash `test_spi` firmware (for example
    `Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_*.hex` via
    CubeIDE, Keil, or `python Tools/hw/target.py flash <hex> --confirm`).
-3. Reset the board and observe LD2:
+3. Reset the board and observe LD2 after the short SPI phase:
    - PASS: 500 ms on / 500 ms off (all self-checks and loopback patterns
      succeeded).
    - FAIL: 100 ms on / 100 ms off (self-check, timeout, or loopback data
-     failed; verify the PB14↔PB15 jumper and wiring before treating it as a
+     failed; verify the PA6↔PA7 jumper and wiring before treating it as a
      firmware failure).
 4. Optional read-only evidence via SWD: `python Tools/hw/target.py blink`
-   classifies the LD2 pattern; SPI2 registers at `0x40003800` (CR1),
-   `0x40003804` (CR2), `0x40003808` (SR) can be read without issuing a halt
+   classifies the LD2 pattern; SPI1 registers at `0x40013000` (CR1),
+   `0x40013004` (CR2), `0x40013008` (SR) can be read without issuing a halt
    or write. If the jumper is absent, do not claim data-loopback pass.
 
 ## 2. Prerequisites
@@ -202,8 +207,8 @@ Procedure:
   only: PA9 (USART1_TX) to adapter RX, PA10 (USART1_RX) to adapter TX, common
   GND. The `test_uart.c` test uses the on-board ST-LINK VCP (USART2 PA2/PA3)
   and needs no adapter or external wiring.
-- Jumper wire between PB14 (SPI2_MISO) and PB15 (SPI2_MOSI) for `test_spi.c`
-  loopback data verification.
+- Jumper wire between PA6 (SPI1_MISO, D12) and PA7 (SPI1_MOSI, D11) for
+  `test_spi.c` loopback data verification.
 - Bench wiring limited to the LED, user button, and optional USART. Do not
   connect external high voltage or motor hardware for this test.
 
@@ -269,7 +274,7 @@ the GPIO integration test procedure in section 1, for `test_timebase.c`
 follow the timebase integration test procedure in section 1, for `test_uart.c`
 follow the UART integration test procedure in section 1 with the host serial
 peer attached, and for `test_spi.c` follow the SPI integration test procedure
-in section 1 with the PB14↔PB15 loopback jumper installed.
+in section 1 with the PA6↔PA7 loopback jumper installed.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash

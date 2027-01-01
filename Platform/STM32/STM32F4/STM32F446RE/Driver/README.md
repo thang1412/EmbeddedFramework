@@ -123,6 +123,16 @@ word (8-bit word gives 7 data bits + parity; 9-bit word gives 8 data bits +
 parity); the write path masks bit 7 for the 8-bit+parity case to match the
 read path.
 
+The SPI driver exposes the analogous non-blocking polling seam:
+`SPI_GetFlagStatus`, `SPI_TryWriteFrame`, `SPI_TryReadFrame`, and
+`SPI_TryInit`. `SPI_TryInit` validates/configures without `SPI_Init`'s fixed
+`SPI_TIMEOUT_LOOPS` BSY drain and returns `STATUS_BUSY` when BSY is set;
+`SPI_TryReadFrame` snapshots SR, reads DR into a local frame, clears OVR with
+the DR-then-SR sequence, and reports `STATUS_ERROR` without overwriting
+caller data/count on overrun. Existing blocking, IT, DMA, CRC and TI APIs keep
+their documented behavior and fixed budgets; a HAL polling caller owns its
+millisecond deadline, SPE enable, chip-select GPIO, and BSY completion wait.
+
 `SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
 with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4
 FPU is enabled before any C code can execute a floating-point instruction.

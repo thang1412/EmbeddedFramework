@@ -39,14 +39,9 @@ Status_t SPI_PeripheralClockControl(SPI_RegDef_t *spi_regs, uint8_t enable)
 	return PERIPHERAL_CLOCK_CONTROL(sSpiClockTable, spi_regs, enable);
 }
 
-Status_t SPI_Init(SPI_Handle_t *spi_handle)
+/* @brief Validates handle, port and every configuration field without touching hardware. */
+static Status_t spi_validate_config(const SPI_Handle_t *spi_handle)
 {
-	uint32_t cr1 = 0U;
-	Status_t ret;
-
-	// input validation: nothing is configured on an invalid request. Every config field is
-	// range-checked against its macro group, so an out-of-range value cannot silently become
-	// a different configuration through the bit masks below
 	if ((spi_handle == NULL) || !spi_instance_valid(spi_handle->spi_regs) ||
 			(spi_handle->config.device_mode > SPI_DEVICE_MODE_MASTER) ||
 			(spi_handle->config.bus_config > SPI_BUS_CONFIG_SIMPLEX_RXONLY) ||
@@ -59,23 +54,14 @@ Status_t SPI_Init(SPI_Handle_t *spi_handle)
 		return STATUS_INVALID_PARAM;
 	}
 
-	// peripheral clock enable
+	return STATUS_OK;
+}
 
-	ret = SPI_PeripheralClockControl(spi_handle->spi_regs, ENABLE);
-	if (ret != STATUS_OK)
-	{
-		return ret;
-	}
-
-	// A frame that is still on the wire would be truncated by SPE going low, so the running
-	// frame is drained first. BSY is already low while SPE = 0, so a fresh peripheral does not
-	// wait here at all. The poll budget lives in SPI_TIMEOUT_LOOPS, so a bus that never
-	// releases BSY reports instead of hanging the CPU
-	ret = WaitForFlagReset(&spi_handle->spi_regs->SR, SPI_BUSY_FLAG, SPI_TIMEOUT_LOOPS);
-	if (ret != STATUS_OK)
-	{
-		return ret;
-	}
+/* @brief Applies the validated configuration after clock enable and BSY check. */
+static Status_t spi_apply_config(SPI_Handle_t *spi_handle)
+{
+	uint32_t cr1 = 0U;
+	Status_t ret;
 
 	//1. Drop what a previous configuration and a previous session left behind: SPE, with which
 	// BR, CPOL, CPHA and DFF cannot change at all, the buffers and the busy states of an
@@ -170,6 +156,64 @@ Status_t SPI_Init(SPI_Handle_t *spi_handle)
 	spi_handle->spi_regs->CR1 = cr1;
 
 	return STATUS_OK;
+}
+
+Status_t SPI_Init(SPI_Handle_t *spi_handle)
+{
+	Status_t ret;
+
+	// input validation: nothing is configured on an invalid request. Every config field is
+	// range-checked against its macro group, so an out-of-range value cannot silently become
+	// a different configuration through the bit masks below
+	ret = spi_validate_config(spi_handle);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// peripheral clock enable
+	ret = SPI_PeripheralClockControl(spi_handle->spi_regs, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// A frame that is still on the wire would be truncated by SPE going low, so the running
+	// frame is drained first. BSY is already low while SPE = 0, so a fresh peripheral does not
+	// wait here at all. The poll budget lives in SPI_TIMEOUT_LOOPS, so a bus that never
+	// releases BSY reports instead of hanging the CPU
+	ret = WaitForFlagReset(&spi_handle->spi_regs->SR, SPI_BUSY_FLAG, SPI_TIMEOUT_LOOPS);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	return spi_apply_config(spi_handle);
+}
+
+Status_t SPI_TryInit(SPI_Handle_t *spi_handle)
+{
+	Status_t ret;
+
+	ret = spi_validate_config(spi_handle);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	ret = SPI_PeripheralClockControl(spi_handle->spi_regs, ENABLE);
+	if (ret != STATUS_OK)
+	{
+		return ret;
+	}
+
+	// non-blocking replacement for SPI_Init's drain: report BUSY without modifying registers
+	if (SPI_GetFlagStatus(spi_handle->spi_regs, SPI_BUSY_FLAG) == (uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	return spi_apply_config(spi_handle);
 }
 
 Status_t SPI_DeInit(SPI_RegDef_t *spi_regs)
@@ -270,6 +314,86 @@ Status_t SPI_ReceiveData(SPI_RegDef_t *spi_regs, uint8_t *rx_buffer, uint32_t le
 		len -= width;
 	}
 
+	return STATUS_OK;
+}
+
+uint8_t SPI_GetFlagStatus(SPI_RegDef_t *spi_regs, uint32_t flag)
+{
+	if (!spi_instance_valid(spi_regs) || (flag == 0U))
+	{
+		return (uint8_t)FLAG_RESET;
+	}
+
+	return GetFlagStatus(&spi_regs->SR, flag);
+}
+
+Status_t SPI_TryWriteFrame(SPI_Handle_t *spi_handle, const uint8_t *data,
+	uint32_t length, uint32_t *consumed)
+{
+	uint32_t width;
+
+	if ((spi_handle == NULL) || !spi_instance_valid(spi_handle->spi_regs) ||
+		(data == NULL) || (consumed == NULL) || (length == 0U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	width = spi_frame_bytes(spi_handle->spi_regs);
+	if (length < width)
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	if (SPI_GetFlagStatus(spi_handle->spi_regs, SPI_TXE_FLAG) != (uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	spi_write_frame(spi_handle->spi_regs, data, width);
+	*consumed = width;
+	return STATUS_OK;
+}
+
+Status_t SPI_TryReadFrame(SPI_Handle_t *spi_handle, uint8_t *data,
+	uint32_t capacity, uint32_t *received)
+{
+	uint32_t width;
+	uint32_t sr;
+	uint32_t i;
+	uint8_t frame[2] = { 0U, 0U };
+
+	if ((spi_handle == NULL) || !spi_instance_valid(spi_handle->spi_regs) ||
+		(data == NULL) || (received == NULL) || (capacity == 0U))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	width = spi_frame_bytes(spi_handle->spi_regs);
+	if (capacity < width)
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	if (SPI_GetFlagStatus(spi_handle->spi_regs, SPI_RXNE_FLAG) != (uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	// snapshot SR before DR; DR read followed by SR read clears OVR, and local unpack keeps
+	// caller data untouched when OVR is reported
+	sr = spi_handle->spi_regs->SR;
+	spi_read_frame(spi_handle->spi_regs, frame, width);
+	(void)spi_handle->spi_regs->SR;
+	if ((sr & SPI_OVR_FLAG) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	for (i = 0U; i < width; i++)
+	{
+		data[i] = frame[i];
+	}
+	*received = width;
 	return STATUS_OK;
 }
 

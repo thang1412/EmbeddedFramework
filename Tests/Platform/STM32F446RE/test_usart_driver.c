@@ -8,6 +8,83 @@
 
 #include "stm32f446xx_usart_driver.h"
 
+static int test_nonblocking_validation(void)
+{
+	USART_Handle_t handle;
+	uint8_t data[4] = { 1U, 2U, 3U, 4U };
+	uint32_t count = 0xDEADU;
+
+	handle.usart_regs = NULL;
+	handle.config.mode = USART_MODE_TXRX;
+	handle.config.baud = USART_STD_BAUD_115200;
+	handle.config.stop_bits = USART_STOPBITS_1;
+	handle.config.word_length = USART_WORDLEN_8BITS;
+	handle.config.parity_control = USART_PARITY_DISABLE;
+	handle.config.hw_flow_control = USART_HW_FLOW_CTRL_NONE;
+
+	/* Invalid flags/ports return FLAG_RESET without touching hardware. */
+	if (USART_GetFlagStatus(NULL, USART_FLAG_TXE) != (uint8_t)FLAG_RESET)
+	{
+		return 1;
+	}
+	if (USART_GetFlagStatus(USART1, 0U) != (uint8_t)FLAG_RESET)
+	{
+		return 2;
+	}
+
+	/* NULL handle/port/buffer/output and short length are rejected before MMIO. */
+	if (USART_TryWriteFrame(NULL, data, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 3;
+	}
+	if (USART_TryWriteFrame(&handle, data, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 4;
+	}
+	handle.usart_regs = USART1;
+	if (USART_TryWriteFrame(&handle, NULL, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 5;
+	}
+	if (USART_TryWriteFrame(&handle, data, sizeof(data), NULL) != STATUS_INVALID_PARAM)
+	{
+		return 6;
+	}
+	if (USART_TryWriteFrame(&handle, data, 0U, &count) != STATUS_INVALID_PARAM)
+	{
+		return 7;
+	}
+
+	handle.usart_regs = NULL;
+	if (USART_TryReadFrame(NULL, data, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 8;
+	}
+	if (USART_TryReadFrame(&handle, data, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 9;
+	}
+	handle.usart_regs = USART1;
+	if (USART_TryReadFrame(&handle, NULL, sizeof(data), &count) != STATUS_INVALID_PARAM)
+	{
+		return 10;
+	}
+	if (USART_TryReadFrame(&handle, data, sizeof(data), NULL) != STATUS_INVALID_PARAM)
+	{
+		return 11;
+	}
+	if (USART_TryReadFrame(&handle, data, 0U, &count) != STATUS_INVALID_PARAM)
+	{
+		return 12;
+	}
+	if (count != 0xDEADU)
+	{
+		return 13;
+	}
+
+	return 0;
+}
+
 uint32_t RCC_GetHCLKValue(void)
 {
 	return 16000000U;
@@ -87,6 +164,10 @@ int main(void)
 	if (USART_ComputeBRR(45000000U, 1U, 0U, &brr) != STATUS_INVALID_PARAM)
 	{
 		return 11;
+	}
+	if (test_nonblocking_validation() != 0)
+	{
+		return 12;
 	}
 	return 0;
 }

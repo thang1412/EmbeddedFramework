@@ -5,7 +5,7 @@ devices.
 
 ## 1. Purpose
 
-This directory contains three integration tests selected through the active
+This directory contains four integration tests selected through the active
 application target in each maintained wrapper:
 
 - `test_baseline.c` verifies the shared platform tree builds from one source
@@ -16,6 +16,9 @@ application target in each maintained wrapper:
 - `test_timebase.c` verifies the TIM5 hardware timebase provider behind the
   generic bare-metal OS Time adapter, monotonic timing accuracy against
   SysTick, timeout behavior, and coexistence with SysTick and GPIO.
+- `test_uart.c` verifies the portable UART HAL, STM32F4 UART backend, BSP
+  USART2 VCP pins, TIM5-based `timeout_ms` behavior, and host echo exchange
+  over the ST-LINK Virtual COM Port.
 
 Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
 Any other `.c` file in this directory that does not define `main()` is a
@@ -91,13 +94,69 @@ Procedure:
 TIM5 is reserved for the platform timebase; do not assign it to product PWM
 or capture use.
 
+### UART integration test (`test_uart.c`)
+
+The test uses the NUCLEO-F446RE on-board ST-LINK Virtual COM Port (USART2 on
+PA2 TX / PA3 RX, AF7) and needs no external USB-to-TTL adapter. It initializes
+the platform clock, SysTick, and the TIM5/OS Time timebase, configures the
+USART2 pins through the GPIO HAL and BSP pin identities, binds the STM32F4
+UART HAL backend, and checks:
+
+- configure/write before init return `ERROR` and leave outputs unchanged;
+- init succeeds, active re-init returns `BUSY`, invalid configuration is
+  rejected, and 115200 8N1 TX_RX configuration succeeds;
+- a read with `timeout_ms=0` on an idle line returns `TIMEOUT` with zero bytes;
+- a finite 20 ms read timeout returns `TIMEOUT` with zero bytes and completes
+  through the active TIM5 timebase within the documented tolerance;
+- host handshake and echo:
+  1. The target periodically sends
+     `NUCLEO-F446RE UART HAL READY\r\n` for up to 15 s until the host sends the
+     single ASCII byte `S`.
+  2. After receiving `S`, the target sends `GO\r\n` and waits up to 5 s for
+     exactly 16 bytes: `NUCLEO-UART-ECHO`.
+  3. The target verifies the payload and echoes the same 16 bytes back.
+
+Procedure:
+
+1. Flash `test_uart` firmware (for example the staged `.hex` from
+   `Projects/NUCLEO_F446RE/CubeIDE/Output/` via CubeIDE, Keil, or
+   `python Tools/hw/target.py flash <hex> --confirm`). LD2 stays off during
+   self-checks.
+2. Before the 15 s host wait expires, open the ST-LINK VCP COM port on the PC
+   at **115200 8N1**, no flow control. For the NUCLEO-F446RE on Windows the
+   ST-Link VCP is typically `COM3`; use any serial terminal or host script.
+3. Wait for the `NUCLEO-F446RE UART HAL READY` banner, send the single byte
+   `S` (0x53) with no newline, wait for `GO\r\n`, then send exactly the
+   16-byte payload `NUCLEO-UART-ECHO` and verify the same 16 bytes are echoed.
+   One minimal Windows PowerShell check using `.NET SerialPort`:
+
+   ```powershell
+   $p = New-Object System.IO.Ports.SerialPort
+   $p.PortName = "COM3"; $p.BaudRate = 115200; $p.Parity = "None"
+   $p.DataBits = 8; $p.StopBits = "One"; $p.ReadTimeout = 200
+   $p.Open()
+   # Read until "NUCLEO-F446RE UART HAL READY`r`n" is seen (timeout 15 s),
+   # write byte 0x53, read until "GO`r`n", write ASCII "NUCLEO-UART-ECHO",
+   # read exactly 16 bytes and compare them to the payload.
+   $p.Close()
+   ```
+
+   The complete host peer script used for M5-B bench verification is kept as
+   bench evidence in the task plan.
+4. Observe the LD2 result pattern:
+   - PASS: 500 ms on / 500 ms off (self-checks and host echo succeeded).
+   - FAIL: 100 ms on / 100 ms off (self-check, timeout, handshake, payload, or
+     echo failed; no host start byte within 15 s also selects FAIL).
+
 ## 2. Prerequisites
 
 - NUCLEO-F446RE board and its on-board ST-LINK. Record the board revision.
 - CubeIDE with GNU Arm Embedded, or Keil MDK with ARM Compiler 6 and the
   STM32F446RETx device pack.
-- Optional USB-to-TTL adapter (3.3 V) for the USART1 check:
-  PA9 (USART1_TX) to adapter RX, PA10 (USART1_RX) to adapter TX, common GND.
+- Optional USB-to-TTL adapter (3.3 V) for the optional USART1 baseline check
+  only: PA9 (USART1_TX) to adapter RX, PA10 (USART1_RX) to adapter TX, common
+  GND. The `test_uart.c` test uses the on-board ST-LINK VCP (USART2 PA2/PA3)
+  and needs no adapter or external wiring.
 - Bench wiring limited to the LED, user button, and optional USART. Do not
   connect external high voltage or motor hardware for this test.
 
@@ -127,9 +186,9 @@ following:
 - The 11 approved driver sources are present: Common, RCC, GPIO, USART, SPI,
   I2C, TIM, DMA, ADC, CRC, and PWR.
 - Exactly one selected application target is compiled: `test_baseline.c`,
-  `test_gpio.c`, or `test_timebase.c` (plus any helper `.c` files in this
-  directory that do not define `main()`), the product `Src/main.c` composition
-  root, or one example when running an example check.
+  `test_gpio.c`, `test_timebase.c`, or `test_uart.c` (plus any helper `.c`
+  files in this directory that do not define `main()`), the product
+  `Src/main.c` composition root, or one example when running an example check.
 - Exactly one startup implementation is compiled for the active toolchain.
   GCC and ARMClang startup files are never compiled together.
 - Runtime matches the active toolchain: GCC/Newlib for CubeIDE, ARMClang/Keil
@@ -158,8 +217,10 @@ driver; framework code may not.
 ## 4. Flash gate
 
 The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
-the GPIO integration test procedure in section 1, and for `test_timebase.c`
-follow the timebase integration test procedure in section 1.
+the GPIO integration test procedure in section 1, for `test_timebase.c`
+follow the timebase integration test procedure in section 1, and for
+`test_uart.c` follow the UART integration test procedure in section 1 with the
+host serial peer attached.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash
@@ -308,8 +369,9 @@ Notes:
 - Keil project under `Projects/NUCLEO_F446RE/Keil/`.
 - Integration test sources:
   `Tests/Integration/NUCLEO_F446RE/test_baseline.c`,
-  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`, and
-  `Tests/Integration/NUCLEO_F446RE/test_timebase.c`. A test is any flat `.c`
+  `Tests/Integration/NUCLEO_F446RE/test_gpio.c`,
+  `Tests/Integration/NUCLEO_F446RE/test_timebase.c`, and
+  `Tests/Integration/NUCLEO_F446RE/test_uart.c`. A test is any flat `.c`
   file in this directory that defines `main()`.
 - Any other `.c` file in `Tests/Integration/NUCLEO_F446RE/` without `main()`
   is a helper: it is compiled with whichever test is active and must not
@@ -324,8 +386,9 @@ Notes:
   `python Tools/build/select_active_source.py --list` to see selectable test
   files (the current target is marked `(active)`), then
   `python Tools/build/select_active_source.py test_gpio`,
-  `python Tools/build/select_active_source.py test_baseline`, or
-  `python Tools/build/select_active_source.py test_timebase`.
+  `python Tools/build/select_active_source.py test_baseline`,
+  `python Tools/build/select_active_source.py test_timebase`, or
+  `python Tools/build/select_active_source.py test_uart`.
   The tool updates both CubeIDE and Keil together, includes the selected test
   plus helper `.c` files, and excludes the product source and the other tests;
   when the test run is over, restore the default with

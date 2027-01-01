@@ -49,6 +49,7 @@
 
 #include "os_time_baremetal.h"
 #include "stm32f446xx_tim_driver.h"
+#include "stm32f4_hal_time.h"
 
 /*
  * @STM32F4_OS_TIME_CONTEXT_T
@@ -136,6 +137,11 @@ FW_Status_t STM32F4_OsTime_Init(void *context);
  *       interrupts to snapshot coherent overflow/counter state.
  */
 FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms);
+
+/*
+ * STM32F4_OsTime_GetActiveMs() is declared in stm32f4_hal_time.h (included
+ * above) for platform HAL backends; its implementation is in the provider .c.
+ */
 
 /**
  * @brief TIM5 update interrupt handler for the timebase overflow extension.

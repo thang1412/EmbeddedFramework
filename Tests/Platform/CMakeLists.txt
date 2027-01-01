@@ -65,3 +65,13 @@ target_include_directories(test_stm32f4_os_time_provider
         ${EF_BAREMETAL_OS_INC})
 target_compile_options(test_stm32f4_os_time_provider PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wno-int-to-pointer-cast>)
+
+ef_add_platform_test(test_stm32f4_hal_uart
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_stm32f4_hal_uart.c
+    ${EF_STM32F446RE_HAL_DIR}/stm32f4_hal_uart.c)
+target_include_directories(test_stm32f4_hal_uart
+    PRIVATE
+        ${EF_STM32F446RE_DRIVER_INC}
+        ${EF_STM32F446RE_HAL_DIR})
+target_compile_options(test_stm32f4_hal_uart PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wno-int-to-pointer-cast>)

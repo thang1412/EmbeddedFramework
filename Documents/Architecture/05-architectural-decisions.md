@@ -1881,6 +1881,86 @@ text.
 - Executable contract tests and `Tests/Contract/` content arrive with
   implementation tasks; the architecture baseline records only the strategy.
 
+## D-045 — Portable UART HAL contract and synchronous timeout model
+
+**Context.** M5-B adds the first communication HAL after the M5-A timebase.
+The existing STM32F446RE USART driver is interrupt/callback and polling based:
+its blocking `USART_SendData`/`USART_ReceiveData` waits use the fixed
+`USART_TIMEOUT_LOOPS` poll budget rather than elapsed milliseconds, and its
+IT path requires ISR routing through `USART_IRQHandling`. A portable contract
+must expose `timeout_ms` per D-039 without leaking STM32 types, using OS
+Interface/RTOS APIs from a HAL backend, or adding ISR composition before its
+milestone.
+
+**Decision (maintainer approved 2027-01-01).**
+
+- **Contract identity.** The portable asynchronous-serial contract is
+  `Framework/Inc/hal/hal_uart.h` with `HAL_UART_*` types and
+  `HAL_UART_Ops_t`. "UART" is the portable abstraction name; platform
+  peripherals such as STM32 USART implement it. The handle is
+  `{ const HAL_UART_Ops_t *ops; void *context; }`, one handle per instance;
+  binding is immutable after initialization.
+- **M5-B API surface.** Synchronous Main/Task-context operations only:
+  `init`, `configure`, `write`, and `read`:
+  - `init` initializes the backend instance; active re-init is
+    `FW_STATUS_BUSY`; failed init rolls back and is retryable.
+  - `configure` validates portable configuration and enables the instance;
+    board pin muxing must already be configured (BSP supplies pin identities).
+    Pre-apply validation failures (invalid/unsupported configuration,
+    unrepresentable baud, or busy handle) leave any previous successful
+    configuration active and untouched; an apply-stage failure disables the
+    peripheral and leaves it unconfigured and safe to reconfigure.
+  - `write`/`read` take explicit `timeout_ms` and a required
+    `transferred`/`received` output. They complete the whole requested length
+    on OK; on `FW_STATUS_TIMEOUT` they report the actual partial count; on
+    other errors they leave the output unchanged. `0` means one non-blocking
+    attempt, `FW_WAIT_FOREVER` waits indefinitely, finite values use
+    wrap-safe `FW_TimeElapsedMs`/`FW_TimeReached` deadlines. Operations are
+    non-reentrant, not ISR-safe, and not cancelable; one outstanding operation
+    per handle and no concurrent IT/DMA use on the same instance.
+  - M5-B supports 8 data bits, no/even/odd parity, 1/2 stop bits, and
+    none/CTS/RTS/CTS_RTS flow control; unsupported values or combinations are
+    rejected explicitly. Asynchronous/IT/DMA callbacks, LIN, SmartCard, IrDA,
+    multiprocessor, and 0.5/1.5 stop-bit modes are deferred.
+- **Timeout time source and driver seam.** The STM32F4 timebase provider
+  (`Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_os_time_provider`) owns a
+  platform-private getter for the active TIM5 monotonic millisecond value
+  under its critical snapshot, declared for backends in
+  `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_time.h` and implemented
+  in the provider `.c`. HAL backends on the same platform may include that
+  platform-private helper; they must not include OS Interface or RTOS
+  headers. Finite HAL timeouts require an initialized timebase; if it is
+  unavailable, the operation returns `FW_STATUS_ERROR` rather than silently
+  substituting a fixed poll count. On `FW_STATUS_TIMEOUT`, write counts
+  bytes accepted into the transmit path (which may include bytes still
+  draining) and read counts bytes stored; on other errors outputs stay
+  unchanged and partial receive buffers are discarded. The USART driver
+  gains minimal non-blocking frame/flag primitives after review so the HAL
+  can poll with real deadlines; existing blocking driver functions remain
+  separate and no HAL path uses their fixed `USART_TIMEOUT_LOOPS` wait.
+- **BSP and target verification.** NUCLEO-F446RE BSP exposes USART2
+  (ST-LINK VCP: PA2/PA3, AF7) and USART1 (PA9/PA10, AF7) pin identities.
+  M5-B target verification uses USART2 VCP through the host COM port with a
+  real serial peer and LD2 PASS/FAIL indication; external USART1 adapter
+  wiring is not required.
+
+**Consequences.**
+
+- Framework code remains free of platform/vendor/RTOS includes; the UART
+  contract has a fake ops table, unit tests, and a shared contract suite under
+  `Tests/Contract/uart/`.
+- HAL backends reuse the existing platform timebase instead of owning a
+  private clock/time loop or including OS contracts.
+- The shared UART contract suite runs against the fake ops in M5-B; STM32F4
+  backend conformance is covered by equivalent stub-driven platform tests
+  (including contract-level validation, timeout/partial-count, error, and
+  isolation checks) plus target integration. Binding the shared suite
+  directly to the platform backend is deferred until host-compilable
+  hardware-independent driver seams are designed (M5-A recorded the analogous
+  staging rationale for its capability checks).
+- Asynchronous UART support remains an additive future contract extension
+  once interrupt/ISR composition and callback semantics are designed.
+
 ## Related documents
 
 - [01-system-architecture.md](01-system-architecture.md) — principles, layers,

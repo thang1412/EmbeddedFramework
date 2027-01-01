@@ -397,6 +397,16 @@ Explicitly deferred / out of scope:
 - **Objective:** complete the task loop and close the plan cleanly.
 - **Entry criteria:** P1 and P2 complete with evidence.
 - **Work breakdown:**
+  - [ ] Add a reusable host-side target hardware tool under `Tools/hw/`
+    (maintainer request 2027-01-01) that resolves STM32CubeProgrammer CLI and
+    IDE tool paths flexibly through CLI/environment overrides, `PATH`, and
+    standard standalone/CubeIDE-bundled install locations, with reusable
+    probe/flash/read/observe commands and unit tests; update build-tool path
+    discovery/docs so no machine-specific path is required on another machine.
+  - [ ] Resolve the independent review findings (public API name alignment,
+    contract test suite, RM0390 citations and debugger/overflow documentation,
+    defensive BUSY rollback, status mapping, README source-set wording, fake
+    status consistency); record any maintainer-accepted deferral/residual risk.
   - [ ] Run final full verification: repository Python tests, host
     configure/build/CTest, style/naming/docs checks, `git diff --check`,
     maintained CubeIDE/Keil two-run checksum gate, and CI status recorded

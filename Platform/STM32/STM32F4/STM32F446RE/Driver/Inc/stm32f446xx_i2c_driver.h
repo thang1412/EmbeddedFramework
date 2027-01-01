@@ -199,6 +199,24 @@ Status_t I2C_PeripheralClockControl(I2C_RegDef_t *i2c_regs, uint8_t enable);
 Status_t I2C_Init(I2C_Handle_t *i2c_handle);
 
 /*********************************************************************
+ * @fn                I2C_ValidateConfig
+ *
+ * @brief             Validates an I2C configuration and computes whether its
+ *                    CCR divisor is representable, without touching hardware.
+ *
+ * @param[in]         config: configuration to validate; must not be NULL
+ *
+ * @return            STATUS_OK when valid, STATUS_INVALID_PARAM on NULL config,
+ *                    unsupported speed, address/ACK/duty/CCR range, STATUS_ERROR
+ *                    when the APB1 clock value is unavailable (0)
+ *
+ * @Note              Same checks I2C_Init performs before its first register
+ *                    access, exposed for HAL pre-apply validation so a failed
+ *                    configuration never mutates the active hardware state.
+ */
+Status_t I2C_ValidateConfig(const I2C_Config_t *config);
+
+/*********************************************************************
  * @fn                I2C_SlaveInit
  *
  * @brief             Configures one I2C instance as a 7-bit slave: enables the
@@ -752,5 +770,139 @@ Status_t I2C_RegisterEventCallback(I2C_Handle_t *i2c_handle, I2C_EventCallback_t
  *                    only ever reads; reading SR2 does not clear anything.
  */
 uint8_t I2C_IsBusBusy(I2C_RegDef_t *i2c_regs);
+
+/*
+ * Non-blocking polling primitives for HAL timeout-owned transfers
+ */
+
+/*********************************************************************
+ * @fn                I2C_GetFlagStatus
+ *
+ * @brief             Reads SR1 and reports whether the requested flag bit is
+ *                    set. Non-blocking, no interrupt involvement.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ * @param[in]         flag: I2C_FLAG_* mask to test
+ *
+ * @return            FLAG_SET when any requested bit is set, FLAG_RESET when
+ *                    clear or the instance/flag argument is invalid
+ *
+ * @Note              This primitive does not wait and does not clear flags.
+ *                    Reading SR1 here must be paired with the required DR or
+ *                    SR2 access for flags that clear on a register sequence;
+ *                    the caller owns that protocol sequence.
+ */
+uint8_t I2C_GetFlagStatus(I2C_RegDef_t *i2c_regs, uint32_t flag);
+
+/*********************************************************************
+ * @fn                I2C_GenerateStartCondition
+ *
+ * @brief             Sets the START bit of CR1, which makes the master take
+ *                    the bus. Non-blocking, no interrupt involvement.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a
+ *                    NULL/invalid I2C instance
+ *
+ * @Note              The caller must check I2C_IsBusBusy() before generating
+ *                    START and wait for the SB flag (through I2C_GetFlagStatus)
+ *                    with its own time base.
+ */
+Status_t I2C_GenerateStartCondition(I2C_RegDef_t *i2c_regs);
+
+/*********************************************************************
+ * @fn                I2C_ClearAddrFlag
+ *
+ * @brief             Clears the ADDR flag using the SR1-then-SR2 read
+ *                    sequence required by the reference manual. Blocking, no
+ *                    interrupt involvement.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ *
+ * @return            STATUS_OK on success, STATUS_INVALID_PARAM on a
+ *                    NULL/invalid I2C instance
+ *
+ * @Note              For a one-byte master receive, clear ACK before calling
+ *                    this primitive as required by the receive sequence.
+ */
+Status_t I2C_ClearAddrFlag(I2C_RegDef_t *i2c_regs);
+
+/*********************************************************************
+ * @fn                I2C_TryWriteByte
+ *
+ * @brief             Non-blocking attempt to hand one byte to DR: succeeds
+ *                    only when TXE is already set. No waiting.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ * @param[in]         data: byte to write to DR
+ *
+ * @return            STATUS_OK when the byte was written, STATUS_BUSY when TXE
+ *                    was not set (nothing written), STATUS_INVALID_PARAM on a
+ *                    NULL/invalid instance
+ *
+ * @Note              The caller owns the surrounding START/ADDR/STOP or
+ *                    repeated-START protocol and its timeout deadline.
+ */
+Status_t I2C_TryWriteByte(I2C_RegDef_t *i2c_regs, uint8_t data);
+
+/*********************************************************************
+ * @fn                I2C_SendAddress
+ *
+ * @brief             Writes the 7-bit slave address plus R/W bit to DR as the
+ *                    EV5 address byte (after SB is set). Non-blocking.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ * @param[in]         slave_addr: 7-bit slave address (0x00..0x7F)
+ * @param[in]         is_read: 0 for write, 1 for read
+ *
+ * @return            STATUS_OK when the address byte was written,
+ *                    STATUS_INVALID_PARAM on a NULL/invalid instance, address
+ *                    above 0x7F, or is_read other than 0/1
+ *
+ * @Note              The caller owns START/SB/ADDR/AF polling and deadline.
+ *                    Reading SR1 followed by this DR write clears SB.
+ */
+Status_t I2C_SendAddress(I2C_RegDef_t *i2c_regs, uint8_t slave_addr, uint8_t is_read);
+
+/*********************************************************************
+ * @fn                I2C_TryReadByte
+ *
+ * @brief             Non-blocking attempt to read one byte from DR: succeeds
+ *                    only when RXNE is already set. No waiting.
+ *
+ * @param[in]         i2c_regs: base address of the I2C peripheral
+ * @param[out]        data: destination for the byte read from DR; unchanged
+ *                    on STATUS_BUSY or STATUS_ERROR
+ *
+ * @return            STATUS_OK when a byte was read, STATUS_BUSY when RXNE was
+ *                    not set, STATUS_ERROR when a bus/protocol error flag was
+ *                    set (byte consumed but not published), STATUS_INVALID_PARAM
+ *                    on a NULL/invalid instance or NULL data
+ *
+ * @Note              The caller owns the ACK/NACK/STOP sequence and timeout
+ *                    deadline. Error flags are checked before publishing data.
+ */
+Status_t I2C_TryReadByte(I2C_RegDef_t *i2c_regs, uint8_t *data);
+
+/*********************************************************************
+ * @fn                I2C_AbortMaster
+ *
+ * @brief             Best-effort master transfer abort: clears BERR, ARLO, AF,
+ *                    OVR and TIMEOUT error flags in SR1, generates STOP when
+ *                    the peripheral is still master of the bus, and restores
+ *                    the configured ACK state. Non-waiting.
+ *
+ * @param[in]         i2c_handle: handle of the I2C instance to abort
+ *
+ * @return            STATUS_OK when all steps succeeded, first failing status
+ *                    otherwise, STATUS_INVALID_PARAM on a NULL/invalid handle
+ *
+ * @Note              This primitive does not wait for STOP/BUSY completion;
+ *                    the HAL caller owns any bounded bus-free wait and must
+ *                    reconfigure the instance after a timeout or error once a
+ *                    transaction has started. Blocks: no.
+ */
+Status_t I2C_AbortMaster(I2C_Handle_t *i2c_handle);
 
 #endif /* INC_STM32F446XX_I2C_DRIVER_H_ */

@@ -33,3 +33,10 @@ ef_add_contract_test(test_hal_spi_contract
 target_include_directories(test_hal_spi_contract
     PRIVATE
         ${EF_REPO_ROOT}/Tests/Unit)
+
+ef_add_contract_test(test_hal_i2c_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/i2c/test_hal_i2c_contract.c
+    ${EF_REPO_ROOT}/Tests/Unit/fake_hal_i2c.c)
+target_include_directories(test_hal_i2c_contract
+    PRIVATE
+        ${EF_REPO_ROOT}/Tests/Unit)

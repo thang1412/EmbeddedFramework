@@ -5,7 +5,7 @@ devices.
 
 ## 1. Purpose
 
-This directory contains five integration tests selected through the active
+This directory contains six integration tests selected through the active
 application target in each maintained wrapper:
 
 - `test_baseline.c` verifies the shared platform tree builds from one source
@@ -23,15 +23,18 @@ application target in each maintained wrapper:
   pins (board-default Arduino D13/D12/D11), TIM5-based `timeout_ms` behavior,
   and mode-0/mode-3 full-duplex loopback through an external PA6 (MISO) to
   PA7 (MOSI) jumper.
+- `test_i2c.c` verifies the portable I2C HAL, STM32F4 I2C master backend, BSP
+  I2C1/I2C3 pin identities, TIM5-based `timeout_ms` behavior, and master/slave
+  register transfers through external I2C1-to-I2C3 wiring on the same
+  NUCLEO-F446RE board.
 
 Each test is a flat `test_<name>.c` file and contains exactly one `main()`.
 Any other `.c` file in this directory that does not define `main()` is a
 helper: it is compiled with whichever test is active and excluded while
 `Src/main.c` or an example is active. Do not define `main()` in helper files.
 
-The tests are not a full peripheral regression. I2C, TIM, DMA, ADC, CRC, and
-PWR remain covered by the examples until their framework modules are
-refactored.
+The tests are not a full peripheral regression. TIM, DMA, ADC, CRC, and PWR
+remain covered by the examples until their framework modules are refactored.
 
 ### GPIO integration test (`test_gpio.c`)
 
@@ -198,6 +201,85 @@ Procedure:
    `0x40013004` (CR2), `0x40013008` (SR) can be read without issuing a halt
    or write. If the jumper is absent, do not claim data-loopback pass.
 
+### I2C integration test (`test_i2c.c`)
+
+The test uses two I2C instances on the same NUCLEO-F446RE board (UM1724 Rev 17
+Table 29 ST morpho CN10 pinout):
+
+- I2C1 master: **PB8 (SCL) / PB9 (SDA)** AF4, CN10 pin 3 / pin 5 (also
+  Arduino D15/D14).
+- I2C3 slave: **PA8 (SCL) / PC9 (SDA)** AF4, CN10 pin 23 / pin 1.
+- I2C2 is not usable on this board: PB11 (I2C2_SDA) is not bonded in the
+  STM32F446RE LQFP64 package, and CN10 pin 18 is NC/VCAP_1; do not connect
+  anything to CN10 pin 18.
+- Wiring: jumper **CN10 pin 3 (PB8/SCL) to CN10 pin 23 (PA8/SCL)** and
+  **CN10 pin 5 (PB9/SDA) to CN10 pin 1 (PC9/SDA)**, with **two external
+  4.7 kOhm pull-up resistors from SCL and SDA to 3.3 V** (for example CN7
+  pin 16 or CN6 pin 4 +3.3 V, never 5 V or GND). Both pin pairs are configured
+  as open-drain AF4; internal pull-ups are also enabled, but external 4.7 kOhm
+  pull-ups are required for reliable 100 kHz operation. The board already
+  shares a common ground between GPIOB/GPIOA/GPIOC, so no extra ground jumper
+  is required.
+
+The test initializes the platform clock, SysTick, and TIM5/OS Time timebase,
+binds GPIOA (LD2 + PA8), GPIOB (PB8/PB9), and GPIOC (PC9), preflights all four
+I2C lines as floating GPIO inputs held high by the external pull-ups (after a
+2 ms settle delay; this detects a stuck-low/contended bus, but a floating line
+can still read high, so verify the 4.7 kOhm pull-ups are physically fitted),
+configures I2C1/I2C3 pins through the GPIO HAL and BSP identities, starts an
+interrupt-driven I2C3 register slave using the imported driver (7-bit address
+`0x3C`), and binds the STM32F4 I2C1 master HAL backend. The slave's first
+written byte selects a register pointer `0..15`; subsequent written bytes
+update sequential registers; reads serve registers from the current pointer
+(repeated-START `write_read` works without an intervening STOP). A master NACK
+ends a slave transmit without STOPF, so the callback closes write framing on
+AF and lets the next write restart at a register pointer; TXE may prefetch one
+byte past the final NACK, which the transfer checks allow. The test checks:
+
+- configure/write before init return `ERROR` with output unchanged;
+- init succeeds, active re-init returns `BUSY`, invalid clocks (0 and
+  50 kHz) are rejected, and 100 kHz master configuration succeeds;
+- `timeout_ms=0` returns pre-start `TIMEOUT` with count 0 while keeping the
+  master configured;
+- master read of two initial slave registers (`0x10`, `0x11`), master write of
+  register pointer `0x02` plus values `0xA5`, `0x5A`, and repeated-START
+  `write_read` reading back `0xA5`, `0x5A`;
+- write to missing address `0x55` returns `FW_STATUS_ERROR`, leaves the master
+  unconfigured, rejects reuse until `HAL_I2C_Configure`, and then recovers for
+  a normal slave read;
+- a forced slave SCL-stretch timeout (I2C3 event IRQ masked so ADDR remains
+  set) returns `TIMEOUT` with accepted count 1 through the active TIM5
+  deadline, aborts/leaves the master unconfigured, then recovers through
+  `HAL_I2C_Configure` and a normal slave write after releasing I2C3;
+- LD2 shows the PASS/FAIL result pattern.
+
+Note: the forced-timeout step intentionally lets the slave stretch SCL until
+the master deadline expires; the test then disables/resets I2C3 to release the
+bus before reconfiguring. This is a deliberate bus-recovery check; do not wire
+other devices to these pins during the test.
+
+Procedure:
+
+1. With the board unpowered, wire CN10 pin 3 to pin 23 (SCL), CN10 pin 5 to
+   pin 1 (SDA), and fit the two 4.7 kOhm pull-ups from SCL and SDA to 3.3 V
+   (for example CN7 pin 16 or CN6 pin 4 +3.3 V). Do not connect anything to
+   CN10 pin 18. Verify continuity and that 3.3 V is not shorted to ground
+   before powering.
+2. Flash `test_i2c` firmware (for example
+   `Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_*.hex` via
+   CubeIDE, Keil, or `python Tools/hw/target.py flash <hex> --confirm`).
+3. Reset the board and observe LD2:
+   - PASS: 500 ms on / 500 ms off (all transfer, error, timeout, and recovery
+     checks succeeded).
+   - FAIL: 100 ms on / 100 ms off (check wiring, pull-ups, SCL/SDA polarity,
+     and that no other device holds the bus before treating it as a firmware
+     failure).
+4. Optional read-only SWD evidence via `python Tools/hw/target.py read32`:
+   I2C1 registers at `0x40005400` (CR1), `0x40005414` (SR1), `0x40005418`
+   (SR2); I2C3 registers at `0x40005C00` (CR1), `0x40005C14` (SR1),
+   `0x40005C18` (SR2). Do not claim data-transfer pass without the wiring
+   and an observed PASS pattern or equivalent captured evidence.
+
 ## 2. Prerequisites
 
 - NUCLEO-F446RE board and its on-board ST-LINK. Record the board revision.
@@ -209,8 +291,11 @@ Procedure:
   and needs no adapter or external wiring.
 - Jumper wire between PA6 (SPI1_MISO, D12) and PA7 (SPI1_MOSI, D11) for
   `test_spi.c` loopback data verification.
-- Bench wiring limited to the LED, user button, and optional USART. Do not
-  connect external high voltage or motor hardware for this test.
+- Two jumper wires for `test_i2c.c` (CN10 pin 3/pin 23 SCL, pin 5/pin 1 SDA)
+  and two external 4.7 kOhm pull-ups to 3.3 V.
+- Bench wiring limited to the LED, user button, optional USART, and the
+  documented I2C jumpers/pull-ups. Do not connect external high voltage or
+  motor hardware for these tests.
 
 ## 3. Build gate
 
@@ -273,8 +358,10 @@ The flash gate below applies to `test_baseline.c`; for `test_gpio.c` follow
 the GPIO integration test procedure in section 1, for `test_timebase.c`
 follow the timebase integration test procedure in section 1, for `test_uart.c`
 follow the UART integration test procedure in section 1 with the host serial
-peer attached, and for `test_spi.c` follow the SPI integration test procedure
-in section 1 with the PA6↔PA7 loopback jumper installed.
+peer attached, for `test_spi.c` follow the SPI integration test procedure in
+section 1 with the PA6↔PA7 loopback jumper installed, and for `test_i2c.c`
+follow the I2C integration test procedure in section 1 with the I2C1-to-I2C3
+jumpers and pull-ups installed.
 
 1. Connect the board through the on-board ST-LINK USB port.
 2. Select `test_baseline` as the active application target, build, and flash
@@ -425,8 +512,9 @@ Notes:
   `Tests/Integration/NUCLEO_F446RE/test_baseline.c`,
   `Tests/Integration/NUCLEO_F446RE/test_gpio.c`,
   `Tests/Integration/NUCLEO_F446RE/test_timebase.c`,
-  `Tests/Integration/NUCLEO_F446RE/test_uart.c`, and
-  `Tests/Integration/NUCLEO_F446RE/test_spi.c`. A test is any flat `.c`
+  `Tests/Integration/NUCLEO_F446RE/test_uart.c`,
+  `Tests/Integration/NUCLEO_F446RE/test_spi.c`, and
+  `Tests/Integration/NUCLEO_F446RE/test_i2c.c`. A test is any flat `.c`
   file in this directory that defines `main()`.
 - Any other `.c` file in `Tests/Integration/NUCLEO_F446RE/` without `main()`
   is a helper: it is compiled with whichever test is active and must not
@@ -443,8 +531,9 @@ Notes:
   `python Tools/build/select_active_source.py test_gpio`,
   `python Tools/build/select_active_source.py test_baseline`,
   `python Tools/build/select_active_source.py test_timebase`,
-  `python Tools/build/select_active_source.py test_uart`, or
-  `python Tools/build/select_active_source.py test_spi`.
+  `python Tools/build/select_active_source.py test_uart`,
+  `python Tools/build/select_active_source.py test_spi`, or
+  `python Tools/build/select_active_source.py test_i2c`.
   The tool updates both CubeIDE and Keil together, includes the selected test
   plus helper `.c` files, and excludes the product source and the other tests;
   when the test run is over, restore the default with

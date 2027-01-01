@@ -15,6 +15,7 @@
 
 #include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
+#include "stm32f4_hal_i2c.h"
 #include "stm32f4_hal_spi.h"
 #include "stm32f4_hal_uart.h"
 
@@ -108,6 +109,30 @@
 #define BSP_NUCLEO_F446RE_SPI1_MOSI_PORT		STM32F4_GPIO_PORT_A
 #define BSP_NUCLEO_F446RE_SPI1_MOSI_PIN			7U
 #define BSP_NUCLEO_F446RE_SPI1_AF				5U
+
+/*
+ * @BSP_NUCLEO_F446RE_I2C
+ * Board I2C pin map and AF selection. I2C1 uses PB8 (SCL) and PB9 (SDA) with
+ * AF4 on ST morpho CN10 pins 3 and 5 (also Arduino D15/D14); I2C3 uses PA8
+ * (SCL) and PC9 (SDA) with AF4 on CN10 pins 23 and 1. Both pin sets are
+ * open-drain and require external 4.7 kOhm pull-ups to 3.3 V; the M5-D target
+ * bench wires I2C1 master to an I2C3 slave on the same board (UM1724 Rev 17
+ * Table 19/29). I2C2 is not exposed: PB11 (I2C2_SDA) is not bonded in the
+ * STM32F446RE LQFP64 package and CN10 pin 18 is NC/VCAP_1, so no I2C2 pin map
+ * is provided.
+ */
+
+#define BSP_NUCLEO_F446RE_I2C1_SCL_PORT		STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_I2C1_SCL_PIN		8U
+#define BSP_NUCLEO_F446RE_I2C1_SDA_PORT		STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_I2C1_SDA_PIN		9U
+#define BSP_NUCLEO_F446RE_I2C1_AF			4U
+
+#define BSP_NUCLEO_F446RE_I2C3_SCL_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_I2C3_SCL_PIN		8U
+#define BSP_NUCLEO_F446RE_I2C3_SDA_PORT		STM32F4_GPIO_PORT_C
+#define BSP_NUCLEO_F446RE_I2C3_SDA_PIN		9U
+#define BSP_NUCLEO_F446RE_I2C3_AF			4U
 
 /**
  * @brief Get the NUCLEO-F446RE clock configuration for the platform clock API.
@@ -325,5 +350,77 @@ uint8_t BSP_NUCLEO_F446RE_SPI1_AlternateFunction(void);
  * @note Task or ISR context; read-only and non-blocking.
  */
 STM32F4_SPI_Instance_t BSP_NUCLEO_F446RE_SPI1_Instance(void);
+
+/**
+ * @brief Get the I2C1 SCL pin identity (PB8, AF4; CN10 pin 3).
+ *
+ * @return Opaque pin identity for I2C1_SCL.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C1_SCL_Pin(void);
+
+/**
+ * @brief Get the I2C1 SDA pin identity (PB9, AF4; CN10 pin 5).
+ *
+ * @return Opaque pin identity for I2C1_SDA.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C1_SDA_Pin(void);
+
+/**
+ * @brief Get the I2C1 alternate function number (AF4).
+ *
+ * @return Alternate function number for I2C1 SCL/SDA pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_I2C1_AlternateFunction(void);
+
+/**
+ * @brief Get the I2C1 backend instance identity.
+ *
+ * @return I2C1 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_I2C_Instance_t BSP_NUCLEO_F446RE_I2C1_Instance(void);
+
+/**
+ * @brief Get the I2C3 SCL pin identity (PA8, AF4; CN10 pin 23).
+ *
+ * @return Opaque pin identity for I2C3_SCL.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C3_SCL_Pin(void);
+
+/**
+ * @brief Get the I2C3 SDA pin identity (PC9, AF4; CN10 pin 1).
+ *
+ * @return Opaque pin identity for I2C3_SDA.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_I2C3_SDA_Pin(void);
+
+/**
+ * @brief Get the I2C3 alternate function number (AF4).
+ *
+ * @return Alternate function number for I2C3 SCL/SDA pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_I2C3_AlternateFunction(void);
+
+/**
+ * @brief Get the I2C3 backend instance identity.
+ *
+ * @return I2C3 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_I2C_Instance_t BSP_NUCLEO_F446RE_I2C3_Instance(void);
 
 #endif /* BSP_NUCLEO_F446RE_H */

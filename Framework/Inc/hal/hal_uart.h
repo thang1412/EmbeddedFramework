@@ -102,6 +102,7 @@ typedef struct
 	HAL_UART_Parity_t parity; /**< None, even, or odd parity. */
 	HAL_UART_StopBits_t stop_bits; /**< One or two stop bits. */
 	HAL_UART_FlowControl_t	flow_control; /**< None, CTS, RTS, or CTS_RTS. */
+	uint8_t reserved[3]; /**< Explicit alignment padding; callers zero-initialize. */
 } HAL_UART_Config_t;
 
 /* Forward declaration for the dispatch helper signatures; the struct is defined after the ops table. */
@@ -129,22 +130,26 @@ typedef struct HAL_UART_Handle_t HAL_UART_Handle_t;
  *   Task context only; blocking up to timeout_ms. Transmits up to length
  *   bytes from data in order and waits for the transfer to complete
  *   (including the final shift-register drain when applicable). On
- *   FW_STATUS_OK, *transferred == length. On FW_STATUS_TIMEOUT, zero or more
- *   bytes may have been sent and *transferred holds the number of bytes fully
- *   transferred. On other errors, *transferred is left unchanged. length == 0
- *   succeeds with *transferred == 0 (data may be NULL). timeout_ms == 0 makes
- *   one non-blocking attempt; FW_WAIT_FOREVER waits indefinitely; finite
- *   values use wrap-safe elapsed milliseconds. If the configured mode has no
- *   transmitter, returns FW_STATUS_NOT_SUPPORTED.
+ *   FW_STATUS_OK, *transferred == length. On FW_STATUS_TIMEOUT, *transferred
+ *   holds the number of bytes accepted into the transmit path (which may
+ *   include bytes still draining in hardware); callers must not blindly
+ *   resend accepted bytes. On other errors, *transferred is left unchanged,
+ *   and any bytes already accepted before the error have unspecified line
+ *   completion. length == 0 succeeds with *transferred == 0 (data may be
+ *   NULL). timeout_ms == 0 makes one non-blocking attempt; FW_WAIT_FOREVER
+ *   waits indefinitely; finite values use wrap-safe elapsed milliseconds. If
+ *   the configured mode has no transmitter, returns FW_STATUS_NOT_SUPPORTED.
  *
  * read:
  *   Task context only; blocking up to timeout_ms. Receives up to capacity
  *   bytes into data in order. On FW_STATUS_OK, *received == capacity. On
  *   FW_STATUS_TIMEOUT, zero or more bytes may have been received and *received
  *   holds the actual count stored. On other errors, *received is left
- *   unchanged. capacity == 0 succeeds with *received == 0 (data may be NULL).
- *   timeout_ms follows the same 0/forever/finite convention as write. If the
- *   configured mode has no receiver, returns FW_STATUS_NOT_SUPPORTED.
+ *   unchanged and data buffer contents are unspecified (callers discard
+ *   partial bytes on error). capacity == 0 succeeds with *received == 0
+ *   (data may be NULL). timeout_ms follows the same 0/forever/finite
+ *   convention as write. If the configured mode has no receiver, returns
+ *   FW_STATUS_NOT_SUPPORTED.
  */
 typedef struct
 {
@@ -260,8 +265,10 @@ static inline FW_Status_t HAL_UART_Configure(HAL_UART_Handle_t *handle,
  *         @p transferred, or a non-zero-length @p data buffer is NULL.
  * @retval FW_STATUS_NOT_SUPPORTED if the write op is NULL or the configured
  *         mode has no transmitter.
- * @retval FW_STATUS_TIMEOUT if fewer than @p length bytes completed before the
- *         timeout; @p *transferred holds the completed count (possibly 0).
+ * @retval FW_STATUS_TIMEOUT if the transfer did not complete before the
+ *         timeout; @p *transferred holds the bytes accepted into the transmit
+ *         path (possibly 0, or all @p length bytes if only final completion
+ *         was not confirmed).
  * @retval FW_STATUS_BUSY if the backend instance is busy.
  * @retval FW_STATUS_ERROR if the instance is uninitialized/unconfigured or a
  *         time source/hardware failure occurs.
@@ -312,6 +319,9 @@ static inline FW_Status_t HAL_UART_Write(HAL_UART_Handle_t *handle,
  *         mode has no receiver.
  * @retval FW_STATUS_TIMEOUT if fewer than @p capacity bytes arrived before the
  *         timeout; @p *received holds the bytes stored (possibly 0).
+ * @retval FW_STATUS_ERROR if a line/parity error or hardware failure occurs;
+ *         @p *received is unchanged and partial @p data contents must be
+ *         discarded.
  * @retval FW_STATUS_BUSY if the backend instance is busy.
  * @retval FW_STATUS_ERROR if the instance is uninitialized/unconfigured or a
  *         time source/hardware failure occurs.

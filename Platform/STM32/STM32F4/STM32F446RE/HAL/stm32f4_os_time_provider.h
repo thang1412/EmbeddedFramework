@@ -49,6 +49,7 @@
 
 #include "os_time_baremetal.h"
 #include "stm32f446xx_tim_driver.h"
+#include "stm32f4_hal_time.h"
 
 /*
  * @STM32F4_OS_TIME_CONTEXT_T
@@ -137,33 +138,10 @@ FW_Status_t STM32F4_OsTime_Init(void *context);
  */
 FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms);
 
-/**
- * @brief Read the active platform timebase in milliseconds without a context.
- *
- * Platform-private helper for STM32F4 HAL backends that need a monotonic
- * millisecond reference for `timeout_ms` without including OS Interface or
- * RTOS headers. It snapshots the single active provider context under the
- * provider critical section and reads it through the same coherent path as
- * STM32F4_OsTime_GetMs().
- *
- * @param[out] now_ms Filled with the active monotonic time in milliseconds
- *                    only when the return status is FW_STATUS_OK.
- *
- * @return FW_STATUS_OK on success.
- * @retval FW_STATUS_INVALID_PARAM if @p now_ms is NULL.
- * @retval FW_STATUS_ERROR if no timebase provider is initialized and active;
- *         @p now_ms is not modified.
- * @retval Other mapped driver status if clearing the pending update flag
- *         fails; @p now_ms is not modified.
- *
- * @pre A STM32F4_OsTime_Init() call has completed successfully and remains
- *      active (or the OS Time handle bound to it is initialized).
- * @note Task- and ISR-safe, non-blocking, and read-reentrant. Briefly masks
- *       interrupts to snapshot coherent overflow/counter state. Platform
- *       HAL backends own the finite-timeout decision and must return an error
- *       rather than substituting a fixed poll budget when this helper fails.
+/*
+ * STM32F4_OsTime_GetActiveMs() is declared in stm32f4_hal_time.h (included
+ * above) for platform HAL backends; its implementation is in the provider .c.
  */
-FW_Status_t STM32F4_OsTime_GetActiveMs(uint32_t *now_ms);
 
 /**
  * @brief TIM5 update interrupt handler for the timebase overflow extension.

@@ -15,6 +15,7 @@
 
 #include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
+#include "stm32f4_hal_uart.h"
 
 /*
  * @BSP_NUCLEO_F446RE_CLOCK
@@ -57,6 +58,26 @@
  * Debounce period for the B1 button, in milliseconds.
  */
 #define BSP_NUCLEO_F446RE_BUTTON_DEBOUNCE_MS		50U
+
+/*
+ * @BSP_NUCLEO_F446RE_UART
+ * Board UART pin map and AF selection. USART2 on PA2 (TX) / PA3 (RX) is
+ * wired to the on-board ST-LINK Virtual COM Port. USART1 on PA9 (TX) / PA10
+ * (RX) is brought out for an external adapter and is not the VCP. Both use
+ * GPIO alternate function 7 on STM32F446RE.
+ */
+
+#define BSP_NUCLEO_F446RE_UART2_TX_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_UART2_TX_PIN		2U
+#define BSP_NUCLEO_F446RE_UART2_RX_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_UART2_RX_PIN		3U
+#define BSP_NUCLEO_F446RE_UART2_AF			7U
+
+#define BSP_NUCLEO_F446RE_UART1_TX_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_UART1_TX_PIN		9U
+#define BSP_NUCLEO_F446RE_UART1_RX_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_UART1_RX_PIN		10U
+#define BSP_NUCLEO_F446RE_UART1_AF			7U
 
 /**
  * @brief Get the NUCLEO-F446RE clock configuration for the platform clock API.
@@ -102,5 +123,77 @@ HAL_GPIO_State_t BSP_NUCLEO_F446RE_BUTTON_B1_ActiveState(void);
  * @note Task or ISR context; read-only and non-blocking.
  */
 uint32_t BSP_NUCLEO_F446RE_BUTTON_DebounceMs(void);
+
+/**
+ * @brief Get the USART2 VCP TX pin identity (PA2, AF7).
+ *
+ * @return Opaque pin identity for USART2_TX.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_UART2_TX_Pin(void);
+
+/**
+ * @brief Get the USART2 VCP RX pin identity (PA3, AF7).
+ *
+ * @return Opaque pin identity for USART2_RX.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_UART2_RX_Pin(void);
+
+/**
+ * @brief Get the USART2 alternate function number (AF7).
+ *
+ * @return Alternate function number for USART2 TX/RX pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_UART2_AlternateFunction(void);
+
+/**
+ * @brief Get the USART2 backend instance bound to the ST-LINK VCP.
+ *
+ * @return USART2 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_UART_Instance_t BSP_NUCLEO_F446RE_UART2_Instance(void);
+
+/**
+ * @brief Get the USART1 TX pin identity (PA9, AF7; external adapter, not VCP).
+ *
+ * @return Opaque pin identity for USART1_TX.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_UART1_TX_Pin(void);
+
+/**
+ * @brief Get the USART1 RX pin identity (PA10, AF7; external adapter, not VCP).
+ *
+ * @return Opaque pin identity for USART1_RX.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_UART1_RX_Pin(void);
+
+/**
+ * @brief Get the USART1 alternate function number (AF7).
+ *
+ * @return Alternate function number for USART1 TX/RX pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_UART1_AlternateFunction(void);
+
+/**
+ * @brief Get the USART1 backend instance (external adapter pins, not VCP).
+ *
+ * @return USART1 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_UART_Instance_t BSP_NUCLEO_F446RE_UART1_Instance(void);
 
 #endif /* BSP_NUCLEO_F446RE_H */

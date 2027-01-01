@@ -19,3 +19,10 @@ ef_add_contract_test(test_os_time_contract
 target_include_directories(test_os_time_contract
     PRIVATE
         ${EF_BAREMETAL_OS_INC})
+
+ef_add_contract_test(test_hal_uart_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/uart/test_hal_uart_contract.c
+    ${EF_REPO_ROOT}/Tests/Unit/fake_hal_uart.c)
+target_include_directories(test_hal_uart_contract
+    PRIVATE
+        ${EF_REPO_ROOT}/Tests/Unit)

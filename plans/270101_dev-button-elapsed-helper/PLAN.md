@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_dev-button-elapsed-helper`
 - **Task:** Replace the duplicated wrap-safe millisecond helper in `Dev_Button` with Common `FW_TimeElapsedMs()` and confirm the repository has no tracked build artifacts.
-- **Status:** Active
+- **Status:** Audit
 - **Owner:** maintainer
 - **Task branch:** `refactor/dev-button-elapsed-helper` (from `master` `0079c57`)
 - **Stable trunk:** `master`
@@ -102,8 +102,8 @@ Success is observable when:
 | ----- | --------- | --------- | ------ |
 | P0 | Task start, research, planning, and baseline build | Branch/plan committed; baseline builds/checksums recorded | Done |
 | P1 | Implement the helper reuse and verify host/build checksums | Code formatted, tests/checks pass, two-run checksums match | Done |
-| P2 | Independent review, findings resolution, audit | Review closed; audit PASS recorded | In progress |
-| P3 | Plan cleanup, pre-merge verification, merge | Cleanup commit local + remote CI green on exact HEAD; merged | Planned |
+| P2 | Independent review, findings resolution, audit | Review closed; audit PASS recorded | Done |
+| P3 | Plan cleanup, pre-merge verification, merge | Cleanup commit local + remote CI green on exact HEAD; merged | In progress |
 
 ### Phase P0 — Task start, research, planning, and baseline build
 
@@ -135,10 +135,16 @@ Success is observable when:
     `ERROR: workspace ... project NUCLEO_F446RE has no readable .location; use
     a fresh workspace or set EF_CUBEIDE_WORKSPACE`; resolved by using the fresh
     workspace above (no source edit had been made).
-  - Baseline logs: `build/host`-unrelated build output captured in session
-    tool log; CubeIDE runs 1/2 and 2/2 each `0 errors, 0 warnings` and
-    `CHECKSUM MATCH (content)`; Keil runs 1/2 and 2/2 each
-    `0 Error(s), 0 Warning(s)` and `CHECKSUM MATCH (content)`.
+  - Baseline logs: full command output captured in the session transcript and
+    artifacts/status verified through the generated
+    `Projects/NUCLEO_F446RE/CubeIDE/Output/` and
+    `Projects/NUCLEO_F446RE/Keil/Output/` manifests (`checksums.xor16`,
+    `checksums.previous.xor16`, `checksum-compare.txt`, `build-info.json`) and
+    toolchain logs (`build.log`), noting the on-disk artifacts were later
+    refreshed by the post-change build with identical checksums. CubeIDE runs
+    1/2 and 2/2 each `0 errors, 0 warnings` and `CHECKSUM MATCH (content)`;
+    Keil runs 1/2 and 2/2 each `0 Error(s), 0 Warning(s)` and `CHECKSUM MATCH
+    (content)`.
   - Baseline checksums (same as M5-C merge `0079c57` tree):
     - `cubeide NUCLEO_F446RE_26121700_7E48.hex xor16=7E48`
     - `cubeide NUCLEO_F446RE_26121700_1941.elf xor16=1941`
@@ -195,11 +201,19 @@ Success is observable when:
     --toolchain all --runs 2"` -> exit 0; CubeIDE runs 1/2 and 2/2 `0 errors,
     0 warnings` + `CHECKSUM MATCH (content)`; Keil runs 1/2 and 2/2
     `0 Error(s), 0 Warning(s)` + `CHECKSUM MATCH (content)`.
-  - Post-change checksums (identical to baseline, behavior-preserving):
+  - Post-change checksums identical to baseline:
     `cubeide NUCLEO_F446RE_26121700_7E48.hex xor16=7E48`,
     `cubeide NUCLEO_F446RE_26121700_1941.elf xor16=1941`,
     `keil NUCLEO_F446RE_26121700_7C70.hex xor16=7C70`,
     `keil NUCLEO_F446RE_26121700_90C9.axf xor16=90C9`.
+    The changed TU compiles/links cleanly in both toolchains (Keil log shows
+    `compiling dev_button.c...` with `0 Error(s), 0 Warning(s)`; the post-change
+    objects list `common_time.h` in their `.d` files). The current
+    NUCLEO_F446RE `main.c` does not reference `Dev_Button_*`, so the linker
+    discards the device code; identical target checksums therefore are not
+    codegen-identity evidence. Behavior preservation is verified by the host
+    `test_dev_button` (rebuilt host `libframework_core.a` contains
+    `FW_TimeElapsedMs` and no local `elapsed_ms`).
   - No unrelated files edited; `git diff master..HEAD` holds only the plan
     files and `Framework/Src/dev/dev_button.c`.
 - **Exit criteria:** Code compiles/tests cleanly in host and both maintained
@@ -215,21 +229,44 @@ Success is observable when:
   produce the audit decision.
 - **Entry criteria:** P1 deliverables and evidence complete.
 - **Work breakdown:**
-  - [ ] Obtain independent review of the diff against the review checklist
+  - [x] Obtain independent review of the diff against the review checklist
         (`Documents/06-development-workflow.md` section 7): dependency
         direction, status handling, no dynamic allocation/global state, naming,
         formatting, headers, tests, builds, docs, plan scope.
-  - [ ] Resolve every blocking finding or record an explicit deferral with
+  - [x] Resolve every blocking finding or record an explicit deferral with
         owner and milestone; re-run affected verification after fixes.
-  - [ ] Audit each acceptance criterion against concrete evidence; record audit
+  - [x] Audit each acceptance criterion against concrete evidence; record audit
         `PENDING` -> `PASS`/`RETURN` with artifact references.
 - **Deliverables:** Review record with findings/resolution; audit record in this
   plan; plan updated to Audit/Closed status at the gate boundary.
-- **Evidence/verification:** Reviewer verdict; re-run outputs after fixes;
-  audit traceability table criterion -> commit -> evidence.
+- **Evidence/verification:**
+  - **Independent review:** delegated reviewer agent reviewed commits
+    `19ae9fe..68eaa00`, `git diff master..HEAD -- Framework/Src/dev/dev_button.c`,
+    plan, tests, rules/standards/architecture, and on-disk build artifacts.
+    Verdict: **APPROVE**; no important/blocking findings; checklist items PASS.
+    - Nit 1 (resolved in plan wording only): target checksum equality does not
+      prove codegen identity because `Dev_Button_*` is discarded from the
+      current NUCLEO_F446RE image; target builds prove the changed TU
+      compiles/links cleanly and host `test_dev_button` proves behavior
+      preservation.
+    - Nit 2 (resolved in plan wording only): cite persisted build log/Output
+      artifact paths instead of only session log.
+    - Nit 3 (no action): existing wrap tests plus `test_common_time` exact wrap
+      boundary cover the behavior-preserving refactor; no test change needed.
+    - Observation: post-change `build-info.json` recorded `git.commit:
+      05f1d24...`, `dirty: true` because the post-change build ran before
+      commit `15865b3`; object contents confirm the post-change source.
+  - Reviewer verified old/new arithmetic equivalence for all `uint32_t` pairs,
+    argument order (`last_change_time_ms`, `current_time_ms`), and that using
+    `FW_TimeElapsedMs(...) >= debounce_ms` (rather than `FW_TimeReached`) keeps
+    `debounce_ms == UINT32_MAX` semantics unchanged. Re-ran style/naming/docs
+    checks, host tests, XOR-16 recomputation (`7E48/1941/7C70/90C9`), and
+    `git diff --check`; all pass.
+  - **Audit traceability:** see section 10; audit `PASS` recorded before plan
+    cleanup.
 - **Exit criteria:** No unresolved blocking findings; audit `PASS`.
 - **Rollback:** Return to P1 on audit failure; fix and repeat review/audit.
-- **Status:** Planned
+- **Status:** Done
 
 ### Phase P3 — Plan cleanup, pre-merge verification, merge
 
@@ -341,8 +378,11 @@ No local-only waiver is planned; push and merge are authorized for direction A.
   - Behavior change from signed/unsigned arithmetic mismatch: mitigated by
     existing wrap test and exact equivalence of unsigned modulo subtraction;
     verify full CTest.
-  - Build output/checksum changes due to debug info/symbol removal: expected;
-    record real checksums; two-run reproducibility must still match.
+  - Target checksum/build behavior: changing `dev_button.c` does not change the
+    current NUCLEO_F446RE firmware checksum because `main.c` does not reference
+    `Dev_Button_*` and the linker discards the device code; target builds still
+    verify the changed TU compiles cleanly in both toolchains. Record actual
+    checksums and keep the two-run reproducibility match.
   - Toolchain/environment failure during baseline: stop and record blocker;
     do not edit source over a failing baseline (BR-19).
   - Scope creep into BSP refactor: prevented by non-goals and architecture
@@ -369,5 +409,23 @@ No local-only waiver is planned; push and merge are authorized for direction A.
 
 ## 10. Audit record
 
-- **Audit status:** PENDING
-- **Findings / traceability:** to be completed at P2.
+- **Audit status:** PASS (technical scope P0-P2; lifecycle gates 7-8 verified
+  in P3 after cleanup)
+- **Findings / traceability:**
+
+| # | Acceptance criterion | Evidence | Result |
+| - | -------------------- | -------- | ------ |
+| 1 | `dev_button.c` includes `common/common_time.h`; local `elapsed_ms()` removed; uses `FW_TimeElapsedMs()` | Code commit `15865b3`; diff 2+/8-; reviewer line verification | PASS |
+| 2 | No behavior change; host tests incl. time wrap pass | `ctest --preset host --output-on-failure` 20/20 including `test_dev_button`; reviewer arithmetic equivalence check | PASS |
+| 3 | No tracked build artifacts (`*.o/.elf/.hex/.axf/.map`, `.bin/.a/.lib/.obj/.d`), BR-08 evidence recorded | `git ls-files` scans P0 -> no matches | PASS |
+| 4 | BSP and architecture/decision docs unchanged; no platform/vendor include in Framework | `git diff --name-status master..HEAD` only plan files + `Framework/Src/dev/dev_button.c`; only new include is Device -> Common; BSP proposal rejected per matrix/D-020/D-021/D-046 | PASS |
+| 5 | BR-19 baseline recorded before edit; post-change two-run CubeIDE/Keil builds 0 errors/warnings + `CHECKSUM MATCH (content)`; real checksums in commit | P0 baseline evidence; P1 post-change build evidence; commit `15865b3` trailers `7E48`/`7C70`; reviewer recomputed artifacts | PASS |
+| 6 | Independent review complete, findings resolved; audit PASS traceable | Reviewer verdict APPROVE; nits resolved in plan wording; this table | PASS |
+| 7 | Plan deleted in separate cleanup commit before merge; plan never enters `master`; branch untouched | P3 cleanup commit (recorded in merge evidence/report before plan removal) | Pending P3 |
+| 8 | Local verification + remote CI on exact cleanup HEAD pass before merge; `--no-ff` merge; tags only with explicit authorization | P3 exact-HEAD local/remote evidence and merge/tag report | Pending P3 |
+
+- **Open items:** P3 cleanup, exact-HEAD local/remote verification, merge, and
+  maintainer authorization for the D-015 merge tag (`dev-button-elapsed-helper-baseline`,
+  proposed); D-017 project tag is not due because Keil
+  `modelversion_checksum` remains `26121700_7C70` matching the existing
+  `NUCLEO_F446RE_26121700_7C70` tag on `0079c57`.

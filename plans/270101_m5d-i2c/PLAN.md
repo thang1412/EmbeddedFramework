@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_m5d-i2c`
 - **Task:** Deliver the M5-D portable I2C HAL contract, STM32F446RE polling master backend, BSP I2C pin map, and host/target verification on top of the M5-A timebase.
-- **Status:** Active
+- **Status:** Audit
 - **Owner:** maintainer
 - **Task branch:** `feature/m5d-i2c` (from `master` `69e8993`)
 - **Stable trunk:** `master`
@@ -553,17 +553,17 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
   exact-HEAD local/remote verification, and merge/tag authorization.
 - **Entry criteria:** P0-P4 complete with evidence.
 - **Work breakdown:**
-  - [ ] Independent review of full `master..HEAD` diff against the review
+  - [x] Independent review of full `master..HEAD` diff against the review
         checklist (`Documents/06-development-workflow.md` section 7), including
         layer includes, contract semantics, driver compatibility, ISR/task
         context, timeout/abort, counts, build files, docs, and tests.
-  - [ ] Resolve all blocking findings or record deferral with owner/milestone;
+  - [x] Resolve all blocking findings or record deferral with owner/milestone;
         re-run affected checks/builds/hardware if changed.
-  - [ ] Record audit traceability table criterion -> commit -> evidence and
+  - [x] Record audit traceability table criterion -> commit -> evidence and
         audit PASS (or RETURN and fix).
-  - [ ] Commit plan audit record; then in a separate cleanup commit delete only
-        `plans/270101_m5d-i2c/` and reset `plans/README.md`; ensure plan never
-        enters `master`.
+  - [x] Commit plan audit record.
+  - [ ] In a separate cleanup commit delete only `plans/270101_m5d-i2c/` and
+        reset `plans/README.md`; ensure plan never enters `master`.
   - [ ] On exact cleanup HEAD run full local verification: style/naming/docs
         checks, Python tool self-tests, host CMake/CTest, CubeIDE/Keil two-run
         builds with checksum match; re-verify hardware if target code changed.
@@ -577,14 +577,29 @@ TIM5 timebase for `timeout_ms`. Success is observable when:
         and post-merge CI.
 - **Deliverables:** Review/audit records; cleanup commit; local/remote
   verification evidence; merge commit; authorized tags; post-merge CI.
-- **Evidence/verification:** Reviewer verdict; audit table; cleanup diff; local
-  command outputs; remote run ID/URL/jobs; merge commit; tags and remote refs.
+- **Evidence/verification:**
+  - Independent reviewer agent `a429e156a923e2b01` (fresh context) reviewed
+    `master..feature/m5d-i2c` at `a3367d7`; verdict APPROVE, no blocking
+    findings (5 minor, 3 nits); see section 10 for dispositions.
+  - Review fixes committed in `b9c8724` (integration test preflight/failure
+    indication) and `c6eeada` (HAL/D-047/README clarifications).
+  - Post-fix local verification: host CTest 24/24; style/naming 115 files
+    0 violations; docs 68 files/540 links clean; Python tool self-tests
+    standards 86/build 63/hw 61/logic_sr 19 all OK; product two-run builds
+    0/0 with `CHECKSUM MATCH (content)` CubeIDE `7E48`/`82A2`, Keil
+    `0033`/`6879`; final test_i2c builds CubeIDE `0200`/`4884`, Keil
+    `3573`/`99CE` 0/0, flash verify OK and LD2 blink PASS on both
+    (`453.5, 539.0, 445.0 ms` and `453.0, 524.0, 539.0 ms`), I2C1
+    `CR1=0x401`, `SR1=0`, `SR2=0`.
+  - Cleanup diff, exact-HEAD local/remote verification, merge commit, and
+    authorized tags are recorded in those commits/final report because this
+    plan is deleted before the pre-merge gate.
 - **Exit criteria:** Audit PASS; local + remote CI green on exact pre-merge
   HEAD; merge complete; branch intact; plan absent from `master`; tags
   authorized/recorded.
 - **Rollback:** Return to earlier phase on findings; never merge on failed
   gate; never rewrite shared history or delete branch.
-- **Status:** Planned
+- **Status:** In progress
 
 ## 5. Stage gates
 
@@ -720,5 +735,78 @@ planned unless recorded by the maintainer.
 
 ## 10. Audit record
 
-- **Audit status:** PENDING
-- **Findings / traceability:** to be completed at P5.
+- **Audit status:** PASS
+- **Reviewer:** independent reviewer agent `a429e156a923e2b01`, fresh context,
+  reviewed `master..feature/m5d-i2c` at HEAD `a3367d7`; verdict APPROVE, no
+  blocking findings (5 minor, 3 nits); the author is not the reviewer.
+- **Findings and disposition:**
+  1. **Minor — silent exit on GPIO bind failure** (`test_i2c.c`): fixed in
+     `b9c8724`; bind failure now sets `passed = false` so the FAIL/LD2 path
+     remains reachable instead of returning from `main()`.
+  2. **Minor — preflight internal pull-ups could mask missing external
+     pull-ups:** fixed in `b9c8724` by sampling floating GPIO inputs (external
+     pull-ups must hold lines high); limitation that a floating line can still
+     read high documented in README/D-047 (`c6eeada`).
+  3. **Minor — `HAL_I2C_Configure` BUSY wording for unconfigured state:** fixed
+     in `hal_i2c.h` (`c6eeada`): pre-apply failures leave the current
+     configuration state unchanged (active stays active; unconfigured stays
+     unconfigured).
+  4. **Minor — D-047 overclaimed all blocking paths share enhanced abort:**
+     fixed in `c6eeada`; blocking timeout/bus-error paths share
+     `I2C_AbortMaster`, address-NACK keeps AF-clear plus STOP.
+  5. **Minor — D-047 missing from decision summary table:** fixed in
+     `c6eeada` by adding D-045, D-046, and D-047 rows.
+  6. **Nit — EV7/EV7_1 receive window not ISR-protected:** documented as a
+     known interrupt-latency constraint in D-047 (`c6eeada`).
+  7. **Nit — bare `(void)` driver call sites lack inline rationale:** accepted
+     without code change; matches the existing driver style and the callee
+     documentation explains the validated primitives.
+  8. **Nit — zero-length zero-buffer preconditions ambiguous:** fixed in
+     `hal_i2c.h` (`c6eeada`): zero-length still requires initialized,
+     configured, non-busy handle and performs no bus access or timeout wait.
+- **Post-fix verification:** host CTest 24/24; `check_c_style.py` 115 files
+  0 violations; `check_c_naming.py` 115 files 0 violations; `check_docs.py`
+  68 Markdown files/540 links, 0 broken/0 plan-policy violations; Python tool
+  self-tests standards 86/build 63/hw 61/logic_sr 19 all OK; product two-run
+  builds CubeIDE `7E48` hex/`82A2` elf and Keil `0033` hex/`6879` axf with
+  `CHECKSUM MATCH (content)` and 0 errors/0 warnings; final integration test
+  builds CubeIDE `0200`/`4884`, Keil `3573`/`99CE` 0/0; both flashed with
+  `Tools/hw/target.py flash --confirm` (verify OK, software reset), LD2 blink
+  PASS intervals `453.5, 539.0, 445.0 ms` (CubeIDE) and `453.0, 524.0,
+  539.0 ms` (Keil); post-run read-only I2C1 registers `CR1=0x00000401`,
+  `SR1=0x00000000`, `SR2=0x00000000`. `git diff --check` clean; no tracked
+  binaries.
+- **Acceptance criteria traceability (section 6):**
+  1. Contract (`hal_i2c.h`, `timeout_ms`, counts, zero-length, abort/
+     reconfigure): `0b0f940`, `ee29e50`, `c6eeada`; unit/contract tests;
+     D-047; reviewer verified no framework/platform/vendor include leak.
+  2. Fake/unit/contract tests and CMake registration: `0b0f940`,
+     `Tests/Unit/fake_hal_i2c.*`, `Tests/Unit/test_hal_i2c.c`,
+     `Tests/Contract/i2c/test_hal_i2c_contract.c`; host CTest 24/24.
+  3. Driver primitives and compatibility: `14c9240`, `ee29e50`;
+     `Tests/Platform/STM32F446RE/test_i2c_driver.c`; existing tests pass;
+     register access confined to `Platform/**/Driver/` and
+     `Platform/**/HAL/` per review.
+  4. STM32F4 backend validation/rollback/clock/timeout/abort/reconfigure:
+     `e89726e`; `stm32f4_hal_i2c.{h,c}` and
+     `Tests/Platform/STM32F446RE/test_stm32f4_hal_i2c.c`; target hardware
+     transfers/timeout/recovery evidence in P4 and `b9c8724`.
+  5. BSP I2C1/I2C3 pin map and build wrappers: `e89726e`, `863ce5f`;
+     UM1724/package verification in P4 evidence and review; `.cproject`
+     exclusion and Keil HAL source entry.
+  6. Target integration test on NUCLEO-F446RE: `863ce5f`, `b9c8724`; final
+     artifacts `0200`/`4884` and `3573`/`99CE`; LD2 PASS hardware runs and
+     I2C1 register capture above; test checks write/read/write_read, NACK,
+     forced timeout, reconfigure, and pass/fail indication.
+  7. D-047 and docs: `10c3731`, `c6eeada`; `check_docs.py` clean; README test
+     procedure and wiring limitations documented.
+  8. BR-19 baseline `7e98eba`; two-run reproducible builds recorded; real
+     checksum trailers in code commits; independent review APPROVE; audit
+     PASS; plan cleanup/exact-HEAD CI/merge/tags are the remaining P5 gates
+     with results recorded in cleanup/merge commits and final report.
+- **Open/blocking items:** none for implementation. Remaining process gates:
+  plan cleanup commit, exact-HEAD local verification, branch push and remote
+  GitHub Actions on that exact HEAD, `--no-ff` merge into `master` (branch
+  retained), and annotated merge/project tags with explicit maintainer
+  authorization already given for autonomous close; outcomes recorded in merge
+  commit message and final report.

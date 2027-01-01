@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 complete; P1 complete (OS Interface Time contract/fake/unit tests, host CTest 10/10); P2 STM32F446RE backend implementation in progress
+- **Status:** Active — P0 complete; P1 complete (OS Interface Time contract/fake/unit tests, host CTest 10/10); P2 implementation and both-toolchain builds complete (host CTest 12/12, clean two-run CubeIDE/Keil checksum gate PASS); **P2 target hardware observation blocked — no NUCLEO-F446RE/ST-LINK detected on the workstation on 2027-01-01**; P3 and merge pending
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -196,8 +196,8 @@ Explicitly deferred / out of scope:
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, roadmap/architecture alignment, and timebase decisions | Roadmap/architecture/decision entries reviewed; contract/timer ownership approved; M4-D architecture baseline gate approved; BR-19 baseline recorded | Done |
 | P1 | OS Interface Time contract, host fake, and unit tests | M4-D gate + decisions approved; header/fake/tests complete; host CTest and static checks pass | Done |
-| P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | Planned |
-| P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Planned |
+| P2 | STM32F446RE backend, timer ownership, and target verification | Backend builds in both maintained IDEs; target monotonic/timeout behavior verified; no resource conflict | In progress — implementation/build verified; target hardware observation blocked (no probe detected) |
+| P3 | Final verification, docs, review, audit, cleanup, and merge | Full evidence, review/audit PASS, plan cleanup, merge decision recorded | Pending — blocked on P2 hardware verification |
 
 ### Phase P0 — Task setup, research, and roadmap/architecture alignment
 
@@ -293,40 +293,85 @@ Explicitly deferred / out of scope:
 - **Entry criteria:** P1 exit criteria met; timer decision approved; board and
   debug probe available; baseline already recorded.
 - **Work breakdown:**
-  - [ ] Add the STM32F446RE hardware timebase backend (exact platform file
+  - [x] Add the STM32F446RE hardware timebase backend (exact platform file
     location finalized by the architecture baseline) and integrate it behind
     the approved OS Interface Time contract/bare-metal OS backend with
     caller-owned context; use TIM5 free-running 1 MHz with overflow extension,
     read-back clock/TIMPRE validation, documented active-context ISR pointer,
     rollback, re-init/before-init error behavior, timer reservation,
-    initialization preconditions, and task/ISR access rules.
-  - [ ] Add platform-local host tests for pure clock-derived prescaler and
+    initialization preconditions, and task/ISR access rules. Added
+    `Platform/OS/BareMetal/{Inc/os_time_baremetal.h,Src/os_time_baremetal.c}`
+    and
+    `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_os_time_provider.{h,c}`.
+  - [x] Add platform-local host tests for pure clock-derived prescaler and
     overflow/counter-to-millisecond conversion helpers (including synthetic
     wrap boundaries); do not create the production CMake platform target early
-    (M4-C remains later).
-  - [ ] Add or extend a target integration test under
+    (M4-C remains later). Added `Tests/Platform/STM32F446RE/`
+    `test_os_time_baremetal.c` and `test_stm32f4_os_time_provider.c` and
+    registered them in `Tests/Platform/CMakeLists.txt`.
+  - [x] Add or extend a target integration test under
     `Tests/Integration/NUCLEO_F446RE/` using the approved active-source
-    mechanism; verify monotonic progression, timeout behavior, measured
-    accuracy/tolerance (with SysTick_DelayMs as independent reference under the
-    clarified D-028 rule), initialization failure/rollback paths where safely
-    testable, and coexistence with existing clock/GPIO/SysTick behavior; do not
-    wait 49.7 days on target for wrap coverage.
-  - [ ] Update maintained CubeIDE/Keil source lists only as required; run
+    mechanism; the test source verifies monotonic progression, timeout
+    behavior, measured accuracy/tolerance (with SysTick_DelayMs as independent
+    reference under the clarified D-028 rule), validation/re-init failure
+    paths, and coexistence with existing clock/GPIO/SysTick behavior; it builds
+    cleanly in CubeIDE and Keil; do not wait 49.7 days on target for wrap
+    coverage. Added `test_timebase.c`; board execution is tracked by the final
+    evidence item below.
+  - [x] Update maintained CubeIDE/Keil source lists only as required; run
     clean two-run builds per maintained toolchain and capture logs,
     `CHECKSUM MATCH (content)`, and checksum trailers per D-015/BR-18 if code
     or maintained build configuration changed.
   - [ ] Record hardware evidence: board revision, build/load method, observed
     timebase behavior/timing tolerance, and any resource/interrupt assumptions.
+    **Blocked (2027-01-01):** no NUCLEO-F446RE board or ST-LINK probe is
+    attached to the workstation (Windows PnP/USB scan found no
+    ST-LINK/STM32/NUCLEO device). `test_timebase.c` and its bench procedure in
+    `Tests/Integration/NUCLEO_F446RE/README.md` are ready; run with
+    `python Tools/build/select_active_source.py test_timebase`, flash, observe
+    the LD2 PASS pattern (500 ms on/off), record board revision and result,
+    then restore with `--main`. No flash or target timing claim was made.
 - **Deliverables:** STM32F446RE backend source/header, platform tests/target
   verification source, updated platform README/design notes, build evidence.
+  Delivered: backend and adapter sources/headers; host unit tests; target
+  integration test source; `Tests/Integration/NUCLEO_F446RE/README.md` and
+  `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` updates; CubeIDE/Keil
+  source registration; build/checksum evidence. Hardware observation remains
+  pending.
 - **Evidence/verification:** host CTest; CubeIDE and Keil clean builds with
   zero new warnings; target observation log; checksum comparisons; no vendor
   file edits.
+  - Host: `cmake --preset host`, `cmake --build --preset host`,
+    `ctest --preset host --output-on-failure` → **12/12 passed** (10 existing
+    plus `test_os_time_baremetal`, `test_stm32f4_os_time_provider`).
+  - Static/tooling: `check_c_style.py` 84 files 0 violations;
+    `check_c_naming.py` 84 files 0 violations; `check_docs.py` 69 Markdown
+    files / 529 links, 0 broken, 0 plan-policy violations; `git diff --check`
+    clean; Python suites: standards 86 OK, build 51 OK, logic_sr 19 OK.
+  - Target source builds via `select_active_source.py test_timebase`:
+    CubeIDE 0 errors/0 warnings; Keil 0 errors/0 warnings; selector restored to
+    `Projects/NUCLEO_F446RE/Src/main.c`.
+  - Final two-run clean gate on committed tree `81b454e` (code commit
+    `0937626`; docs commit `81b454e`), default `Src/main.c`:
+    `build_project.py --product NUCLEO_F446RE --toolchain all --runs 2
+    --require-clean`: CubeIDE 0 errors/0 warnings, `CHECKSUM MATCH (content)`,
+    `7E48.hex` / `2DFD.elf`; Keil 0 errors/0 warnings,
+    `CHECKSUM MATCH (content)`, `023A.hex` / `61CA.axf`; manifests in
+    `Projects/NUCLEO_F446RE/{CubeIDE,Keil}/Output/`; same checksum values as
+    the D-015 trailers in `0937626`.
+  - Hardware: **not run** — no NUCLEO-F446RE/ST-LINK detected on 2027-01-01;
+    P2 exit criterion remains open.
 - **Exit criteria:** backend compiles and links in both maintained STM32
   environments; timebase behavior is observed on NUCLEO-F446RE; timer resource
   ownership is documented and does not conflict with existing SysTick/test or
   GPIO behavior; checksum evidence recorded.
-- **Status:** Planned.
+- **Status:** In progress — implementation and software/build verification
+  complete; target hardware observation blocked (no probe detected).
+- **Deferred follow-up:** OS capability headers/descriptors per D-040
+  (`os_capability.h`, provider capability leaf, and
+  `os_baremetal_capabilities.h`) are outside M5-A scope and remain with the
+  later OS Interface capability/M7-A/M9-B task; M5-A delivers the Time module
+  and its injected bare-metal source seam only.
 
 ### Phase P3 — Verification, review, audit, cleanup, and merge
 

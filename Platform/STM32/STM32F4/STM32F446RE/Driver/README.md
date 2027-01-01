@@ -60,8 +60,28 @@ deadline there.
 
 `SysTick_Init`, `SysTick_DelayMs`, and `SysTick_DelayUs` are a low-level
 startup and integration-test helper that owns the Cortex-M SysTick timer while
-in use. They are not a general system timebase and must not run concurrently
-with a future HAL timebase or RTOS tick.
+in use. They are not a general system timebase. Per D-028/D-039 they are
+exclusive to SysTick and must not run concurrently with an RTOS tick or a
+timebase that owns SysTick; a timebase on a separate timer (TIM5) may coexist
+with them, so integration tests may use `SysTick_DelayMs` as an independent
+reference.
+
+### Platform timebase provider (TIM5)
+
+The STM32F446RE hardware timebase is the platform-private provider
+`HAL/stm32f4_os_time_provider.{h,c}` behind the generic bare-metal OS Time
+adapter under `Platform/OS/BareMetal/`; it is not a public Hardware HAL
+contract. It reserves **TIM5** as a 32-bit free-running 1 MHz up-counter
+(`ARR = 0xFFFFFFFF`, prescaler derived from read-back HCLK/PCLK1/APB1 prescaler
+and `RCC_DCKCFGR.TIMPRE`; baseline 84 MHz gives `PSC = 83`) and extends the
+32-bit overflow to 64-bit microseconds with a rare update interrupt. TIM5 is
+reserved for this purpose: the M6 TIM HAL and products must not allocate TIM5;
+TIM2, TIM6, TIM7, and the capture/PWM timers remain available subject to their
+own allocation rules. `Driver_EnterCriticalSection` and
+`Driver_ExitCriticalSection` protect the coherent overflow/counter snapshot and
+the single documented active-context pointer (`sActiveContext`, CR-03/D-027)
+used by the fixed `TIM5_IRQHandler` vector; only one timebase provider context
+may be active at a time.
 
 `SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
 with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4

@@ -59,8 +59,17 @@ always mandatory; see [../rules/plan-rules.md](../rules/plan-rules.md).
   - `test/<topic>` — test infrastructure or test-only changes.
 - Commit format and examples:
   [../standards/git-workflow.md](../standards/git-workflow.md).
-- The branch must build and pass tests before merge. Target builds are verified
-  on hardware when the change touches platform code.
+- The branch must build and pass local tests before merge. Target builds are
+  verified on hardware when the change touches platform code.
+- Before merging into `master`, the exact task-branch HEAD to be merged
+  (including the plan-cleanup commit) must also pass remote GitHub Actions CI
+  when remote CI is configured and branch push is authorized. Push the task
+  branch and wait for every required workflow job on that HEAD to succeed; do
+  not merge into `master` first and use the master push as the first remote CI
+  run. A local-only/offline merge without a remote run requires an explicit
+  maintainer waiver recorded in the task plan. See BR-20 and TL-08 in
+  [../rules/build-rules.md](../rules/build-rules.md) and
+  [../rules/team-loop.md](../rules/team-loop.md).
 - After audit PASS and before merging the task branch (or when formally closed
   without a merge), delete only that task's plan in a separate cleanup commit
   on the task branch; the plan must not enter the trunk. If commits are not
@@ -252,6 +261,9 @@ Every change is reviewed against:
 - [ ] Docs and decision log updated.
 - [ ] Task branch and task plan exist and are scoped to this task.
 - [ ] Team-loop review evidence recorded; audit evidence exists for the task.
+- [ ] Local verification passed and remote CI on the exact task-branch HEAD
+      to be merged succeeded before merge (run ID/URL recorded), or explicit
+      maintainer-waived local-only exception is recorded.
 - [ ] Pre-merge/formal-close plan deletion is recorded or explicitly deferred
       by the user.
 - [ ] Commit history is logical and the subject lines are accurate.

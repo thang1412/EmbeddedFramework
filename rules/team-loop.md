@@ -1,11 +1,12 @@
 # Team Loop Rules
 
 Mandatory workflow for every non-trivial task: **task start → research →
-planning → implement → review → audit → plan cleanup → merge**. The loop exists
-so that a task is understood, planned, verified, and traceable — not merely
-"code that compiles". Only the task owner's plan is deleted in a separate
-cleanup commit on the task branch before merge (or at formal close); the plan
-must not enter the trunk, and the branch is left to the user.
+planning → implement → review → audit → plan cleanup → pre-merge verification →
+merge**. The loop exists so that a task is understood, planned, verified, and
+traceable — not merely "code that compiles". Only the task owner's plan is
+deleted in a separate cleanup commit on the task branch before merge (or at
+formal close); the plan must not enter the trunk, and the branch is left to the
+user.
 
 A plan may add phase-specific gates in its own documents. Those gates may be
 stricter, never looser than these rules; they must not be the only place a
@@ -180,6 +181,40 @@ maintainer-approved formal close when no merge is used):
 A task is not fully closed until its plan is removed, unless the user explicitly
 says to keep it.
 
+### TL-08 — Pre-merge verification gate
+
+After plan cleanup and before merging the task branch into `master` (or at
+formal close when no merge is used), the exact task-branch HEAD commit to be
+merged MUST pass local verification and, when remote CI is configured and
+pushing the task branch is authorized, remote GitHub Actions verification
+(BR-20).
+
+Required:
+
+- Run the required local verification on the exact task-branch HEAD: static
+  and Python checks, host CMake/CTest, maintained target builds with the
+  two-run checksum gate, and hardware verification when target behavior
+  changed. Record the real command output and checksums.
+- When remote CI is configured and branch push is authorized, push the task
+  branch and wait until every required workflow job on that exact HEAD commit
+  completes with success. Record the run ID/URL and job results. A green run on
+  an earlier commit does not cover a later cleanup or review-fix commit.
+- Only after both pass merge `--no-ff` into `master` and push; never merge into
+  `master` first and use the master push as the first remote CI run.
+- On failure, return to implementation or plan cleanup on the task branch,
+  fix, repeat local verification, push, and wait for remote success again.
+- If remote CI is unavailable or branch push is not authorized, record the
+  remote status as not run/blocked in the plan and obtain explicit maintainer
+  waiver before merging; never claim remote CI passed without an actual
+  successful workflow run.
+
+Forbidden:
+
+- Merging a task branch into `master` while remote CI on the exact branch HEAD
+  is pending, failed, running on an older commit, or not run without a recorded
+  maintainer waiver.
+- Bypassing, disabling, or weakening checks to get green.
+
 ## 2. Stage-gate summary
 
 | Gate       | Cannot pass unless                                              |
@@ -191,6 +226,7 @@ says to keep it.
 | Review     | Findings resolved or deferred; independent or labeled solo review|
 | Audit      | Acceptance criteria verified with evidence; plan/docs updated    |
 | Pre-merge / formal close | Only this task's plan is deleted before merge or at formal close; branch is left to the user |
+| Pre-merge verification | Local verification passes and remote CI on the exact task-branch HEAD (including cleanup commit) succeeds before merge; master is not the first remote run |
 
 ## 3. Roles
 
@@ -236,6 +272,9 @@ Conditions:
   bootloader, or CI behavior changes.
 - The fast path is stated in the task/PR.
 - Task start and pre-merge cleanup still apply; the task plan may be brief.
+- Local verification and remote CI on the exact task-branch HEAD (TL-08/BR-20)
+  still apply before merge, unless the maintainer-waived local-only exception
+  is recorded.
 - Architecture, HAL, bootloader, and CI changes are never fast-path.
 
 ## 6. Exceptions

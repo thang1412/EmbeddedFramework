@@ -221,6 +221,37 @@ capture the artifact checksums, and record the result before editing.
 **Check:** baseline build logs and checksums recorded in the task evidence
 before the first source edit.
 
+## BR-20 — Local and remote verification before merge
+
+A task branch MUST NOT be merged into `master` until the exact task-branch HEAD
+commit to be merged has passed both local verification and, when remote CI is
+configured and pushing the task branch is authorized, remote GitHub Actions
+verification.
+
+- **Local verification on the task branch:** run all required static/Python
+  checks, host CMake/CTest, maintained target builds and the two-run checksum
+  gate, and hardware verification when target behavior changed. Record the
+  real command output and checksums in the task plan.
+- **Remote verification on the task branch:** push the task branch and wait
+  until every required GitHub Actions job on the exact task-branch HEAD commit
+  to be merged completes with success. Record the run ID/URL and job results.
+  When the plan-cleanup commit or a review-fix commit is part of the branch
+  being merged, remote CI MUST run again on that new HEAD; a green run on an
+  earlier commit does not cover a later commit.
+- **Never merge first and use a `master` push as the first remote CI run.** A
+  failed remote run MUST be fixed on the task branch, re-verified locally,
+  pushed, and re-run remotely before merge. `master` CI after merge is
+  post-merge confirmation, not a substitute for pre-merge verification.
+- **Local-only/offline exception:** when remote CI is unavailable or pushing
+  the task branch is not authorized, record the remote status as not
+  run/blocked in the task plan and obtain explicit maintainer waiver before
+  merging. Never claim remote CI passed without an actual successful workflow
+  run.
+
+**Check:** task plan evidence records local verification results and the
+remote run ID/URL with all required jobs successful on the exact task-branch
+HEAD that is merged; the merge commit is a descendant of that verified HEAD.
+
 ## Enforcement
 
 Review plus the M4 build pipeline and the M10 artifact/checksum pipeline. The

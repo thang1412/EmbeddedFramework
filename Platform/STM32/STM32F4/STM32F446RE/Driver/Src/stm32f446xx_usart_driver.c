@@ -351,6 +351,83 @@ Status_t USART_ReceiveData(USART_Handle_t *usart_handle, uint8_t *rx_buffer, uin
 	return STATUS_OK;
 }
 
+uint8_t USART_GetFlagStatus(USART_RegDef_t *usart_regs, uint32_t flag)
+{
+	if (!usart_instance_valid(usart_regs) || (flag == 0U))
+	{
+		return (uint8_t)FLAG_RESET;
+	}
+
+	return GetFlagStatus(&usart_regs->SR, flag);
+}
+
+Status_t USART_TryWriteFrame(USART_Handle_t *usart_handle, const uint8_t *data,
+	uint32_t length, uint32_t *consumed)
+{
+	uint32_t width;
+
+	if ((usart_handle == NULL) || !usart_instance_valid(usart_handle->usart_regs) ||
+		(data == NULL) || (consumed == NULL))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	width = usart_frame_bytes(usart_handle);
+	if (length < width)
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	// non-blocking attempt: TXE must already be set, otherwise the frame is not consumed
+	if (USART_GetFlagStatus(usart_handle->usart_regs, USART_FLAG_TXE) !=
+		(uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	usart_write_frame(usart_handle, data);
+	*consumed = width;
+	return STATUS_OK;
+}
+
+Status_t USART_TryReadFrame(USART_Handle_t *usart_handle, uint8_t *data,
+	uint32_t capacity, uint32_t *received)
+{
+	uint32_t width;
+	uint32_t sr;
+
+	if ((usart_handle == NULL) || !usart_instance_valid(usart_handle->usart_regs) ||
+		(data == NULL) || (received == NULL))
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	width = usart_frame_bytes(usart_handle);
+	if (capacity < width)
+	{
+		return STATUS_INVALID_PARAM;
+	}
+
+	// non-blocking attempt: RXNE must already be set, otherwise DR is not read
+	if (USART_GetFlagStatus(usart_handle->usart_regs, USART_FLAG_RXNE) !=
+		(uint8_t)FLAG_SET)
+	{
+		return STATUS_BUSY;
+	}
+
+	// read SR before DR: the DR read clears RXNE and the SR-then-DR sequence clears
+	// PE, FE, NE and ORE; the pre-read SR snapshot lets the caller detect those errors
+	sr = usart_handle->usart_regs->SR;
+	usart_read_frame(usart_handle, data);
+	if ((sr & (USART_FLAG_PE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_ORE)) != 0U)
+	{
+		return STATUS_ERROR;
+	}
+
+	*received = width;
+	return STATUS_OK;
+}
+
 Status_t USART_SendDataIT(USART_Handle_t *usart_handle, uint8_t *tx_buffer, uint32_t len)
 {
 	uint32_t width;
@@ -934,6 +1011,11 @@ static void usart_write_frame(USART_Handle_t *usart_handle, const uint8_t *buffe
 	{
 		// parity enabled: the hardware computes the 9th bit, so only the 8 data bits are loaded
 		usart_handle->usart_regs->DR = (uint32_t)buffer[0];
+	}
+	else if (usart_handle->config.parity_control != USART_PARITY_DISABLE)
+	{
+		// parity occupies the MSB of an 8-bit frame, so only the 7 data bits are loaded
+		usart_handle->usart_regs->DR = (uint32_t)(buffer[0] & 0x7F);
 	}
 	else
 	{

@@ -104,6 +104,23 @@ interrupt-masked interval longer than one 32-bit counter wrap (~71.58 min at
 1 MHz) cannot recover missed wraps; normal task/ISR operation and bounded
 critical sections stay well below this bound.
 
+`STM32F4_OsTime_GetActiveMs()` is the platform-private helper for STM32F4 HAL
+backends that need the active timebase for finite `timeout_ms` deadlines. It
+returns the coherent active-provider millisecond snapshot without exposing an
+OS Interface include to the backend, and returns `FW_STATUS_ERROR` when no
+timebase is active (callers must not substitute a fixed poll budget).
+
+The USART driver exposes read-only polling primitives (`USART_GetFlagStatus`,
+`USART_TryWriteFrame`, `USART_TryReadFrame`) so the UART HAL can wait with its
+own millisecond deadline through that helper. They do not wait, touch
+interrupt enables, or use `USART_TIMEOUT_LOOPS`; the existing blocking
+`USART_SendData`/`USART_ReceiveData` and IT/DMA APIs keep their documented
+behavior. `USART_WORDLEN_8BITS`/`USART_WORDLEN_9BITS` name the CR1.M hardware
+word length: with parity enabled the parity bit occupies the top bit of that
+word (8-bit word gives 7 data bits + parity; 9-bit word gives 8 data bits +
+parity); the write path masks bit 7 for the 8-bit+parity case to match the
+read path.
+
 `SCB_FPUEnable` grants full access to CP10/CP11 in SCB->CPACR and completes
 with DSB/ISB. `SystemInit()` calls it during reset startup so the Cortex-M4
 FPU is enabled before any C code can execute a floating-point instruction.

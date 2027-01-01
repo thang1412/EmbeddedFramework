@@ -520,6 +520,21 @@ static int test_provider_validation_paths(void)
 		return 12;
 	}
 
+	/* Platform-private active getter rejects NULL output and reports no active timebase. */
+	if (STM32F4_OsTime_GetActiveMs(NULL) != FW_STATUS_INVALID_PARAM)
+	{
+		return 13;
+	}
+	now_ms = TEST_OS_TIME_UNCHANGED;
+	if (STM32F4_OsTime_GetActiveMs(&now_ms) != FW_STATUS_ERROR)
+	{
+		return 14;
+	}
+	if (now_ms != TEST_OS_TIME_UNCHANGED)
+	{
+		return 15;
+	}
+
 	return 0;
 }
 

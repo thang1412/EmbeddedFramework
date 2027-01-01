@@ -280,6 +280,28 @@ FW_Status_t STM32F4_OsTime_GetMs(void *context, uint32_t *now_ms)
 	return FW_STATUS_OK;
 }
 
+FW_Status_t STM32F4_OsTime_GetActiveMs(uint32_t *now_ms)
+{
+	STM32F4_OsTime_Context_t *ctx;
+	uint32_t primask;
+
+	if (now_ms == NULL)
+	{
+		return FW_STATUS_INVALID_PARAM;
+	}
+
+	// snapshot the published active context; GetMs() revalidates initialization and ownership
+	primask = Driver_EnterCriticalSection();
+	ctx = sActiveContext;
+	Driver_ExitCriticalSection(primask);
+	if (ctx == NULL)
+	{
+		return FW_STATUS_ERROR;
+	}
+
+	return STM32F4_OsTime_GetMs(ctx, now_ms);
+}
+
 void TIM5_IRQHandler(void)
 {
 	STM32F4_OsTime_Context_t *ctx;

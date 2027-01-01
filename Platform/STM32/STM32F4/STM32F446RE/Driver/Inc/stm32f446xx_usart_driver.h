@@ -89,7 +89,12 @@ struct USART_Handle_t
 
 /*
  * @USART_WORDLEN
- * USART word length: number of data bits per frame (parity bit excluded)
+ * USART hardware frame word length mapped to CR1.M. The parity bit occupies the
+ * top bit of the programmed word when parity is enabled:
+ * - 8-bit word, parity disabled: 8 data bits per frame (1 buffer byte)
+ * - 8-bit word, parity enabled: 7 data bits plus parity (1 buffer byte, bit 7 masked)
+ * - 9-bit word, parity disabled: 9 data bits per frame (2 buffer bytes)
+ * - 9-bit word, parity enabled: 8 data bits plus parity (1 buffer byte)
  */
 
 #define USART_WORDLEN_8BITS		0
@@ -362,6 +367,78 @@ Status_t USART_SendData(USART_Handle_t *usart_handle, uint8_t *tx_buffer, uint32
  *                    instead of hanging.
  */
 Status_t USART_ReceiveData(USART_Handle_t *usart_handle, uint8_t *rx_buffer, uint32_t len);
+
+/*********************************************************************
+ * @fn                USART_GetFlagStatus
+ *
+ * @brief             Reads one USART status flag through the shared GetFlagStatus
+ *                    primitive. Blocking, no interrupt involvement.
+ *
+ * @param[in]         usart_regs: base address of the USART peripheral (USART1 ... USART6)
+ * @param[in]         flag: USART_FLAG_* mask to test, several flags may be ORed
+ *
+ * @return            FLAG_SET when the selected flag is set, FLAG_RESET otherwise
+ *                    (including NULL/invalid port or zero flag)
+ *
+ * @Note              This is a read-only helper for polling callers (for example a HAL
+ *                    backend waiting for TXE, TC or RXNE with its own millisecond deadline).
+ *                    It does not wait, clear flags, or touch interrupt enables.
+ */
+uint8_t USART_GetFlagStatus(USART_RegDef_t *usart_regs, uint32_t flag);
+
+/*********************************************************************
+ * @fn                USART_TryWriteFrame
+ *
+ * @brief             Non-blocking single-frame transmit attempt: if TXE is set, loads the
+ *                    next frame from data into DR and reports how many buffer bytes were
+ *                    consumed (1, or 2 for 9-bit frames without parity). No waiting, no
+ *                    interrupt involvement.
+ *
+ * @param[in]         usart_handle: handle with valid usart_regs and config
+ * @param[in]         data: frame bytes to load into DR
+ * @param[in]         length: bytes available in data; at least one frame width
+ * @param[out]        consumed: bytes loaded into DR; written only on STATUS_OK
+ *
+ * @return            STATUS_OK when one frame was loaded into DR,
+ *                    STATUS_BUSY when TXE is not set (retry later),
+ *                    STATUS_INVALID_PARAM on NULL/invalid handle, port, data or consumed
+ *                    output, or length smaller than one frame
+ *
+ * @Note              The peripheral must be enabled (UE) with the transmitter enabled (TE).
+ *                    This helper does not wait for TC; polling callers wait for TC with
+ *                    USART_GetFlagStatus(USART_FLAG_TC) after the last frame. Frame width and
+ *                    word-length/parity semantics follow USART_Init/USART_SendData.
+ */
+Status_t USART_TryWriteFrame(USART_Handle_t *usart_handle, const uint8_t *data,
+	uint32_t length, uint32_t *consumed);
+
+/*********************************************************************
+ * @fn                USART_TryReadFrame
+ *
+ * @brief             Non-blocking single-frame receive attempt: if RXNE is set, reads one
+ *                    frame from DR into data and reports buffer bytes stored (1, or 2 for
+ *                    9-bit frames without parity). No waiting, no interrupt involvement.
+ *
+ * @param[in]         usart_handle: handle with valid usart_regs and config
+ * @param[out]        data: destination buffer for the unpacked frame
+ * @param[in]         capacity: bytes available in data; at least one frame width
+ * @param[out]        received: bytes stored; written only on STATUS_OK
+ *
+ * @return            STATUS_OK when one frame was read into data,
+ *                    STATUS_BUSY when RXNE is not set (retry later),
+ *                    STATUS_ERROR when a parity, framing, noise or overrun flag was set;
+ *                    the received frame is consumed and the error flags are cleared by the
+ *                    SR-then-DR read sequence but data is not published,
+ *                    STATUS_INVALID_PARAM on NULL/invalid handle, port, data or received
+ *                    output, or capacity smaller than one frame
+ *
+ * @Note              The peripheral must be enabled (UE) with the receiver enabled (RE).
+ *                    The SR read before DR also clears PE/FE/NE/ORE. The caller owns
+ *                    deciding how to report an error; data and received are not modified on
+ *                    non-OK statuses.
+ */
+Status_t USART_TryReadFrame(USART_Handle_t *usart_handle, uint8_t *data,
+	uint32_t capacity, uint32_t *received);
 
 /*********************************************************************
  * @fn                USART_SendDataIT

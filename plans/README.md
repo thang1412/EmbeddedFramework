@@ -83,7 +83,7 @@ If a task is abandoned without a merge, ask the user before deleting its plan.
 
 | Plan | Status | Scope |
 | ---- | ------ | ----- |
-| _none_ | — | No active plan; the next task creates a dated plan directory. |
+| [270101_m5d-i2c](270101_m5d-i2c/PLAN.md) | Active | M5-D portable I2C HAL contract, STM32F446RE polling master backend, BSP I2C pin map, host/target verification. |
 
 Milestone definitions live in the stable
 [Documents/08-roadmap.md](../Documents/08-roadmap.md), not in this directory.

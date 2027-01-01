@@ -7,7 +7,10 @@ protection, mass-erase, unlock, or register/memory write operation is
 implemented; reads use STM32CubeProgrammer ``mode=HOTPLUG`` and issue no
 halt/reset/write command. STM32CubeProgrammer/CoreSight may still perform
 brief debug access for ``info`` or ``regs``, so do not treat those commands as
-guaranteed halt-free on timing-sensitive targets.
+guaranteed halt-free on timing-sensitive targets. Firmware load addresses are
+validated to stay inside the STM32 main flash window
+``0x08000000..0x081FFFFF`` (2 MiB); option-byte/SYSTEM memory/OTP addresses
+are rejected before the programmer is started.
 
 Usage:
     python Tools/hw/target.py --programmer-cli <PATH_TO_STM32_Programmer_CLI> info
@@ -33,9 +36,12 @@ Safety:
       write command; info/regs may still trigger brief debug access inside
       STM32CubeProgrammer/CoreSight on timing-sensitive targets.
     - flash only writes an explicit firmware file (.hex, .bin, .elf); .bin
-      requires a 4-byte aligned --address. It never erases the whole flash,
-      changes option bytes/RDP, or unlocks the target. In non-interactive mode
-      it refuses to run without --confirm; --dry-run only prints the command.
+      requires a 4-byte aligned --address, and every load address (bin address,
+      Intel HEX data records, ELF PT_LOAD segments) must stay inside the STM32
+      main flash window 0x08000000..0x081FFFFF (2 MiB). It never issues
+      option-byte/RDP/unlock/erase-all/register-write commands. In
+      non-interactive mode it refuses to run without --confirm; --dry-run only
+      prints the command.
 
 Exit codes:
     0 success / blink PASS; 1 tool failure / target error / blink FAIL;
@@ -50,6 +56,7 @@ import glob
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -69,6 +76,9 @@ ALLOWED_FIRMWARE_SUFFIXES = frozenset({".hex", ".bin", ".elf"})
 MAX_32BIT = 0xFFFFFFFF
 ADDRESS_ALIGNMENT = 4
 MAX_READ_WORDS = 64
+STM32_FLASH_START = 0x08000000
+STM32_FLASH_END = 0x08200000
+ELF_PT_LOAD = 1
 
 READ_TIMEOUT_S = 30.0
 INFO_TIMEOUT_S = 30.0
@@ -561,6 +571,172 @@ def validate_firmware_file(file_value: str | Path) -> Path:
     return path
 
 
+def validate_flash_range(start: int, size: int, source: str) -> None:
+    if size <= 0:
+        raise ValueError(f"{source} has an empty load range: 0x{start:08X}")
+    end = start + size
+    if start < STM32_FLASH_START or end > STM32_FLASH_END:
+        raise ValueError(
+            f"{source} load range 0x{start:08X}..0x{end - 1:08X} is outside "
+            f"the allowed STM32 main flash window "
+            f"0x{STM32_FLASH_START:08X}..0x{STM32_FLASH_END - 1:08X}; "
+            "option-byte/system-memory/OTP writes are rejected"
+        )
+
+
+def intel_hex_data_ranges(path: Path) -> list[tuple[int, int]]:
+    try:
+        text = path.read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"cannot read Intel HEX firmware {path}: {exc}") from exc
+    ranges: list[tuple[int, int]] = []
+    base = 0
+    eof_seen = False
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        if eof_seen:
+            raise ValueError(
+                f"Intel HEX record after EOF at line {line_no} in {path}"
+            )
+        if not line.startswith(":"):
+            raise ValueError(f"invalid Intel HEX line {line_no} in {path}")
+        digits = line[1:]
+        if len(digits) < 10 or len(digits) % 2 != 0 or re.fullmatch(
+            r"[0-9A-Fa-f]+", digits
+        ) is None:
+            raise ValueError(f"malformed Intel HEX line {line_no} in {path}")
+        record = bytes.fromhex(digits)
+        count = record[0]
+        if len(record) != count + 5:
+            raise ValueError(
+                f"Intel HEX byte count mismatch at line {line_no} in {path}"
+            )
+        if sum(record) & 0xFF:
+            raise ValueError(
+                f"Intel HEX checksum mismatch at line {line_no} in {path}"
+            )
+        address = (record[1] << 8) | record[2]
+        record_type = record[3]
+        payload = record[4:-1]
+        if record_type == 0x00:
+            if count > 0:
+                start = base + address
+                ranges.append((start, start + count))
+        elif record_type == 0x01:
+            if count != 0:
+                raise ValueError(
+                    f"invalid Intel HEX EOF record at line {line_no} in {path}"
+                )
+            eof_seen = True
+        elif record_type == 0x02:
+            if count != 2:
+                raise ValueError(
+                    f"invalid Intel HEX segment record at line {line_no} in {path}"
+                )
+            base = ((payload[0] << 8) | payload[1]) << 4
+        elif record_type == 0x04:
+            if count != 2:
+                raise ValueError(
+                    f"invalid Intel HEX linear record at line {line_no} in {path}"
+                )
+            base = ((payload[0] << 8) | payload[1]) << 16
+        elif record_type in (0x03, 0x05):
+            if count != 4:
+                raise ValueError(
+                    f"invalid Intel HEX start record at line {line_no} in {path}"
+                )
+        else:
+            raise ValueError(
+                f"unsupported Intel HEX record type 0x{record_type:02X} at "
+                f"line {line_no} in {path}"
+            )
+    if not eof_seen:
+        raise ValueError(f"Intel HEX file has no EOF record: {path}")
+    if not ranges:
+        raise ValueError(f"Intel HEX file contains no data records: {path}")
+    return ranges
+
+
+def elf_load_ranges(path: Path) -> list[tuple[int, int]]:
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"cannot read ELF firmware {path}: {exc}") from exc
+    if len(data) < 16 or data[:4] != b"\x7fELF":
+        raise ValueError(f"not an ELF file: {path}")
+    elf_class = data[4]
+    if data[5] != 1:
+        raise ValueError(f"only little-endian ELF is supported: {path}")
+    if elf_class == 1:
+        if len(data) < 52:
+            raise ValueError(f"truncated ELF32 header: {path}")
+        e_phoff = struct.unpack_from("<I", data, 28)[0]
+        e_phentsize = struct.unpack_from("<H", data, 42)[0]
+        e_phnum = struct.unpack_from("<H", data, 44)[0]
+        header_format = "<8I"
+        min_phentsize = 32
+        p_offset_index = 1
+        p_paddr_index = 3
+        p_filesz_index = 4
+    elif elf_class == 2:
+        if len(data) < 64:
+            raise ValueError(f"truncated ELF64 header: {path}")
+        e_phoff = struct.unpack_from("<Q", data, 32)[0]
+        e_phentsize = struct.unpack_from("<H", data, 54)[0]
+        e_phnum = struct.unpack_from("<H", data, 56)[0]
+        header_format = "<IIQQQQQQ"
+        min_phentsize = 56
+        p_offset_index = 2
+        p_paddr_index = 4
+        p_filesz_index = 5
+    else:
+        raise ValueError(f"unsupported ELF class {elf_class} in {path}")
+    if e_phnum == 0 or e_phentsize < min_phentsize:
+        raise ValueError(f"ELF has no valid program headers: {path}")
+    if e_phoff + e_phnum * e_phentsize > len(data):
+        raise ValueError(f"ELF program header table is out of range: {path}")
+    ranges: list[tuple[int, int]] = []
+    for index in range(e_phnum):
+        offset = e_phoff + index * e_phentsize
+        fields = struct.unpack_from(header_format, data, offset)
+        if fields[0] != ELF_PT_LOAD:
+            continue
+        p_offset = fields[p_offset_index]
+        p_paddr = fields[p_paddr_index]
+        p_filesz = fields[p_filesz_index]
+        if p_filesz == 0:
+            continue
+        if p_offset + p_filesz > len(data):
+            raise ValueError(
+                f"ELF load segment {index} extends past end of file: {path}"
+            )
+        ranges.append((p_paddr, p_paddr + p_filesz))
+    if not ranges:
+        raise ValueError(f"ELF file contains no loadable segments: {path}")
+    return ranges
+
+
+def validate_firmware_load_addresses(firmware: Path, address: int | None) -> None:
+    size = firmware.stat().st_size
+    suffix = firmware.suffix.lower()
+    if suffix == ".bin":
+        assert address is not None
+        validate_flash_range(address, size, "binary image")
+        return
+    if suffix == ".hex":
+        ranges = intel_hex_data_ranges(firmware)
+        for start, end in ranges:
+            validate_flash_range(start, end - start, "Intel HEX record")
+        return
+    if suffix == ".elf":
+        for start, end in elf_load_ranges(firmware):
+            validate_flash_range(start, end - start, "ELF load segment")
+        return
+    raise ValueError(f"unsupported firmware extension: {firmware.suffix}")
+
+
 @dataclass(frozen=True)
 class FlashRequest:
     firmware: Path
@@ -598,6 +774,7 @@ def prepare_flash(
                 "--address is only valid for .bin firmware files"
             )
         address = None
+    validate_firmware_load_addresses(firmware, address)
     return FlashRequest(
         firmware=firmware.resolve(),
         size=size,
@@ -1115,6 +1292,10 @@ def cmd_flash(args: argparse.Namespace) -> int:
         f"Port: {request.port}; verify: {'on' if request.verify else 'off'}; "
         f"reset after flash: {'on' if request.reset else 'off'}"
     )
+    print(
+        f"Validated load window: STM32 main flash "
+        f"0x{STM32_FLASH_START:08X}..0x{STM32_FLASH_END - 1:08X}"
+    )
     print(f"Command: {format_command(command)}")
     if args.dry_run:
         print("Dry run: flash not executed; no hardware access.")
@@ -1219,9 +1400,11 @@ SAFETY_EPILOG = (
     "    or write commands; all use SWD HOTPLUG. info/regs may still cause\n"
     "    brief debug access inside STM32CubeProgrammer/CoreSight, so avoid\n"
     "    them on timing-sensitive targets.\n"
-    "  - flash only writes an explicit .hex/.bin/.elf firmware file. It never\n"
-    "    uses --erase-all, option-byte (-ob), RDP/unlock, or mass-erase\n"
-    "    operations; .bin requires --address; other extensions are rejected.\n"
+    "  - flash only writes an explicit .hex/.bin/.elf firmware file whose load\n"
+    "    addresses stay inside the STM32 main flash window\n"
+    "    0x08000000..0x081FFFFF (2 MiB); .bin requires --address; other memory\n"
+    "    regions and extensions are rejected. It never issues --erase-all,\n"
+    "    option-byte (-ob), RDP/unlock, or mass-erase commands.\n"
     "  - Non-interactive flash requires --confirm; --dry-run prints the exact\n"
     "    command without touching the target.\n"
     "\n"

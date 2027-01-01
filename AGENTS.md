@@ -368,10 +368,12 @@ python Tools/hw/target.py blink
   halt/reset/write command; `info`/`regs` may still cause brief debug access
   inside STM32CubeProgrammer/CoreSight on timing-sensitive targets. `flash`
   overwrites target flash only for an explicit
-  `.hex`/`.bin`/`.elf` file, requires `--address` for `.bin`, needs `--confirm`
-  when non-interactive (or typing `yes` interactively), supports `--dry-run`,
-  and never uses `--erase-all`, option-byte, RDP/unlock, or mass-erase
-  operations. It stops on probe/target failure or non-zero exit; never report
+  `.hex`/`.bin`/`.elf` file whose load addresses stay inside the STM32 main
+  flash window `0x08000000..0x081FFFFF`, requires `--address` for `.bin`
+  inside that window, needs `--confirm` when non-interactive (or typing `yes`
+  interactively), supports `--dry-run`, and never issues `--erase-all`,
+  option-byte, RDP/unlock, or mass-erase commands. It stops on probe/target
+  failure or non-zero exit; never report
   hardware success without running the command on a connected board and
   capturing its actual output.
 

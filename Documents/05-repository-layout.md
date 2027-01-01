@@ -33,7 +33,7 @@ EmbeddedFramework/
 │   │   ├── dev/                   # Dev_* device APIs
 │   │   ├── hal/                   # HAL interface contracts (headers only)
 │   │   ├── mng/                   # Mng_* manager APIs
-│   │   └── os/                    # OS Interface contracts (OS_*), planned
+│   │   └── os/                    # OS Interface contracts (OS_*)
 │   └── Src/
 │       ├── app/                   # Application implementation
 │       ├── common/                # Common implementation
@@ -66,9 +66,9 @@ EmbeddedFramework/
 │   │   └── ESP32S3/
 │   │       ├── HAL/               # HAL backends implemented with ESP-IDF
 │   │       └── System/            # ESP-IDF-specific system glue
-│   ├── OS/                        # OS backend adapters (planned)
+│   ├── OS/                        # OS backend adapters
 │   │   ├── BareMetal/{Inc,Src}/   # Generic bare-metal adapter + injected contracts
-│   │   └── <ENV>/{Inc,Src}/       # FreeRTOS, TizenRT, other approved backends
+│   │   └── <ENV>/{Inc,Src}/       # FreeRTOS, TizenRT, other approved backends (future)
 │   └── Integrations/<SDK>/        # Isolated hardware + vendor SDK glue (planned)
 │
 ├── BSP/                           # Board wiring and board-level initialization
@@ -97,7 +97,7 @@ EmbeddedFramework/
 ├── Tests/
 │   ├── Unit/                      # Portable host tests + fake HAL implementations
 │   │   └── CMakeLists.txt         # test_fakes + unit test executables
-│   ├── Contract/                  # Shared port conformance suites (planned)
+│   ├── Contract/                  # Shared port conformance suites (Tests/Contract/<port>/)
 │   ├── Platform/                  # Host-compiled platform driver tests
 │   │   └── CMakeLists.txt         # host-only STM32F446RE driver tests
 │   └── Integration/               # Target/hardware test programs

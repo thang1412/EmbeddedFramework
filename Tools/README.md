@@ -117,7 +117,9 @@ HOTPLUG (no halt/reset/write command; `info`/`regs` may still cause brief
 debug access inside the programmer), and observe a blink pattern with `blink`.
 Reads issue no halt, reset, or write command; option-byte writes, RDP/unlock,
 mass erase, `--erase-all`, and register/memory writes are intentionally not
-implemented. See
+implemented. `flash` validates `.bin --address`, Intel HEX data records, and
+ELF `PT_LOAD` segments against the STM32 main flash window
+`0x08000000..0x081FFFFF` before starting the programmer. See
 [hw/README.md](hw/README.md) for discovery precedence, safety rules, exit
 codes, examples, and limitations.
 

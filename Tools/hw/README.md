@@ -118,6 +118,13 @@ python Tools/hw/target.py flash "<PATH_TO_FIRMWARE>.elf" --port JTAG --no-verify
   rejected.
 - `.bin` requires a 4-byte aligned `--address`. `--address` is rejected for
   `.hex` and `.elf`; image size plus address must fit the 32-bit address space.
+- **Load-address safety check:** every firmware load address must stay inside
+  the STM32 main flash window `0x08000000..0x081FFFFF` (2 MiB) before the
+  programmer is started: `.bin` uses `--address` + size, `.hex` validates every
+  Intel HEX data record (including extended-address records), and `.elf`
+  validates every `PT_LOAD` segment with non-zero file size. Malformed files,
+  addresses outside main flash (option bytes, SYSTEM memory, OTP, RAM), and
+  unsupported HEX record types are rejected with exit code 2.
 - The resolved programmer path, firmware, options, and exact command are printed
   before confirmation or execution.
 - **Confirmation:** in a non-interactive environment `flash` refuses to run
@@ -176,20 +183,25 @@ explicitly.
 
 This tool talks to real hardware. It is deliberately conservative:
 
-- **No destructive or protected-memory operations are implemented.** There is
-  no option-byte write, no RDP/read-protection change, no `-ob`, no unlock, no
-  mass erase, no `--erase-all`, no register/memory write subcommand, and no
+- **No destructive or protected-memory operations are implemented.** The tool
+  never issues an option-byte write, RDP/read-protection change, `-ob`,
+  unlock, mass erase, `--erase-all`, register/memory write subcommand, or
   arbitrary programmer pass-through. Unknown or dangerous options and
   subcommands (for example `erase`, `write32`, `unlock`, `--erase-all`, `-ob`,
-  `--rdp`) are rejected by argument parsing.
+  `--rdp`) are rejected by argument parsing. Firmware load addresses are also
+  checked against the STM32 main flash window (`0x08000000..0x081FFFFF`)
+  before flashing, so option-byte/SYSTEM memory/OTP targets are refused
+  locally.
 - **Reads are read-only.** `info`, `read32`, `regs`, and `blink` always use
   `port=SWD mode=HOTPLUG` and issue no halt, reset, or write command. The
   programmer/CoreSight may still perform brief debug access for `info` or
   `regs`; avoid those on timing-sensitive targets.
 - **Flashing is explicit and overwrites target flash.** `flash` only accepts an
-  existing, non-empty `.hex`, `.bin`, or `.elf` file; `.bin` requires an
-  aligned `--address`; addresses/counts/masks are range- and alignment-checked;
-  malformed inputs are rejected with exit code 2 before any programmer call.
+  existing, non-empty `.hex`, `.bin`, or `.elf` file whose load addresses are
+  inside the STM32 main flash window; `.bin` requires an aligned `--address`
+  inside that window; addresses/counts/masks and HEX/ELF load ranges are
+  checked; malformed or out-of-window inputs are rejected with exit code 2
+  before any programmer call.
 - **Confirmation is mandatory for non-dry-run flashes.** Non-interactive runs
   need `--confirm`; interactive runs require typing `yes`. Nothing auto-flashes
   in tests or scripts.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -39,6 +40,48 @@ def make_firmware(directory: Path, name: str = "fw.hex", data: bytes = b"abc") -
     path = directory / name
     path.write_bytes(data)
     return path
+
+
+def ihex_record(record_type: int, address: int, payload: bytes) -> str:
+    fields = [len(payload), (address >> 8) & 0xFF, address & 0xFF, record_type]
+    fields.extend(payload)
+    checksum = (-sum(fields)) & 0xFF
+    return ":" + "".join(f"{value:02X}" for value in fields) + f"{checksum:02X}\n"
+
+
+def valid_ihex(addr: int = 0x08000000, payload: bytes = b"\x00\x01\x02\x03") -> bytes:
+    lines = []
+    upper = (addr >> 16) & 0xFFFF
+    if upper:
+        lines.append(ihex_record(0x04, 0, bytes([(upper >> 8) & 0xFF, upper & 0xFF])))
+    lines.append(ihex_record(0x00, addr & 0xFFFF, payload))
+    lines.append(ihex_record(0x01, 0, b""))
+    return "".join(lines).encode("ascii")
+
+
+def valid_elf32(
+    addr: int = 0x08000000,
+    payload: bytes = b"\x00\x01\x02\x03",
+    paddr: int | None = None,
+) -> bytes:
+    load_paddr = addr if paddr is None else paddr
+    data_offset = 0x100
+    header = bytearray(52)
+    header[0:4] = b"\x7fELF"
+    header[4] = 1
+    header[5] = 1
+    header[6] = 1
+    struct.pack_into("<HHI", header, 16, 2, 40, 1)
+    struct.pack_into("<I", header, 28, 52)
+    struct.pack_into("<H", header, 40, 52)
+    struct.pack_into("<H", header, 42, 32)
+    struct.pack_into("<H", header, 44, 1)
+    program = struct.pack(
+        "<8I", 1, data_offset, addr, load_paddr, len(payload), len(payload), 5, 4
+    )
+    blob = bytes(header) + program
+    blob += b"\x00" * (data_offset - len(blob))
+    return blob + payload
 
 
 def plugin_cli(
@@ -555,7 +598,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             binary = make_firmware(root, "fw.bin", b"\x01\x02\x03\x04")
-            hexfile = make_firmware(root, "fw.hex", b":00000001FF\n")
+            hexfile = make_firmware(root, "fw.hex", valid_ihex())
             with self.assertRaises(ValueError) as caught:
                 target.prepare_flash(str(binary), None, "SWD")
             self.assertIn("--address is required", str(caught.exception))
@@ -568,17 +611,69 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 target.prepare_flash(str(binary), "0xFFFFFFFF", "SWD")
             self.assertIn("aligned", str(caught.exception))
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(binary), "0x1FFFC000", "SWD")
+            self.assertIn("outside the allowed STM32 main flash window", str(caught.exception))
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(binary), "0xFFFFFFFC", "SWD")
+            self.assertIn("outside the allowed STM32 main flash window", str(caught.exception))
             big = make_firmware(root, "big.bin", b"\x00" * 8)
             with self.assertRaises(ValueError) as caught:
                 target.prepare_flash(str(big), "0xFFFFFFFC", "SWD")
             self.assertIn("exceeds the 32-bit address space", str(caught.exception))
-            request = target.prepare_flash(str(binary), "0xFFFFFFFC", "SWD")
-            self.assertEqual(request.address, 0xFFFFFFFC)
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(big), "0x081FFFFC", "SWD")
+            self.assertIn("outside the allowed STM32 main flash window", str(caught.exception))
+            request = target.prepare_flash(str(binary), "0x081FFFFC", "SWD")
+            self.assertEqual(request.address, 0x081FFFFC)
             with self.assertRaises(ValueError) as caught:
                 target.prepare_flash(str(hexfile), "0x08000000", "SWD")
             self.assertIn("only valid for .bin", str(caught.exception))
             with self.assertRaises(ValueError):
                 target.prepare_flash(str(hexfile), None, "BDM")
+
+    def test_flash_hex_and_elf_load_ranges_are_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            good_hex = make_firmware(root, "good.hex", valid_ihex())
+            target.prepare_flash(str(good_hex), None, "SWD")
+            bad_hex = make_firmware(
+                root, "bad.hex", valid_ihex(0x1FFFC000)
+            )
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(bad_hex), None, "SWD")
+            self.assertIn("outside the allowed STM32 main flash window", str(caught.exception))
+            bad_checksum = make_firmware(
+                root, "checksum.hex", b":0400000000010203F5\n:00000001FF\n"
+            )
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(bad_checksum), None, "SWD")
+            self.assertIn("checksum mismatch", str(caught.exception))
+            no_data = make_firmware(root, "empty.hex", b":00000001FF\n")
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(no_data), None, "SWD")
+            self.assertIn("no data records", str(caught.exception))
+            no_eof = make_firmware(
+                root,
+                "noeof.hex",
+                ihex_record(0x00, 0, b"\x00\x01\x02\x03").encode("ascii"),
+            )
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(no_eof), None, "SWD")
+            self.assertIn("no EOF record", str(caught.exception))
+
+            good_elf = make_firmware(root, "good.elf", valid_elf32())
+            target.prepare_flash(str(good_elf), None, "SWD")
+            bad_elf = make_firmware(
+                root, "bad.elf", valid_elf32(paddr=0x20000000)
+            )
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(bad_elf), None, "SWD")
+            self.assertIn("outside the allowed STM32 main flash window", str(caught.exception))
+            not_elf = make_firmware(root, "not.elf", b"not an elf file")
+            with self.assertRaises(ValueError) as caught:
+                target.prepare_flash(str(not_elf), None, "SWD")
+            self.assertIn("not an ELF file", str(caught.exception))
 
     def test_blink_options_validation(self) -> None:
         options = target.validate_blink_options(
@@ -784,7 +879,7 @@ class DryRunTests(unittest.TestCase):
         blink.assert_not_called()
 
     def test_flash_dry_run_prints_exact_command_without_confirm_or_running(self) -> None:
-        firmware = make_firmware(self.root, "app.hex", b":00000001FF\n")
+        firmware = make_firmware(self.root, "app.hex", valid_ihex())
         with mock.patch.object(target, "run_streaming") as stream, mock.patch.object(
             sys, "stdin", io.StringIO("")
         ):
@@ -843,7 +938,7 @@ class FlashCliTests(unittest.TestCase):
         self.exe = touch_exe(
             self.root / "tools" / "STM32_Programmer_CLI.exe"
         )
-        self.hexfile = make_firmware(self.root, "app.hex", b":00000001FF\n")
+        self.hexfile = make_firmware(self.root, "app.hex", valid_ihex())
         self.base_args = [
             "--programmer-cli",
             str(self.exe),
@@ -964,6 +1059,10 @@ class FlashCliTests(unittest.TestCase):
             (["flash", str(empty)], "empty"),
             (["flash", str(binary)], "--address is required"),
             (["flash", str(binary), "--address", "0x08000001"], "aligned"),
+            (
+                ["flash", str(binary), "--address", "0x1FFFC000"],
+                "outside the allowed STM32 main flash window",
+            ),
             (
                 ["flash", str(self.hexfile), "--address", "0x08000000"],
                 "only valid for .bin",
@@ -1222,7 +1321,7 @@ class ParserSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exe = touch_exe(root / "STM32_Programmer_CLI.exe")
-            firmware = make_firmware(root, "app.hex", b":00000001FF\n")
+            firmware = make_firmware(root, "app.hex", valid_ihex())
             for bad in (
                 "--erase-all",
                 "-ob",

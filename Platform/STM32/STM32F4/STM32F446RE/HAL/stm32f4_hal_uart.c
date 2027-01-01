@@ -373,8 +373,8 @@ static FW_Status_t stm32f4_uart_write(void *context,
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-#if defined(SIZE_MAX) && (SIZE_MAX > UINT32_MAX)
-	if (length > (size_t)UINT32_MAX)
+#if defined(SIZE_MAX) && (SIZE_MAX > 0xFFFFFFFFU)
+	if (length > (size_t)0xFFFFFFFFU)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
@@ -519,8 +519,8 @@ static FW_Status_t stm32f4_uart_read(void *context,
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}
-#if defined(SIZE_MAX) && (SIZE_MAX > UINT32_MAX)
-	if (capacity > (size_t)UINT32_MAX)
+#if defined(SIZE_MAX) && (SIZE_MAX > 0xFFFFFFFFU)
+	if (capacity > (size_t)0xFFFFFFFFU)
 	{
 		return FW_STATUS_INVALID_PARAM;
 	}

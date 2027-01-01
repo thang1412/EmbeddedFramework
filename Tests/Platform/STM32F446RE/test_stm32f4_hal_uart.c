@@ -506,7 +506,7 @@ static int test_write_basic_and_modes(void)
 	{
 		return 13;
 	}
-	if (HAL_UART_Write(&handle, tx, (size_t)UINT32_MAX + 1U, 0U, &count) !=
+	if (HAL_UART_Write(&handle, tx, (size_t)0xFFFFFFFFU + 1U, 0U, &count) !=
 		FW_STATUS_INVALID_PARAM)
 	{
 		return 14;
@@ -806,8 +806,8 @@ static int test_read_basic_timeouts_errors(void)
 	}
 	ctx.is_busy = false;
 
-	/* Capacity > UINT32_MAX rejected. */
-	if (HAL_UART_Read(&handle, rx, (size_t)UINT32_MAX + 1U, 0U, &count) !=
+	/* Capacity above the 32-bit transfer range is rejected. */
+	if (HAL_UART_Read(&handle, rx, (size_t)0xFFFFFFFFU + 1U, 0U, &count) !=
 		FW_STATUS_INVALID_PARAM)
 	{
 		return 18;

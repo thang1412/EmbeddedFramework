@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — D-037/D-038/D-039 accepted 2026-12-31; P0 awaiting M4-D architecture baseline gate and fresh BR-19 baseline before P1
+- **Status:** Active — D-037/D-038/D-039 accepted; M4-D architecture baseline gate merged into this branch (`828a256`); P0 awaiting fresh BR-19 baseline before P1
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -216,16 +216,17 @@ Explicitly deferred / out of scope:
   - [x] Resolve independent review findings after the OS Interface revision and
     obtain approval for D-037/D-038/D-039, the M5-A scope, and recommended
     decisions D1..D9: maintainer accepted D-037/D-038/D-039 on 2026-12-31;
-    promoted to Accepted in `Documents/07-decision-log.md`; D-028 wording and
-    HAL/error timeout standards updated. M4-D architecture-baseline items
-    remain tracked in the next checklist item.
-  - [ ] Coordinate with the separate M4-D architecture baseline milestone
+    promoted to Accepted in `Documents/Architecture/05-architectural-decisions.md`;
+    D-028 wording and HAL/error timeout standards updated. M4-D architecture
+    baseline items are completed and merged into this branch at `828a256`.
+  - [x] Coordinate with the separate M4-D architecture baseline milestone
     (roadmap gate) to fix OS Interface Time header/prefix/module layout,
     capability mechanism, dependency-matrix changes, bare-metal Time seam,
     Manager watchdog/reset-cause path, target repository layout, and
-    Architecture docs before P1/M7/M9 implementation; record any resulting
-    M4-D decisions in `Documents/07-decision-log.md`; D-037/D-038/D-039 are
-    already Accepted and D-028/HAL/error standards are updated.
+    Architecture docs before P1/M7/M9 implementation; M4-D passed audit and is
+    merged into this branch at `828a256`; D-040..D-044 and canonical
+    `Documents/Architecture/` docs are in place; D-037/D-038/D-039 are Accepted
+    and D-028/HAL/error standards are updated.
   - [ ] Run the unchanged CubeIDE and Keil baseline builds; record zero-warning
     status, logs, `Output/checksum-compare.txt`, and checksums before any C or
     platform source edit.

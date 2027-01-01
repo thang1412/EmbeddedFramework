@@ -26,3 +26,10 @@ ef_add_contract_test(test_hal_uart_contract
 target_include_directories(test_hal_uart_contract
     PRIVATE
         ${EF_REPO_ROOT}/Tests/Unit)
+
+ef_add_contract_test(test_hal_spi_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/spi/test_hal_spi_contract.c
+    ${EF_REPO_ROOT}/Tests/Unit/fake_hal_spi.c)
+target_include_directories(test_hal_spi_contract
+    PRIVATE
+        ${EF_REPO_ROOT}/Tests/Unit)

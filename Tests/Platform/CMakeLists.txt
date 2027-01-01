@@ -48,6 +48,11 @@ ef_add_stm32f446re_driver_test(test_usart_driver
     ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_usart_driver.c
     ${EF_STM32F446RE_COMMON_DRIVER_SRC})
 
+ef_add_stm32f446re_driver_test(test_spi_driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_spi_driver.c
+    ${EF_STM32F446RE_DRIVER_SRC}/stm32f446xx_spi_driver.c
+    ${EF_STM32F446RE_COMMON_DRIVER_SRC})
+
 ef_add_platform_test(test_os_time_baremetal
     ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_os_time_baremetal.c
     ${EF_BAREMETAL_OS_TIME_SRC})
@@ -74,4 +79,14 @@ target_include_directories(test_stm32f4_hal_uart
         ${EF_STM32F446RE_DRIVER_INC}
         ${EF_STM32F446RE_HAL_DIR})
 target_compile_options(test_stm32f4_hal_uart PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wno-int-to-pointer-cast>)
+
+ef_add_platform_test(test_stm32f4_hal_spi
+    ${CMAKE_CURRENT_SOURCE_DIR}/STM32F446RE/test_stm32f4_hal_spi.c
+    ${EF_STM32F446RE_HAL_DIR}/stm32f4_hal_spi.c)
+target_include_directories(test_stm32f4_hal_spi
+    PRIVATE
+        ${EF_STM32F446RE_DRIVER_INC}
+        ${EF_STM32F446RE_HAL_DIR})
+target_compile_options(test_stm32f4_hal_spi PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wno-int-to-pointer-cast>)

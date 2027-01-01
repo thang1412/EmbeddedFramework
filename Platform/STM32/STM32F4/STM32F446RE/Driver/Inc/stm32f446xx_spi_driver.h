@@ -221,6 +221,30 @@ Status_t SPI_PeripheralClockControl(SPI_RegDef_t *spi_regs, uint8_t enable);
 Status_t SPI_Init(SPI_Handle_t *spi_handle);
 
 /*********************************************************************
+ * @fn                SPI_TryInit
+ *
+ * @brief             Non-blocking configuration entry: validates the handle/port/config,
+ *                    enables the peripheral clock, checks BSY once, and when the bus is not
+ *                    busy performs the same SPE/CR2/I2SMOD/OVR/CR1 reset and configuration as
+ *                    SPI_Init without the fixed SPI_TIMEOUT_LOOPS BSY drain. Blocking setup
+ *                    only; no waiting loop and no interrupt involvement.
+ *
+ * @param[in]         spi_handle: handle with spi_regs, config and buffer/state fields
+ *
+ * @return            STATUS_OK on success; CR1 is written and SPE stays clear,
+ *                    STATUS_BUSY when BSY is set (no register content modified, retry later),
+ *                    STATUS_INVALID_PARAM on NULL/invalid handle, port or config,
+ *                    other driver status if clock enable/register reset fails
+ *
+ * @Note              The peripheral clock may remain enabled after a BUSY return; register
+ *                    content is untouched so a later SPI_TryInit/SPI_Init can retry. Callers with
+ *                    a millisecond timeout poll BSY themselves (SPI_GetFlagStatus) and use this
+ *                    entry to avoid a hidden poll budget; SPI_Init keeps its existing bounded
+ *                    drain behavior for compatibility.
+ */
+Status_t SPI_TryInit(SPI_Handle_t *spi_handle);
+
+/*********************************************************************
  * @fn                SPI_DeInit
  *
  * @brief             Resets the whole peripheral by setting and clearing its bit in
@@ -349,6 +373,76 @@ Status_t SPI_SendData(SPI_RegDef_t *spi_regs, uint8_t *tx_buffer, uint32_t len);
  *                    missing clock reports instead of hanging.
  */
 Status_t SPI_ReceiveData(SPI_RegDef_t *spi_regs, uint8_t *rx_buffer, uint32_t len);
+
+/*********************************************************************
+ * @fn                SPI_GetFlagStatus
+ *
+ * @brief             Reads one SPI status flag (TXE, RXNE, BSY, OVR) through the shared
+ *                    GetFlagStatus primitive. Non-blocking; returns immediately.
+ *
+ * @param[in]         spi_regs: base address of the SPI peripheral (SPI1 ... SPI4)
+ * @param[in]         flag: SPI_*_FLAG mask to test; the shared primitive returns FLAG_SET
+ *                    when any selected bit is set
+ *
+ * @return            FLAG_SET when any selected flag bit is set, FLAG_RESET otherwise
+ *                    (including NULL/invalid port or zero flag)
+ *
+ * @Note              Read-only polling helper for callers with their own millisecond deadline.
+ *                    It does not wait, clear flags, or touch interrupt enables.
+ */
+uint8_t SPI_GetFlagStatus(SPI_RegDef_t *spi_regs, uint32_t flag);
+
+/*********************************************************************
+ * @fn                SPI_TryWriteFrame
+ *
+ * @brief             Non-blocking single-frame transmit attempt: if TXE is set, loads one
+ *                    frame from data into DR and reports buffer bytes consumed (1 for DFF=0,
+ *                    2 for DFF=1). No waiting, no interrupt involvement.
+ *
+ * @param[in]         spi_handle: handle with valid spi_regs and config
+ * @param[in]         data: frame bytes to load into DR
+ * @param[in]         length: bytes available in data; at least one frame width, non-zero
+ * @param[out]        consumed: bytes loaded into DR; written only on STATUS_OK
+ *
+ * @return            STATUS_OK when one frame was loaded into DR,
+ *                    STATUS_BUSY when TXE is not set (retry later),
+ *                    STATUS_INVALID_PARAM on NULL/invalid handle, port, data or consumed
+ *                    output, zero length, or length smaller than one frame
+ *
+ * @Note              The peripheral must be enabled (SPE=1). This helper does not wait for
+ *                    BSY or check OVR; polling callers handle completion/error with
+ *                    SPI_GetFlagStatus and SPI_ClearOVRFlag. Frame width and byte layout
+ *                    follow SPI_SendData.
+ */
+Status_t SPI_TryWriteFrame(SPI_Handle_t *spi_handle, const uint8_t *data,
+	uint32_t length, uint32_t *consumed);
+
+/*********************************************************************
+ * @fn                SPI_TryReadFrame
+ *
+ * @brief             Non-blocking single-frame receive attempt: if RXNE is set, reads one
+ *                    frame from DR and reports buffer bytes stored (1 for DFF=0, 2 for
+ *                    DFF=1). OVR is cleared by the DR-then-SR sequence and reported as
+ *                    STATUS_ERROR without overwriting caller data or received output. No
+ *                    waiting, no interrupt involvement.
+ *
+ * @param[in]         spi_handle: handle with valid spi_regs and config
+ * @param[out]        data: destination buffer for the unpacked frame
+ * @param[in]         capacity: bytes available in data; at least one frame width, non-zero
+ * @param[out]        received: bytes stored; written only on STATUS_OK
+ *
+ * @return            STATUS_OK when one frame was read into data,
+ *                    STATUS_BUSY when RXNE is not set (retry later),
+ *                    STATUS_ERROR when OVR was set; the overrun condition is cleared and
+ *                    the received byte discarded without publishing data/count,
+ *                    STATUS_INVALID_PARAM on NULL/invalid handle, port, data or received
+ *                    output, zero capacity, or capacity smaller than one frame
+ *
+ * @Note              The peripheral must be enabled (SPE=1). The caller owns reporting the
+ *                    error; data and received are not modified on non-OK statuses.
+ */
+Status_t SPI_TryReadFrame(SPI_Handle_t *spi_handle, uint8_t *data,
+	uint32_t capacity, uint32_t *received);
 
 /*********************************************************************
  * @fn                SPI_SendDataIT

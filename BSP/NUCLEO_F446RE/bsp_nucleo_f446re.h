@@ -15,6 +15,7 @@
 
 #include "stm32f4_hal_clock.h"
 #include "stm32f4_hal_gpio.h"
+#include "stm32f4_hal_spi.h"
 #include "stm32f4_hal_uart.h"
 
 /*
@@ -78,6 +79,35 @@
 #define BSP_NUCLEO_F446RE_UART1_RX_PORT		STM32F4_GPIO_PORT_A
 #define BSP_NUCLEO_F446RE_UART1_RX_PIN		10U
 #define BSP_NUCLEO_F446RE_UART1_AF			7U
+
+/*
+ * @BSP_NUCLEO_F446RE_SPI
+ * Board SPI pin map and AF selection. SPI1 uses PA5 (SCK), PA6 (MISO) and PA7
+ * (MOSI) with AF5 on the board-default Arduino D13/D12/D11 pins; PA5 is
+ * shared with LD2, so target verification uses SPI1 during transfers and then
+ * restores PA5 to a GPIO output for the PASS/FAIL LED pattern. SPI2 uses
+ * PB13 (SCK), PB14 (MISO), PB15 (MOSI) and PB12 (software chip-select, active
+ * low) with AF5 on the ST morpho header (existing SPI2 example wiring); only
+ * one SPI pin set is used at a time.
+ */
+
+#define BSP_NUCLEO_F446RE_SPI2_SCK_PORT			STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_SPI2_SCK_PIN			13U
+#define BSP_NUCLEO_F446RE_SPI2_MISO_PORT		STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_SPI2_MISO_PIN			14U
+#define BSP_NUCLEO_F446RE_SPI2_MOSI_PORT		STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_SPI2_MOSI_PIN			15U
+#define BSP_NUCLEO_F446RE_SPI2_CS_PORT			STM32F4_GPIO_PORT_B
+#define BSP_NUCLEO_F446RE_SPI2_CS_PIN			12U
+#define BSP_NUCLEO_F446RE_SPI2_AF				5U
+
+#define BSP_NUCLEO_F446RE_SPI1_SCK_PORT			STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_SPI1_SCK_PIN			5U
+#define BSP_NUCLEO_F446RE_SPI1_MISO_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_SPI1_MISO_PIN			6U
+#define BSP_NUCLEO_F446RE_SPI1_MOSI_PORT		STM32F4_GPIO_PORT_A
+#define BSP_NUCLEO_F446RE_SPI1_MOSI_PIN			7U
+#define BSP_NUCLEO_F446RE_SPI1_AF				5U
 
 /**
  * @brief Get the NUCLEO-F446RE clock configuration for the platform clock API.
@@ -195,5 +225,105 @@ uint8_t BSP_NUCLEO_F446RE_UART1_AlternateFunction(void);
  * @note Task or ISR context; read-only and non-blocking.
  */
 STM32F4_UART_Instance_t BSP_NUCLEO_F446RE_UART1_Instance(void);
+
+/**
+ * @brief Get the SPI2 SCK pin identity (PB13, AF5).
+ *
+ * @return Opaque pin identity for SPI2_SCK.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI2_SCK_Pin(void);
+
+/**
+ * @brief Get the SPI2 MISO pin identity (PB14, AF5).
+ *
+ * @return Opaque pin identity for SPI2_MISO.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI2_MISO_Pin(void);
+
+/**
+ * @brief Get the SPI2 MOSI pin identity (PB15, AF5).
+ *
+ * @return Opaque pin identity for SPI2_MOSI.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI2_MOSI_Pin(void);
+
+/**
+ * @brief Get the SPI2 software chip-select GPIO pin identity (PB12, active low).
+ *
+ * @return Opaque pin identity for the board software CS output.
+ *
+ * @note Task or ISR context; read-only and non-blocking. The HAL does not
+ *       toggle CS; the caller configures PB12 as a GPIO output idle high.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI2_CS_Pin(void);
+
+/**
+ * @brief Get the SPI2 alternate function number (AF5).
+ *
+ * @return Alternate function number for SPI2 SCK/MISO/MOSI pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_SPI2_AlternateFunction(void);
+
+/**
+ * @brief Get the SPI2 backend instance.
+ *
+ * @return SPI2 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_SPI_Instance_t BSP_NUCLEO_F446RE_SPI2_Instance(void);
+
+/**
+ * @brief Get the SPI1 SCK pin identity (PA5, AF5; shared with LD2).
+ *
+ * @return Opaque pin identity for SPI1_SCK.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI1_SCK_Pin(void);
+
+/**
+ * @brief Get the SPI1 MISO pin identity (PA6, AF5).
+ *
+ * @return Opaque pin identity for SPI1_MISO.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI1_MISO_Pin(void);
+
+/**
+ * @brief Get the SPI1 MOSI pin identity (PA7, AF5).
+ *
+ * @return Opaque pin identity for SPI1_MOSI.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+HAL_GPIO_Pin_t BSP_NUCLEO_F446RE_SPI1_MOSI_Pin(void);
+
+/**
+ * @brief Get the SPI1 alternate function number (AF5).
+ *
+ * @return Alternate function number for SPI1 SCK/MISO/MOSI pins.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+uint8_t BSP_NUCLEO_F446RE_SPI1_AlternateFunction(void);
+
+/**
+ * @brief Get the SPI1 backend instance (PA5 SCK shared with LD2).
+ *
+ * @return SPI1 instance identity.
+ *
+ * @note Task or ISR context; read-only and non-blocking.
+ */
+STM32F4_SPI_Instance_t BSP_NUCLEO_F446RE_SPI1_Instance(void);
 
 #endif /* BSP_NUCLEO_F446RE_H */

@@ -1,5 +1,6 @@
 add_library(test_fakes STATIC
     fake_hal_gpio.c
+    fake_hal_spi.c
     fake_hal_uart.c
     fake_os_time.c
 )
@@ -28,6 +29,7 @@ target_compile_definitions(test_common_assert_disabled
     PRIVATE
         FW_ASSERT_ENABLED=0)
 ef_add_unit_test(test_hal_gpio test_hal_gpio.c)
+ef_add_unit_test(test_hal_spi test_hal_spi.c)
 ef_add_unit_test(test_hal_uart test_hal_uart.c)
 ef_add_unit_test(test_dev_led test_dev_led.c)
 ef_add_unit_test(test_dev_button test_dev_button.c)

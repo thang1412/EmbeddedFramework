@@ -164,7 +164,7 @@ The STM32F4 implementation uses the existing USART driver.
 
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
-| P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | In progress |
+| P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | Done |
 | P1 | Portable HAL UART contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Planned |
 | P2 | USART driver review/primitives + platform time helper | Driver/provider host tests and style pass | Planned |
 | P3 | STM32F4 HAL UART backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Planned |
@@ -182,22 +182,38 @@ The STM32F4 implementation uses the existing USART driver.
   - [x] Create branch `feature/m5b-uart` from `master` and write this plan.
   - [x] Read rules, standards, architecture, roadmap, driver, HAL/BSP, tests.
   - [x] Record findings/constraints in section 3.
-  - [ ] Obtain maintainer approval for decisions D-045 (contract naming/API),
+  - [x] Obtain maintainer approval for decisions D-045 (contract naming/API),
         timeout time source, driver primitives, and target verification method
-        (section 8.4).
-  - [ ] Record BR-19 unchanged baseline build result and checksums in both
+        (section 8.4). Maintainer approved all recommended options on
+        2027-01-01: `HAL_UART` naming, sync-only API, platform-private active
+        TIM5 helper + minimal non-blocking driver primitives, USART2 VCP +
+        focused config scope.
+  - [x] Record BR-19 unchanged baseline build result and checksums in both
         toolchains.
-  - [ ] Commit this plan as the first commit of the task branch.
+  - [x] Commit this plan as the first commit of the task branch (`a92b3dd`).
 - **Deliverables:** this plan, decision approval record, baseline logs and
   checksums.
-- **Evidence/verification:** `git status`, plan commit hash, baseline build
-  logs, `Output/checksum-compare.txt` paths, exact baseline checksum/artifact
-  names, host baseline `ctest --preset host --output-on-failure` if run.
+- **Evidence/verification:**
+  - Plan commit: `a92b3dd` (`docs(plans): start M5-B UART HAL task plan`).
+  - Baseline command run on `a92b3dd` with clean tree and fresh CubeIDE
+    workspace: `Tools\build\build_project.bat --product NUCLEO_F446RE
+    --toolchain all --runs 1 --require-clean` (log captured at
+    `C:/Users/Welcome/AppData/Local/Temp/ef_m5b_baseline.log`).
+  - CubeIDE: 0 errors, 0 warnings; `CHECKSUM MATCH (content)`;
+    `NUCLEO_F446RE_26121700_7E48.hex` xor16=7E48,
+    `NUCLEO_F446RE_26121700_8270.elf` xor16=8270;
+    `Projects/NUCLEO_F446RE/CubeIDE/Output/checksum-compare.txt` refreshed.
+  - Keil: 0 errors, 0 warnings; `CHECKSUM MATCH (content)`;
+    `NUCLEO_F446RE_26121700_3230.hex` xor16=3230,
+    `NUCLEO_F446RE_26121700_DA81.axf` xor16=DA81;
+    `Projects/NUCLEO_F446RE/Keil/Output/checksum-compare.txt` refreshed.
+  - `python Tools/check_docs.py`: 68 Markdown files, 532 relative links,
+    0 broken, 0 plan-policy violations.
 - **Exit criteria:** approvals recorded; baseline succeeds (or blocker
   recorded and edits do not start); plan committed before implementation.
 - **Rollback:** if baseline fails or approval is withheld, stop before editing
   code; keep branch/plan and report blocker.
-- **Status:** In progress.
+- **Status:** Done.
 
 ### Phase P1 — Portable HAL UART contract, fake, unit/contract tests
 

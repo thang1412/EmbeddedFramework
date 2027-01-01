@@ -2,7 +2,7 @@
 
 - **Plan ID:** `270101_m5b-uart`
 - **Task:** Deliver the M5-B portable UART HAL contract, STM32F446RE backend, BSP wiring, and host/target verification on top of the M5-A timebase.
-- **Status:** Active
+- **Status:** Review
 - **Owner:** maintainer
 - **Task branch:** `feature/m5b-uart`
 - **Stable trunk:** `master` (task branch starts from `c389e6d`)
@@ -165,11 +165,11 @@ The STM32F4 implementation uses the existing USART driver.
 | Phase | Objective | Exit gate | Status |
 | ----- | --------- | --------- | ------ |
 | P0 | Task setup, research, decisions, baseline | Plan committed; decisions approved; BR-19 baseline recorded | Done |
-| P1 | Portable HAL UART contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Planned |
-| P2 | USART driver review/primitives + platform time helper | Driver/provider host tests and style pass | Planned |
-| P3 | STM32F4 HAL UART backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Planned |
-| P4 | Target integration test, hardware evidence, docs | Real board USART2 VCP evidence captured; docs/links pass | Planned |
-| P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; cleanup commit; local+remote CI green on exact HEAD; merge authorized | Planned |
+| P1 | Portable HAL UART contract, fake, unit/contract tests | Host CTest/style/docs pass; no platform includes | Done |
+| P2 | USART driver review/primitives + platform time helper | Driver/provider host tests and style pass | Done |
+| P3 | STM32F4 HAL UART backend + BSP + build wrappers | Backend host checks pass; CubeIDE/Keil two-run checksum match | Done |
+| P4 | Target integration test, hardware evidence, docs | Real board USART2 VCP evidence captured; docs/links pass | Done |
+| P5 | Review, audit, cleanup, pre-merge verification, merge | Audit PASS; cleanup commit; local+remote CI green on exact HEAD; merge authorized | In progress |
 
 ### Phase P0 — Task setup, research, decisions, baseline
 
@@ -221,41 +221,43 @@ The STM32F4 implementation uses the existing USART driver.
   platform dependency.
 - **Entry criteria:** P0 exit criteria met; decisions D-045 approved.
 - **Work breakdown:**
-  - [ ] Add `Framework/Inc/hal/hal_uart.h` with opaque handle
+  - [x] Add `Framework/Inc/hal/hal_uart.h` with opaque handle
         `HAL_UART_Handle_t` (`ops` + `context`), `HAL_UART_Ops_t`
         (context-first `init`, `configure`, `write`, `read`), configuration
         struct (baud, direction/mode, data bits, parity, stop bits, hardware
         flow), dispatch functions with boundary validation, documented
         task/ISR/blocking behavior and output rules.
-  - [ ] Define `timeout_ms` behavior identically to the HAL standard:
+  - [x] Define `timeout_ms` behavior identically to the HAL standard:
         `0` = one immediate attempt; `FW_WAIT_FOREVER` = wait indefinitely;
         finite = wrap-safe deadline via `FW_TimeElapsedMs`/`FW_TimeReached`
         in the backend; document partial transfer counts (`transferred` /
         `received`) on OK and TIMEOUT.
-  - [ ] Add `Tests/Unit/fake_hal_uart.{h,c}` recording calls/config/results
+  - [x] Add `Tests/Unit/fake_hal_uart.{h,c}` recording calls/config/results
         with injectable return statuses and transfer counts.
-  - [ ] Add `Tests/Unit/test_hal_uart.c` for dispatch boundary checks,
+  - [x] Add `Tests/Unit/test_hal_uart.c` for dispatch boundary checks,
         NULL handle/ops, NULL-op `NOT_SUPPORTED`, config/output pointer
         validation, and fake call ordering.
-  - [ ] Add shared `Tests/Contract/uart/test_hal_uart_contract.c` using the
+  - [x] Add shared `Tests/Contract/uart/test_hal_uart_contract.c` using the
         `Tests/Contract` CMake helpers to verify validation, lifecycle,
         timeout status/count semantics, and isolation against the fake.
-  - [ ] Register new tests in `Tests/Unit/CMakeLists.txt` and
+  - [x] Register new tests in `Tests/Unit/CMakeLists.txt` and
         `Tests/Contract/CMakeLists.txt`; keep root `CMakeLists.txt` wiring
         unchanged unless required.
-  - [ ] Add framework contract documentation (decision D-045 record and any
+  - [x] Add framework contract documentation (decision D-045 record and any
         needed HAL/standard cross-reference) without editing unrelated docs.
 - **Deliverables:** `hal_uart.h`, fake, unit tests, contract test, CMake
   registration, D-045 decision entry.
-- **Evidence/verification:** `cmake --preset host`, `cmake --build --preset
-  host`, `ctest --preset host --output-on-failure`; static/style/docs/Python
-  checks; include-boundary check proving `Framework/` has no platform
-  includes.
+- **Evidence/verification:** commit `688c120`; `cmake --preset host`,
+  `cmake --build --preset host`, `ctest --preset host --output-on-failure`
+  reported 15/15 passed at that boundary (later 16/16 with backend tests);
+  `python Tools/standards/check_c_style.py --fix` 0 violations;
+  `python Tools/check_docs.py` 68 files/532 links clean; maintainer D-045
+  approval recorded in P0; Framework contract includes only Common types.
 - **Exit criteria:** host tests pass; style/format checks pass; no changes
   outside P1 scope; contract/API review ready.
 - **Rollback:** revert P1 commit on the task branch; no platform files
   touched.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P2 — USART driver review/primitives and platform-private time helper
 
@@ -264,39 +266,43 @@ The STM32F4 implementation uses the existing USART driver.
   ISR routing.
 - **Entry criteria:** P1 complete; baseline recorded.
 - **Work breakdown:**
-  - [ ] Review `stm32f446xx_usart_driver.{h,c}` for M5-B: blocking-loop
+  - [x] Review `stm32f446xx_usart_driver.{h,c}` for M5-B: blocking-loop
         contract, `USART_Init` cleanup/rollback, word-length/parity semantics,
         frame packing/unpacking, flag clearing, error flags (FE/NE/ORE/PE),
         and status mapping.
-  - [ ] Add minimal non-blocking driver APIs needed by HAL polling (for
+  - [x] Add minimal non-blocking driver APIs needed by HAL polling (for
         example flag query plus try-write-frame/try-read-frame with frame
         width/capacity outputs and explicit BUSY when the hardware is not
         ready); do not change existing public API behavior unless fixing a
         confirmed defect with tests and a documented decision.
-  - [ ] Fix confirmed driver defects/documentation (including the
+  - [x] Fix confirmed driver defects/documentation (including the
         word-length/parity mismatch) with focused changes; keep driver APIs
         free of HAL/OS/platform-time dependencies.
-  - [ ] Add a platform-private active-timebase getter owned by the
+  - [x] Add a platform-private active-timebase getter owned by the
         STM32F4 timebase provider (`stm32f4_os_time_provider.{h,c}`): returns
         the active TIM5 monotonic millisecond value under the existing
         critical snapshot, or an error when the timebase is not initialized;
         no new OS Interface API and no HAL include of OS Interface/RTOS.
-  - [ ] Add/extend host tests under `Tests/Platform/STM32F446RE/` for pure
+        Backend-visible declaration is isolated in
+        `stm32f4_hal_time.h` to avoid pulling OS adapter headers into HAL.
+  - [x] Add/extend host tests under `Tests/Platform/STM32F446RE/` for pure
         driver framing/config logic and provider helper validation where
         possible; document target-only coverage for register paths.
-  - [ ] Update `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` and
+  - [x] Update `Platform/STM32/STM32F4/STM32F446RE/Driver/README.md` and
         decision log as needed for driver changes and the platform-private
         helper.
 - **Deliverables:** reviewed/updated USART driver, host tests, provider
   helper and tests, driver/provider documentation.
-- **Evidence/verification:** host CTest for platform tests; style/docs
-  checks; target build unchanged baseline later in P3; no fixed poll budget
-  used by HAL path.
+- **Evidence/verification:** commit `535b012`; host CTest 15/15 at that
+  boundary; style/docs clean; `USART_GetFlagStatus`, `USART_TryWriteFrame`,
+  `USART_TryReadFrame`, and `STM32F4_OsTime_GetActiveMs` validation tests
+  passed; driver README updated with word-length/parity and polling
+  semantics; target build verified in P3.
 - **Exit criteria:** new driver primitives and helper behave as specified in
   host tests; driver public API docs and tests agree; no architectural
   boundary violation.
 - **Rollback:** revert P2 commit; HAL contract from P1 remains independent.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P3 — STM32F4 HAL UART backend, BSP, build wrappers
 
@@ -305,7 +311,7 @@ The STM32F4 implementation uses the existing USART driver.
 - **Entry criteria:** P1 and P2 complete; baseline recorded; decisions D-045
   approved.
 - **Work breakdown:**
-  - [ ] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_uart.{h,c}`:
+  - [x] Add `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_hal_uart.{h,c}`:
         explicit instance enum/context (one per USART instance), exported
         `STM32F4_UART_Ops`, context init helper, driver-to-HAL status mapping
         through the existing mapper, validation and staged output, critical/
@@ -313,35 +319,38 @@ The STM32F4 implementation uses the existing USART driver.
         `UE` enable/rollback), read/write polling loops using the platform-
         private active-timebase helper and `common_time` helpers, partial
         counts, error-flag cleanup/reporting, task-only/ISR-forbidden docs.
-  - [ ] Ensure finite timeouts without an active timebase fail with a
+  - [x] Ensure finite timeouts without an active timebase fail with a
         documented status (`FW_STATUS_ERROR` or approved equivalent) rather
         than using an arbitrary loop count; `timeout_ms=0` and
         `FW_WAIT_FOREVER` behavior documented.
-  - [ ] Update `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.{h,c}` with USART2 VCP
+  - [x] Update `BSP/NUCLEO_F446RE/bsp_nucleo_f446re.{h,c}` with USART2 VCP
         pin config (PA2/PA3 AF7, push-pull, no pull, appropriate speed) and
         USART1 (PA9/PA10 AF7) pin identities/helpers following existing BSP
         style; no register access in BSP.
-  - [ ] Add backend host tests for pure config mapping/validation/status
+  - [x] Add backend host tests for pure config mapping/validation/status
         transitions (with test seams or small static helpers where lawful);
         otherwise record why register-level coverage is target-only.
-  - [ ] Update Keil/CubeIDE wrappers/source lists for any new platform source
+  - [x] Update Keil/CubeIDE wrappers/source lists for any new platform source
         files; regenerate active-source selection if needed; never touch
         vendor files.
-  - [ ] Run clean builds in both toolchains (`build_project.py --toolchain
+  - [x] Run clean builds in both toolchains (`build_project.py --toolchain
         all --runs 2`) and verify `Output/checksum-compare.txt` reports
         `CHECKSUM MATCH (content)` in both; record artifact/checksum evidence
         for D-015 trailers.
 - **Deliverables:** backend source/header, BSP update, wrapper/source-list
   updates, host tests, two-run build evidence.
-- **Evidence/verification:** exact commands and outputs for host CTest,
-  CubeIDE build/checksum, Keil build/checksum, style/docs checks; baseline vs
-  post-change artifact checksums recorded.
+- **Evidence/verification:** commits `d8c594a` and `4e27440`; host CTest
+  16/16 (including stub-driven `test_stm32f4_hal_uart`); CubeIDE two-run
+  `CHECKSUM MATCH (content)` with `7E48` hex and `05CB` elf (final state
+  also matched); Keil two-run `CHECKSUM MATCH (content)` with `0B45` hex and
+  `2399` axf, 0 errors/0 warnings; `stm32f4_hal_uart.c` listed in Keil
+  `Platform HAL`; `check_c_style.py`, naming test, and docs checks pass.
 - **Exit criteria:** both maintained toolchains build with 0 errors and
   accepted warning baseline; two independent clean builds match; host tests
   pass; layer boundaries hold.
 - **Rollback:** revert P3 commit; P1/P2 stay usable; wrappers return to
   previous source list.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P4 — Target integration test, hardware verification, documentation
 
@@ -349,36 +358,63 @@ The STM32F4 implementation uses the existing USART driver.
   VCP and finish durable documentation.
 - **Entry criteria:** P3 complete; board connected; host COM port available.
 - **Work breakdown:**
-  - [ ] Add `Tests/Integration/NUCLEO_F446RE/test_uart.c` selected via the
+  - [x] Add `Tests/Integration/NUCLEO_F446RE/test_uart.c` selected via the
         active-source workflow: initialize clock/timebase, configure BSP
         USART2 GPIO pins via HAL GPIO, initialize HAL UART backend, run
         validation/uninitialized/timeout/finite-timeout checks, transmit a
         banner, echo/validate host bytes, indicate PASS/FAIL on LD2; keep main
         firmware baseline unchanged.
-  - [ ] Update active-source selection/wrappers for the new integration test;
+  - [x] Update active-source selection/wrappers for the new integration test;
         update `Tests/Integration/NUCLEO_F446RE/README.md` with test steps,
         host serial procedure, COM port settings (115200 8N1), and expected
         output.
-  - [ ] Flash the built integration test with `Tools/hw/target.py flash
+  - [x] Flash the built integration test with `Tools/hw/target.py flash
         ... --confirm`; open the actual ST-LINK VCP COM port from the host,
         capture banner/echo/timeout evidence, verify PASS LED/state, and
         record commands/outputs (including any register checks such as
         USART2 `CR1`/`BRR` if useful).
-  - [ ] Update durable docs: `Documents/Architecture/05-architectural-
+  - [x] Update durable docs: `Documents/Architecture/05-architectural-
         decisions.md` (D-045 and any driver/time-source decision), relevant
         architecture/HAL/README/roadmap wording if needed; keep official
         files plan-agnostic and links valid.
-  - [ ] Run `python Tools/check_docs.py` and all static/style checks.
+  - [x] Run `python Tools/check_docs.py` and all static/style checks.
 - **Deliverables:** integration test, README procedure, hardware evidence,
   docs/decision updates.
-- **Evidence/verification:** target build logs, flash/verify output, host
-  serial capture with timestamps/bytes, board PASS observation, doc check
-  output. If hardware/COM port is unavailable, record blocked status and do
-  not claim hardware pass.
+- **Evidence/verification:**
+  - Commits `4e27440` and `e9c4c8d`; selected target `test_uart.c` built in
+    both toolchains: CubeIDE `NUCLEO_F446RE_26121700_4070.hex` /
+    `NUCLEO_F446RE_26121700_D0E8.elf`; Keil `NUCLEO_F446RE_26121700_4477.hex`
+    / `NUCLEO_F446RE_26121700_1B0D.axf`; 0 errors/0 warnings.
+  - Probe evidence: ST-LINK SN `066FFF484978525067023831`, FW `V2J48M35`,
+    Board `NUCLEO-F446RE`, Device ID `0x421`, Rev A, voltage 3.25 V.
+  - Flash command: `python Tools/hw/target.py flash
+    "Projects/NUCLEO_F446RE/CubeIDE/Output/NUCLEO_F446RE_26121700_4070.hex"
+    --confirm` -> `Flash result: SUCCESS (programmer exit code 0; verification
+    requested)` / `Download verified successfully`.
+  - Host peer (Windows PowerShell `.NET SerialPort`, temporary script outside
+    the repo) on COM3 115200 8N1: captured `PROMPT_CAPTURED=NUCLEO-F446RE UART
+    HAL READY`, `ACK_CAPTURED=NUCLEO-F446RE UART HAL READY<CR><LF>GO<CR><LF>`,
+    sent `NUCLEO-UART-ECHO`, echoed `ECHO_ASCII=NUCLEO-UART-ECHO`,
+    `ECHO_HEX=4E 55 43 4C 45 4F 2D 55 41 52 54 2D 45 43 48 4F`,
+    `HOST_UART_CHECK=PASS`.
+  - SWD register evidence: USART2 `CR1` (0x4000440C) = `0x0000200C`
+    (UE/TE/RE set, M=0, PCE=0), `BRR` (0x40004408) = `0x0000016C` (42 MHz /
+    115200, 16x oversampling).
+  - LD2 PASS pattern sampled through GPIOA IDR (0x40020010) PA5: observed
+    toggles at ~0.45-0.68 s sample intervals consistent with 500 ms on/off,
+    distinct from the 100 ms FAIL pattern.
+  - Main target restored with `select_active_source.py --main`; final two-run
+    builds matched: CubeIDE `7E48` hex / `05CB` elf, Keil `0B45` hex / `2399`
+    axf, both `CHECKSUM MATCH (content)`, 0 errors/0 warnings.
+  - `python Tools/check_docs.py`: 68 files, 532 links, 0 broken/plan-policy
+    violations; style 95 files 0 violations; naming test OK; all Python tool
+    test scripts OK (build_project, checksum_trailer, select_active_source,
+    stage_artifacts, hw target, logic_sr, check_c_naming, check_c_style,
+    fmt_c_style).
 - **Exit criteria:** hardware evidence captured on real board; docs consistent
   and checks pass; no untracked build artifacts committed.
 - **Rollback:** revert P4 test/docs commit; P1-P3 code remains.
-- **Status:** Planned.
+- **Status:** Done.
 
 ### Phase P5 — Review, audit, cleanup, pre-merge verification, merge
 

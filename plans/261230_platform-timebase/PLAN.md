@@ -2,7 +2,7 @@
 
 - **Plan ID:** `261230_platform-timebase`
 - **Task:** Deliver the M5-A platform monotonic timebase contract, STM32F446RE backend, fake, and tests, and align the stable roadmap and architecture for cooperative runtime services, execution-environment portability, and update/recovery hardening.
-- **Status:** Active — P0 complete; P1 complete; P2 complete (implementation, host CTest 12/12, clean two-run CubeIDE/Keil checksum gate PASS, and NUCLEO-F446RE hardware PASS observed on 2027-01-01); P3 in progress (independent review running; audit, cleanup, and merge pending)
+- **Status:** Active — P0/P1/P2 complete; P3 in progress (independent review returned APPROVED WITH CONDITIONS; all code/test/doc fixes implemented and verified, host CTest 13/13, static/Python checks pass, updated NUCLEO-F446RE target test PASS via new `Tools/hw/target.py`; maintainer decisions on capability deferral/residual risk/board revision and final audit/cleanup/merge pending)
 - **Owner:** maintainer
 - **Task branch:** `feature/platform-timebase` (from `master` `0d85740`)
 - **Stable trunk:** `master` (SHA-256 object format; baseline commit `0d85740`)
@@ -397,36 +397,75 @@ Explicitly deferred / out of scope:
 - **Objective:** complete the task loop and close the plan cleanly.
 - **Entry criteria:** P1 and P2 complete with evidence.
 - **Work breakdown:**
-  - [ ] Add a reusable host-side target hardware tool under `Tools/hw/`
+  - [x] Add a reusable host-side target hardware tool under `Tools/hw/`
     (maintainer request 2027-01-01) that resolves STM32CubeProgrammer CLI and
     IDE tool paths flexibly through CLI/environment overrides, `PATH`, and
     standard standalone/CubeIDE-bundled install locations, with reusable
     probe/flash/read/observe commands and unit tests; update build-tool path
     discovery/docs so no machine-specific path is required on another machine.
-  - [ ] Resolve the independent review findings (public API name alignment,
+    Delivered `Tools/hw/target.py`, `target.bat`, `test_target.py`,
+    `README.md` (`info`/`flash`/`read32`/`regs`/`blink`); discovery order
+    `--programmer-cli` -> `EF_STM32_PROGRAMMER_CLI` ->
+    `EF_STM32_PROGRAMMER_PATH` -> `PATH` -> `EF_CUBEIDE_EXE` bundled plugins
+    -> standard installs; safety: hotplug-only reads, explicit firmware
+    extension/address validation, `--confirm`/TTY confirmation, no
+    option-byte/unlock/erase-all/register-write operations; `build_project.py`
+    adds `EF_CUBEIDE_HOME`/`EF_KEIL_HOME`, cross-platform standard roots, and
+    natural newest selection; AGENTS/Tools docs updated; tests build 63 + hw 60
+    pass.
+  - [x] Resolve the independent review findings (public API name alignment,
     contract test suite, RM0390 citations and debugger/overflow documentation,
     defensive BUSY rollback, status mapping, README source-set wording, fake
     status consistency); record any maintainer-accepted deferral/residual risk.
+    All code/test/doc fixes are in commits `380c320`/`873e311`; maintainer
+    decisions on capability deferral, residual overflow-snapshot risk, and PCB
+    revision limitation remain open before audit PASS.
   - [ ] Run final full verification: repository Python tests, host
     configure/build/CTest, style/naming/docs checks, `git diff --check`,
     maintained CubeIDE/Keil two-run checksum gate, and CI status recorded
     honestly if pushed.
-  - [ ] Update affected official docs (HAL design, platform README, roadmap
+  - [x] Update affected official docs (HAL design, platform README, roadmap
     only if durable scope changed) and decision log; ensure no official file
-    links to this plan.
-  - [ ] Perform review (independent reviewer when available; otherwise a
+    links to this plan. Updated Driver README, `Documents/05-repository-layout.md`,
+    `standards/cmake-conventions.md`, and D-039 RM0390/debugger citations;
+    `check_docs.py` 70 files/534 links 0 broken/0 plan-policy.
+  - [x] Perform review (independent reviewer when available; otherwise a
     separately recorded solo self-review) and resolve all blocking findings.
+    Independent review complete; findings 1/3/4/5/6/8 fixed, 2/7/9 partially
+    fixed/deferred pending maintainer acceptance (see section 11).
   - [ ] Complete audit record with criterion-to-evidence traceability.
   - [ ] Delete only this plan directory in a separate cleanup commit on the
     task branch; leave the branch intact; merge with `--no-ff` only after
     maintainer approval; create tags/pushes only when authorized.
 - **Deliverables:** review/audit record, final checks, cleanup commit, merge
   decision.
-- **Evidence/verification:** final command outputs, checksum manifests, CI
-  result or pending status, audit record.
+- **Evidence/verification (P3 progress 2027-01-01):**
+  - Host CTest: `ctest --preset host --output-on-failure` -> **13/13 passed**
+    including `test_os_time_contract`.
+  - Static/tooling: `check_c_style.py` / `check_c_naming.py` 85 files 0
+    violations; `check_docs.py` 70 Markdown files / 534 links 0 broken;
+    standards 86 OK, build 63 OK, hw 60 OK, logic_sr 19 OK; `git diff --check`
+    clean.
+  - Updated target test build: CubeIDE 0 errors/0 warnings; Keil 0 errors/0
+    warnings (`test_timebase` with ISR read).
+  - Hardware via new tool: `python Tools/hw/target.py --verbose info` resolved
+    CubeIDE-bundled programmer by auto-discovery and reported NUCLEO-F446RE
+    (ST-LINK SN `066FFF484978525067023831`, FW V2J48M35, Device ID `0x421`,
+    Rev A); `target.py flash ... --confirm` verified download OK and reset;
+    `target.py blink --duration-ms 2600` -> **PASS** with observed intervals
+    `508.0, 492.0, 508.0, 524.0 ms` in PASS window 350-650 ms; `target.py
+    read32` -> TIM5 `CR1=0x81`, `DIER=0x01`, `CNT=0x0090EC49` advancing,
+    `PSC=0x53`, `ARR=0xFFFFFFFF`; `target.py regs` showed `R1=0x1F4` (500).
+  - Final clean two-run checksum gate (`--require-clean`) with new checksums
+    `7E48.hex`/`3BEE.elf` (CubeIDE) and `3431.hex`/`F097.axf` (Keil): pending
+    run on the committed tree (two-run verify at dirty state matched with
+    `CHECKSUM MATCH (content)` and 0 errors/0 warnings).
+  - CI: not run/pending (branch not pushed; no CI-only flags).
 - **Exit criteria:** audit PASS; plan removed before merge; branch and tags
   handled per maintainer decision.
-- **Status:** Planned.
+- **Status:** In progress — review fixes, tool, tests, and hardware recheck
+  complete; maintainer decisions and clean final gate/audit/cleanup/merge
+  pending.
 
 ## 5. Stage gates
 
@@ -579,14 +618,24 @@ What must not happen:
 
 ## 10. Audit record
 
-- Date: 2026-12-30
-- Auditor: pending
-- Review type: independent senior architecture review complete — APPROVED WITH
-  CONDITIONS (see section 11); maintainer acceptance pending
-- Rule/test evidence: pending implementation
-- Repository verification evidence: pending implementation
-- Commit/tag state: plan commit follows; implementation/cleanup/merge pending
-- Result: **PENDING**
+- Date: 2027-01-01
+- Auditor: pending independent re-check/audit after review fixes
+- Review type: independent senior architecture review (2026-12-31) and
+  independent M5-A P1/P2 review (2027-01-01) complete — APPROVED WITH
+  CONDITIONS; findings 1/3/4/5/6/8 fixed; conditions 2/7/9 require maintainer
+  acceptance/decision (see section 11)
+- Rule/test evidence: host CTest 13/13; style/naming 85 files 0 violations;
+  docs 70 files/534 links 0 broken; Python suites standards 86/build 63/hw
+  60/logic_sr 19 pass; `git diff --check` clean; CubeIDE/Keil target builds
+  0 errors/0 warnings; NUCLEO-F446RE updated target test PASS via
+  `Tools/hw/target.py`; clean two-run gate pending committed-tree run
+- Repository verification evidence: commits `380c320` (review fixes),
+  `873e311` (target tool/path flexibility), plan commit follows; branch not
+  merged; no push/tag/branch deletion
+- Commit/tag state: task branch active; cleanup/merge/tags pending maintainer
+  authorization
+- Result: **PENDING** (maintainer decisions on capability deferral/residual
+  risk/board revision, clean-tree gate, and final audit PASS)
 
 ## 11. Review record
 
@@ -641,3 +690,78 @@ What must not happen:
   and error-handling standards record the `FW_WAIT_FOREVER`/`timeout_ms`
   convention. Conditions 2/3/6 and remaining architecture-baseline documents
   belong to M4-D/P1/P2; P1 remains gated on M4-D and fresh BR-19 baseline.
+
+### Independent Review Record (M5-A P1/P2 implementation)
+
+- Date: 2027-01-01
+- Reviewer: independent senior embedded firmware reviewer/auditor (read-only)
+- Scope: `feature/platform-timebase` software commits `6de34c2` through
+  `0937626` and docs/plan `81b454e`/`f86b55d` (read at HEAD `7f80d3c`),
+  `Framework/Inc/os/os_time.h`, `Framework/Inc/common/common_time.h`,
+  `Tests/Unit/`, `Platform/OS/BareMetal/`,
+  `Platform/STM32/STM32F4/STM32F446RE/HAL/stm32f4_os_time_provider.{h,c}`,
+  platform/target tests, CubeIDE/Keil source-list diffs, and plan evidence.
+- Verification run by reviewer: `check_c_style.py` 84 files 0 violations;
+  `check_c_naming.py` 84 files 0 violations; `check_docs.py` 69 files/529
+  links 0 broken; `ctest --preset host --output-on-failure` 12/12; `git diff
+  --check` clean; `git status` clean at `7f80d3c`; manifests checked; hardware
+  result treated as recorded coordinator evidence (reviewer did not flash or
+  reproduce hardware/SWD).
+- Verdict: **APPROVED WITH CONDITIONS** for software implementation; no
+  blocking functional defect found in the Time contract, bare-metal adapter,
+  TIM5 provider, or tests. Audit status: PENDING before fixes.
+- Findings and resolutions applied after this review:
+  1. Public getter name mismatch with accepted docs (`OS_Time_GetMs` vs
+     `OS_Time_Get`): **fixed** by renaming the public dispatch helper to
+     `OS_Time_Get` in `os_time.h`, unit/platform/target tests, and README;
+     accepted architecture/naming docs already use `OS_Time_Get`.
+  2. Capability leaf/descriptor deferral (D-040/D-041) and missing shared
+     contract suite (D-044/PR-09): **partially fixed** — added
+     `Tests/Contract/os_time/test_os_time_contract.c` and
+     `Tests/Contract/CMakeLists.txt`, registered in host CMake (tests run the
+     shared contract against a fake ops table and the bare-metal adapter,
+     including validation, status/output, origin, BUSY, wrap/timeout,
+     failed-init retry, and isolation). OS capability headers/descriptors/
+     capability-bit-vs-ops tests remain a D-040/D-041 deferral requiring
+     explicit maintainer acceptance and a tracked follow-up owner/milestone
+     (proposed next OS Interface mechanisms task in M7-A, validated in M9-B);
+     do not claim full D-041/PR-09 capability conformance until delivered.
+  3. Missing exact RM0390 citations and debugger-halt/interrupt-masking
+     documentation: **fixed** — added RM0390 Rev 9 section/page references
+     (RCC_DCKCFGR 6.3.25 pp.165-166, clock-tree notes pp.118-119, RCC_CFGR
+     6.3.3 pp.130-132, TIM2-5 17.1-17.2 p.510, TIMx_SR 17.4.5 pp.554-555,
+     TIMx_EGR 17.4.6 p.556, vector Table 38 p.237, DBGMCU_APB1_FZ 33.16.4
+     pp.1299-1300) to the provider header, Driver README, and D-039; documented
+     DBG_TIM5_STOP behavior and the single-UIF/~71.58 min lost-wrap bound.
+  4. Defensive BUSY path could tear down an active TIM5 instance: **fixed** —
+     init now atomically reserves the singleton active slot under the driver
+     critical section before any TIM5 register access; a concurrent/repeated
+     init returns BUSY without touching TIM5 or the active context; rollback
+     runs only after ownership and releases the slot.
+  5. Ignored/partly mapped statuses: **fixed** — `TIM_ClearFlag` failure in
+     init and in the GetMs snapshot loop now maps through
+     `STM32F4_HAL_StatusFromDriver` (GetMs releases the critical section and
+     leaves output untouched); rollback teardown casts document best-effort
+     cleanup for validated arguments.
+  6. Target test README source-set/flash-gate wording omitted `test_timebase.c`:
+     **fixed** in `Tests/Integration/NUCLEO_F446RE/README.md`.
+  7. Coverage/residual risk: **improved** — target integration test now adds a
+     software-triggered unused TIM7-vector ISR-context `OS_Time_Get()` read;
+     register-free helpers and synthetic wrap remain host-tested. Forced
+     overflow/CNT boundary snapshot and long-term ISR/overflow service remain a
+     residual risk verified by static review (TIM5 peripheral writes from tests
+     were not added); maintainer acceptance of this residual risk is requested
+     for the audit record.
+  8. Fake NULL-context status inconsistency: **fixed** — `fake_os_time.c`
+     returns `FW_STATUS_INVALID_PARAM` for NULL context like production
+     adapters/providers.
+  9. Hardware evidence board-revision caveat: recorded NUCLEO-F446RE via
+     ST-LINK/V2-1 (SN `066FFF484978525067023831`, FW V2J48M35), Device ID
+     `0x421`, MCU Device Revision ID Rev A; PCB silk revision is not
+     machine-readable. Maintainer confirmation/acceptance of this limitation
+     is requested for the audit record.
+- Status: fixes implemented and verified (host CTest 13/13; static/Python
+  checks pass; updated target test builds 0/0 in both toolchains and PASS on
+  NUCLEO-F446RE via `Tools/hw/target.py`, including the ISR read); final audit
+  remains pending maintainer decisions on findings 2/7/9, clean-tree two-run
+  gate evidence, and audit/merge approval.

@@ -420,10 +420,13 @@ Explicitly deferred / out of scope:
     All code/test/doc fixes are in commits `380c320`/`873e311`; maintainer
     decisions on capability deferral, residual overflow-snapshot risk, and PCB
     revision limitation remain open before audit PASS.
-  - [ ] Run final full verification: repository Python tests, host
+  - [x] Run final full verification: repository Python tests, host
     configure/build/CTest, style/naming/docs checks, `git diff --check`,
     maintained CubeIDE/Keil two-run checksum gate, and CI status recorded
-    honestly if pushed.
+    honestly if pushed. Clean gate `--require-clean` on committed tree
+    `6cc9774`: CubeIDE 0 errors/0 warnings `CHECKSUM MATCH (content)`
+    `7E48.hex` / `3BEE.elf`; Keil 0 errors/0 warnings `CHECKSUM MATCH
+    (content)` `3431.hex` / `F097.axf`; CI not run (branch not pushed).
   - [x] Update affected official docs (HAL design, platform README, roadmap
     only if durable scope changed) and decision log; ensure no official file
     links to this plan. Updated Driver README, `Documents/05-repository-layout.md`,
@@ -456,16 +459,18 @@ Explicitly deferred / out of scope:
     `508.0, 492.0, 508.0, 524.0 ms` in PASS window 350-650 ms; `target.py
     read32` -> TIM5 `CR1=0x81`, `DIER=0x01`, `CNT=0x0090EC49` advancing,
     `PSC=0x53`, `ARR=0xFFFFFFFF`; `target.py regs` showed `R1=0x1F4` (500).
-  - Final clean two-run checksum gate (`--require-clean`) with new checksums
-    `7E48.hex`/`3BEE.elf` (CubeIDE) and `3431.hex`/`F097.axf` (Keil): pending
-    run on the committed tree (two-run verify at dirty state matched with
-    `CHECKSUM MATCH (content)` and 0 errors/0 warnings).
+  - Final clean two-run checksum gate (`--require-clean`) on committed tree
+    `6cc9774`: CubeIDE 0 errors/0 warnings, `CHECKSUM MATCH (content)`,
+    `7E48.hex` / `3BEE.elf`; Keil 0 errors/0 warnings, `CHECKSUM MATCH
+    (content)`, `3431.hex` / `F097.axf`; same values as the D-015 trailers in
+    `380c320`.
   - CI: not run/pending (branch not pushed; no CI-only flags).
 - **Exit criteria:** audit PASS; plan removed before merge; branch and tags
   handled per maintainer decision.
-- **Status:** In progress — review fixes, tool, tests, and hardware recheck
-  complete; maintainer decisions and clean final gate/audit/cleanup/merge
-  pending.
+- **Status:** In progress — review fixes, tool, tests, hardware recheck, and
+  clean final gate complete; maintainer decisions (capability deferral,
+  residual overflow-snapshot risk, board revision limitation) and final
+  audit/cleanup/merge pending.
 
 ## 5. Stage gates
 
@@ -628,7 +633,8 @@ What must not happen:
   docs 70 files/534 links 0 broken; Python suites standards 86/build 63/hw
   60/logic_sr 19 pass; `git diff --check` clean; CubeIDE/Keil target builds
   0 errors/0 warnings; NUCLEO-F446RE updated target test PASS via
-  `Tools/hw/target.py`; clean two-run gate pending committed-tree run
+  `Tools/hw/target.py`; clean two-run gate at `6cc9774` PASS (`7E48`/`3BEE`,
+  `3431`/`F097`, `CHECKSUM MATCH (content)`)
 - Repository verification evidence: commits `380c320` (review fixes),
   `873e311` (target tool/path flexibility), plan commit follows; branch not
   merged; no push/tag/branch deletion

@@ -2034,6 +2034,91 @@ honest about the NUCLEO-F446RE having no on-board SPI peer.
   approved peer; register/timeout checks alone are not reported as data-level
   loopback proof.
 
+## D-047 — Portable I2C HAL contract and synchronous master polling model
+
+**Context.** M5-D adds the I2C communication module after M5-A timebase, M5-B
+UART, and M5-C SPI. The imported STM32F446RE I2C driver already implements
+master/slave, blocking, interrupt, 7/10-bit, standard/fast-mode and SMBus
+primitives, but its blocking master APIs use fixed `I2C_TIMEOUT_LOOPS` poll
+budgets, do not wait for STOP/BUSY completion, and share an abort path that
+only cleared AF. The NUCLEO-F446RE has no on-board I2C slave. UM1724 Rev 17
+Table 19/29 and the STM32F446RE LQFP64 pinout expose I2C1 on PB8/PB9 (CN10
+pins 3/5) and I2C3 on PA8/PC9 (CN10 pins 23/1); I2C2 is not usable on this
+package because PB11 (I2C2_SDA) is not bonded and CN10 pin 18 is NC/VCAP_1.
+External 4.7 kOhm pull-ups are required.
+
+**Decision (maintainer approved 2027-01-01).**
+
+- **Contract identity and API.** `Framework/Inc/hal/hal_i2c.h` defines
+  `HAL_I2C_*` types, `HAL_I2C_Ops_t`, handle `{ ops, context }`, and
+  synchronous master-only 7-bit operations: `init`, `configure`, `write`,
+  `read`, and `write_read`. `write` is START + address(W) + data + STOP;
+  `read` is START + address(R) + data + STOP; `write_read` is START +
+  address(W) + tx bytes + repeated START + address(R) + rx bytes + STOP for
+  register-style reads. Zero-length `write`/`read` succeed with count 0
+  without touching the bus; `write_read` requires both segments non-empty.
+- **Configuration and scope.** Only polling master mode with 7-bit addressing
+  is supported. `clock_hz` is the maximum requested SCL; the backend selects
+  the highest supported speed at or below it among 100 kHz, 200 kHz, and
+  400 kHz (matching the driver constants) and rejects requests below 100 kHz
+  or unrepresentable CCR values. Fast-mode duty is fixed to the driver's
+  `I2C_FM_DUTY_2`; own address is unused and set to 0. Slave mode, 10-bit
+  addressing, SMBus/PMBus, Hs-mode, DMA, interrupt/async callbacks, duty-cycle
+  selection, and device protocol layers are deferred; unsupported values are
+  rejected explicitly.
+- **Timeout and error covenant.** `timeout_ms` follows the framework
+  convention; finite timeouts use the platform-private TIM5 helper
+  (`stm32f4_hal_time.h`) and fail `FW_STATUS_ERROR` before hardware access if
+  no active timebase exists. For I2C, `timeout_ms == 0` performs one
+  non-blocking pre-start check (including bus-free) and returns
+  `FW_STATUS_TIMEOUT` with count 0 without generating START when the bus is
+  free, keeping the configuration active; a complete I2C transaction cannot
+  finish without waiting. Pre-start failures (invalid params, unconfigured,
+  busy instance/bus, unavailable timebase) leave hardware/configuration
+  untouched and return unchanged counts. Once START is generated, any timeout
+  or error (NACK/AF, BERR/ARLO/OVR, or mid-transfer timebase failure) performs
+  a best-effort error-clear/STOP abort and leaves the instance unconfigured;
+  the caller must call `HAL_I2C_Configure()` successfully before reuse. NACK
+  maps to `FW_STATUS_ERROR`, timeout to `FW_STATUS_TIMEOUT`, busy pre-start to
+  `FW_STATUS_BUSY`; timeout counts publish bytes accepted/stored, other error
+  counts remain unchanged.
+- **Driver seam.** The STM32F4 HAL backend uses the existing `I2C_Init` after
+  prevalidation and adds minimal non-blocking driver primitives:
+  `I2C_ValidateConfig`, `I2C_GetFlagStatus`, `I2C_GenerateStartCondition`,
+  `I2C_ClearAddrFlag`, `I2C_SendAddress`, `I2C_TryWriteByte`,
+  `I2C_TryReadByte`, and `I2C_AbortMaster`. Existing blocking/IT/slave APIs and
+  fixed `I2C_TIMEOUT_LOOPS` budgets remain compatible; blocking failure paths
+  share the enhanced abort (clears BERR/ARLO/AF/OVR/TIMEOUT, issues STOP when
+  MSL, restores ACK). The HAL backend owns bus-busy prechecks, ACK enable
+  after PE (hardware clears ACK when PE=0), EV6 single-byte and EV7_1
+  multi-byte receive NACK/STOP sequencing, repeated START, and bounded
+  bus-free completion wait.
+- **BSP and target verification.** NUCLEO-F446RE BSP exposes I2C1 PB8
+  (SCL)/PB9 (SDA) AF4 on CN10 pins 3/5 and I2C3 PA8 (SCL)/PC9 (SDA) AF4 on
+  CN10 pins 23/1; it does not expose I2C2 because PB11 is not bonded on the
+  LQFP64 package and CN10 pin 18 is NC/VCAP_1. Target verification wires I2C1
+  master to an I2C3 register slave on the same board with 2 jumpers and 2
+  external 4.7 kOhm pull-ups to 3.3 V; the test uses the imported driver for
+  the I2C3 slave (address 0x3C) and checks read, write, repeated-START
+  write_read, address NACK error and reconfigure recovery, and a forced
+  SCL-stretch timeout/recovery. PA5/LD2 is not used by I2C and remains the
+  PASS/FAIL indicator.
+
+**Consequences.**
+
+- Framework stays free of platform/vendor/RTOS includes; I2C ships with fake
+  ops, unit tests, and shared contract tests under `Tests/Contract/i2c/`.
+- STM32F4 backend conformance is covered by stub-driven platform tests plus
+  target integration in M5-D; binding the shared suite directly to the backend
+  is deferred until host-compilable driver seams exist (same rationale as
+  D-045/D-046).
+- The target bench requires the documented I2C1-to-I2C3 wiring and pull-ups;
+  the forced-timeout step intentionally stretches SCL until the master
+  deadline expires, then resets I2C3 to release the bus. No other device may
+  hold these pins during the test.
+- Asynchronous I2C, slave mode, 10-bit addressing, SMBus, and device protocol
+  layers remain additive future work.
+
 ## Related documents
 
 - [01-system-architecture.md](01-system-architecture.md) — principles, layers,
